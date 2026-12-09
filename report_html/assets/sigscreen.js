@@ -16,6 +16,11 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var HAS = Object.prototype.hasOwnProperty;
+  var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 계열 머리 · 사이드바 칩
+    folder: "M3 7h6l2 2h10v10H3z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+    star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
+    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10" };
+  function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
   function dark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
@@ -239,6 +244,7 @@
     }
     tile("rec", "추천", J.cnt[4] + J.cnt[3], true);
     [4, 3, 2, 1, 0].forEach(function (v) { tile(String(v), VI[v].lab, J.cnt[v], false, v); });
+    tile("all", "전체", NM, false);
   }
   function basisTip(id) {                                      // 민감도 버튼 툴팁: 그 단계의 기준 · (기본 단계면) 리포트 기본 CHECK
     var lv = LV[id], s = lv.label + " — 실무 기준 ×" + lv.x + "\n";
@@ -252,9 +258,11 @@
 
   /* ================= 연동 흐름 줄: 데이터 → 선별(지표 5개 · 민감도) → 추천 → 검토(PENDING · CHECK · PASS) → 시트(Check + · Pass +) ================= */
   function flowArrow() { var a = el("span", "sg-farr"); a.setAttribute("aria-hidden", "true"); return a; }
+  var FICO = { data: "db", screen: "sieve", rec: "star", review: "user", sheets: "sheet" };
   function flowNode(cls, lab, val, title, act) {
     var n = el(act ? "button" : "div", "sg-fnode " + cls); if (act) { n.type = "button"; n.addEventListener("click", act); }
     if (title) n.title = title;
+    var fi = el("span", "fi"); fi.appendChild(ico(FICO[cls])); n.appendChild(fi);
     var t = el("span", "fl"); t.appendChild(el("span", "fk", lab)); if (val != null) t.appendChild(typeof val === "string" ? el("b", null, val) : val); n.appendChild(t);
     return n;
   }
@@ -294,11 +302,11 @@
   /* ================= 목록 ================= */
   function rowOf(i) {
     var v = J.vd[i], r = el("div", "sg-row"); r.setAttribute("role", "option"); r.dataset.i = i; r.setAttribute("aria-selected", String(i === st.sel));
-    r.appendChild(vbadge(v));
-    var mid = el("div"), sub = el("div", "sub"); mid.appendChild(el("div", "nm", KEYS[i]));
-    sub.appendChild(cells(i, J)); sub.appendChild(el("span", "why", whyText(i, J))); mid.appendChild(sub); r.appendChild(mid);
-    r.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div"));
-    r.appendChild(el("div", "x", v ? times(J.best[i], 1) : ""));
+    var why = whyText(i, J), dot = el("span", "sg-dot"); dot.style.setProperty("--mc", "var(" + VI[v].v + ")"); dot.title = VI[v].lab; r.appendChild(dot);
+    r.title = KEYS[i] + " — " + VI[v].lab + (why ? " · " + why : ""); r.setAttribute("aria-label", r.title);
+    r.appendChild(el("div", "nm", KEYS[i]));
+    r.appendChild(cells(i, J));
+    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[i], 1) : "")); r.appendChild(mx);
     var sc = el("div", "st"); sc.appendChild(stChip(stOf(i))); r.appendChild(sc);
     r.addEventListener("click", function () { select(i); });
     return r;
@@ -323,7 +331,7 @@
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + names.length + cf;
       var nOpen = 0;
       names.forEach(function (f) {
-        var h = el("div", "sg-fam"); h.dataset.f = f; h.appendChild(el("b", null, FAMN[f])); var hs = el("span", null, FAMTOT[f] > 1 ? fam[f].length + " / " + FAMTOT[f] : "단독"); hs.title = FAMTOT[f] > 1 ? "계열 " + FAMTOT[f] + "개 중 " + fam[f].length + "개" : "계열 없는 ITEM"; h.appendChild(hs); host.appendChild(h);
+        var h = el("div", "sg-fam"); h.dataset.f = f; h.appendChild(ico("folder")); h.appendChild(el("b", null, FAMN[f])); var hs = el("span", null, FAMTOT[f] > 1 ? fam[f].length + " / " + FAMTOT[f] : "단독"); hs.title = FAMTOT[f] > 1 ? "계열 " + FAMTOT[f] + "개 중 " + fam[f].length + "개" : "계열 없는 ITEM"; h.appendChild(hs); host.appendChild(h);
         var lim = st.open[FAMN[f]] ? fam[f].length : FAM_LIM; if (st.open[FAMN[f]] && fam[f].length > FAM_LIM) nOpen++;
         fam[f].slice(0, lim).forEach(function (i) { host.appendChild(rowOf(i)); SHOWN.push(i); });
         if (fam[f].length > lim) {
@@ -376,14 +384,21 @@
   }
   function drawCard() {
     var i = st.sel, sl = $("#sg-d-says"), ml = $("#sg-d-meters"), vd = $("#sg-d-verdict");
-    sl.textContent = ""; ml.textContent = ""; vd.textContent = ""; $("#sg-d-table").textContent = "";
+    sl.textContent = ""; ml.textContent = ""; vd.textContent = ""; $("#sg-d-table").textContent = ""; $("#sg-d-mult").textContent = ""; $("#sg-d-why").textContent = "";
     if (i < 0) { $("#sg-d-key").textContent = "–"; $("#sg-go").disabled = true; drawStatus(); $("#sg-go").title = "목록에서 ITEM 을 고르세요"; a1Show(-1); return; }
     var v = J.vd[i];
     $("#sg-d-key").textContent = KEYS[i];
     vd.style.setProperty("--mc", "var(" + VI[v].v + ")"); vd.appendChild(icon(v)); vd.appendChild(document.createTextNode(VI[v].lab + (st.lv !== L0 ? " (" + LV[st.lv].label + ")" : "")));
     $("#sg-go").disabled = false; drawStatus();
     says(i, J).forEach(function (s) { sl.appendChild(el("li", s.cls || null, s.text)); });
-    if (v) ml.appendChild(meters(i, J, meterTip(i, J)));
+    if (v) {
+      ml.appendChild(meters(i, J, meterTip(i, J)));
+      var sc = el("div", "mscale"); sc.setAttribute("aria-hidden", "true");
+      [[1, "×1"], [STRONG, "×" + STRONG], [YMAX, "×" + YMAX]].forEach(function (t) { var x = el("span", null, t[1]); x.style.left = t[0] / YMAX * 100 + "%"; sc.appendChild(x); });
+      ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div"));
+      var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
+      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(el("i", "sg-cb c" + cstate(i, c, J), c)); k.appendChild(document.createTextNode(CN[c])); wy.appendChild(k); });
+    }
     drawTable(i, v);
     a1Show(i);
   }
@@ -520,7 +535,7 @@
   function a1Dist() {
     var o = A1, host = $("#sg-dist"); host.textContent = ""; var w = host.clientWidth; if (!o || !w) return;
     var h = 120, L = 34, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
-    var fA = smooth(o.hA.cnt, o.nA), fB = smooth(o.hB.cnt, o.nB), ym = 1e-9;
+    var fA = Array.prototype.map.call(o.hA.cnt, function (c) { return o.nA ? c / o.nA : 0; }), fB = Array.prototype.map.call(o.hB.cnt, function (c) { return o.nB ? c / o.nB : 0; }), ym = 1e-9;
     for (var j = 0; j < A1BINS; j++) ym = Math.max(ym, fA[j], fB[j]);
     var step = [.005, .01, .02, .05, .1, .2, .5].filter(function (s) { return ym / s <= 4; })[0] || 1; ym = Math.ceil(ym / step) * step;
     var X = function (x) { return L + (x - o.lo) / (o.hi - o.lo) * pw; }, Y = function (f) { return T + ph - f / ym * ph; }, bx = function (j) { return L + (j + .5) / A1BINS * pw; };
@@ -530,10 +545,8 @@
       var tx = svg("text", { x: L - 4, y: Y(t) + 3, "text-anchor": "end", class: "tk" }); tx.textContent = Math.round(t * 1000) / 10 + "%"; s.appendChild(tx);
     }
     for (var k = 0; k < 5; k++) { var xv = o.lo + (o.hi - o.lo) * (k + .5) / 5, tx2 = svg("text", { x: X(xv), y: h - 5, "text-anchor": "middle", class: "tk" }); tx2.textContent = fmt(xv, 3); s.appendChild(tx2); }
-    function path(f) { var d = ""; for (var j = 0; j < A1BINS; j++) d += (j ? "L" : "M") + bx(j).toFixed(1) + " " + Y(f[j]).toFixed(1); return d; }
-    s.appendChild(svg("path", { d: path(fA) + "L" + bx(A1BINS - 1).toFixed(1) + " " + Y(0) + "L" + bx(0).toFixed(1) + " " + Y(0) + "Z", class: "fa" }));
-    s.appendChild(svg("path", { d: path(fA), class: "la" }));
-    s.appendChild(svg("path", { d: path(fB), class: "lb" }));
+    var bw = Math.max(1, pw / A1BINS - 1);                       // 겹친 막대: gB 먼저(뒤) · gA 위(반투명)
+    [[fB, "bb"], [fA, "ba"]].forEach(function (q) { for (var j = 0; j < A1BINS; j++) if (q[0][j] > 0) s.appendChild(svg("rect", { x: (L + j / A1BINS * pw + .5).toFixed(1), y: Y(q[0][j]).toFixed(1), width: bw.toFixed(1), height: (Y(0) - Y(q[0][j])).toFixed(1), class: q[1] })); });
     [[num(S.medA[o.i]), "ma"], [num(S.medB[o.i]), "mb"]].forEach(function (m) {
       if (!(m[0] >= o.lo && m[0] <= o.hi)) return; var x = X(m[0]);
       s.appendChild(svg("path", { d: "M" + x + " " + (T + ph) + "l-4 7h8z", class: m[1] }));
@@ -549,7 +562,7 @@
     hit.addEventListener("pointerleave", function () { vl.setAttribute("visibility", "hidden"); tipHide(); });
     host.appendChild(s);
     var lg = el("div", "sg-dist-k");
-    var a = el("span"); a.appendChild(el("i", "ka")); a.appendChild(document.createTextNode(GA)); lg.appendChild(a); lg.title = "실선 " + GA + " · 점선 " + GB + " · ▲ 중앙값";
+    var a = el("span"); a.appendChild(el("i", "ka")); a.appendChild(document.createTextNode(GA)); lg.appendChild(a); lg.title = "막대 = 구간별 비율 · " + GA + " · " + GB + " 겹침 · ▲ 중앙값";
     var b = el("span"); b.appendChild(el("i", "kb")); b.appendChild(document.createTextNode(GB)); lg.appendChild(b);
     lg.appendChild(el("span", "out", "범위 밖 " + GA + " " + o.outA + " · " + GB + " " + o.outB));
     host.appendChild(lg);
@@ -670,13 +683,30 @@
     var J0 = level(L0), badge = $(".rk-navbtn .sg-ckn"); if (badge) badge.textContent = String(J0.cnt[3] + J0.cnt[4]);
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = "ITEM " + NM.toLocaleString("en-US") + (S.pairs != null ? " · 짝 " + S.pairs.toLocaleString("en-US") : "") + (made ? " · " + made : "");
+    if (!$("#sg-grp")) {
+      var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
+      var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); gp.appendChild(ga);
+      gp.appendChild(el("span", "vs", "vs"));
+      var gb = el("span"); gb.appendChild(el("i", "gb")); gb.appendChild(document.createTextNode(GB)); gp.appendChild(gb);
+      meta.after(gp);
+    }
     meta.title = "유의차 자동 선별 · " + GA + " 비교군 / " + GB + " 대조군" + (S.pairs != null ? " · 같은 슬롯 짝 " + S.pairs.toLocaleString("en-US") + "개" : "") + (made ? " · 계산 " + made : "");
     ready = true;
     refresh();
   }
+  function sideChip(ok, msg) {                                  // 사이드바 아래: sig.js + 점(초록 = 데이터와 짝 맞음 · 빨강 = 못 읽음/안 맞음)
+    var side = document.getElementById("rk-side"); if (!side || $(".sg-sidechip", side)) return;
+    var c = el("button", "sg-sidechip" + (ok ? " ok" : " bad")); c.type = "button";
+    c.appendChild(ico("sheet")); c.appendChild(el("span", "n", "sig.js")); c.appendChild(el("i", "d"));
+    c.title = ok ? "선별 결과(sig.js) — 지금 데이터와 짝 맞음 · 누르면 분석 by PIAPIA" : msg;
+    c.setAttribute("aria-label", c.title);
+    c.addEventListener("click", function () { var b = $('.rk-navbtn[data-page="sec-sig"]'); if (b) b.click(); });
+    var anchor = document.getElementById("rk-diag"); side.insertBefore(c, anchor || null);
+  }
   var start = RK.start;
   RK.start = function () {
     var r = start.apply(this, arguments);
+    try { sideChip(!!RK.sig, RK.sigErr || "선별 결과가 없습니다."); } catch (e) { }
     if (!RK.sig) fail(RK.sigErr || "선별 결과가 없습니다.");
     else try { init(); } catch (e) { fail("선별 결과를 보여 주지 못했습니다: " + e.message); if (window.console) console.error(e); }
     return r;

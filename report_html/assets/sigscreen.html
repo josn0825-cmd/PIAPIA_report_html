@@ -9,19 +9,20 @@
         <section class="rk-block sg-blk" data-title="선별 개요"><h3 class="sg-bh">선별 개요</h3><div class="body">
           <div class="sg-filters" role="group" aria-label="보기 조건 (아래 모두에 적용)">
             <div class="sg-fl"><span title="이 시트의 보기만 바꿈 (리포트 기본 CHECK · 대시보드는 표준) — 단계별 기준은 버튼에 마우스">민감도</span><div class="sg-seg" id="sg-f-lv"></div></div>
-            <div class="sg-fl"><span>판정</span><div class="sg-seg" id="sg-f-v"></div></div>
+            <div class="sg-fl sg-fl-v" hidden><span>판정</span><div class="sg-seg" id="sg-f-v"></div></div>
             <div class="sg-fl"><span>사유</span><div class="sg-seg" id="sg-f-c"></div></div>
-            <div class="sg-fl"><span>ITEM</span><input type="search" id="sg-f-q" placeholder="이름 검색" aria-label="ITEM 이름 검색"></div>
+            <label class="sg-fl sg-fq"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="sg-f-q" placeholder="ITEM 검색" aria-label="ITEM 이름 검색"></label>
           </div>
           <div class="sg-kpis" id="sg-kpis" role="group" aria-label="판정별 ITEM 수 (누르면 그 판정만)"></div>
         </div></section>
         <details class="rk-block sg-blk" open data-title="목록 · ITEM 판정"><summary>목록 · ITEM 판정</summary><div class="body sg-split">
           <div class="sg-listpane">
             <div class="sg-lhead"><b id="sg-list-title">추천 목록</b><span class="sg-sub" id="sg-list-sub"></span><button type="button" class="sg-fold" id="sg-fold" disabled title="펼친 계열이 없습니다">접기 초기화</button><div class="sg-seg" id="sg-f-sort"></div></div>
+            <div class="sg-lcols" aria-hidden="true"><span>ITEM</span><span class="c" title="지표 5개: L 수준 · S 산포 · T 꼬리 · P 패턴 · F 인자">L S T P F</span><span title="기준 대비 배수(확실한 최소)">배수</span><span class="s">검토</span></div>
             <div class="sg-list" id="sg-list" role="listbox" aria-label="ITEM 목록 (↑↓ 로 이동)" tabindex="0"></div>
           </div>
           <div class="sg-card" id="sg-card" tabindex="-1">
-            <div class="sg-dtitle" aria-live="polite"><span class="sg-k" id="sg-d-key">–</span><span class="sg-verdict" id="sg-d-verdict"></span><span id="sg-d-status"></span></div>
+            <div class="sg-dtitle" aria-live="polite"><span class="sg-k" id="sg-d-key">–</span><span class="sg-verdict" id="sg-d-verdict"></span><span class="sg-dmult" id="sg-d-mult"></span><span id="sg-d-status"></span><span class="sg-dwhy" id="sg-d-why"></span></div>
             <ul class="sg-says" id="sg-d-says"></ul>
             <div class="sg-mlist" id="sg-d-meters"></div>
             <div class="sg-mkey" title="막대: 진한 칸 = 확실한 최소 크기 · 옅은 칸 = 추정 크기 · 가는 선 = 기준(1배) · 굵은 선 = 강한 차이"><span><i class="sg-sw sg-sw-lo"></i>최소</span><span><i class="sg-sw sg-sw-est"></i>추정</span><span><i class="sg-tk1"></i>기준</span><span><i class="sg-tk2"></i><span id="sg-tk2-lab">강함</span></span></div>
