@@ -123,6 +123,7 @@ window.PG_PAGES = { "schema": "pages-1", "pages": [ … ] };      // JSON 문법
 ### 7.1 페이지
 
 - `pages[]` = 표시 순서 전체. 내장 5페이지는 `{"ref": "sec-summary"}` 처럼 **각각 정확히 1번**(누락 · 중복 = 오류).
+  메뉴(사이드바)에서는 Check + · Pass + 가 분석의 하위 시트로 **분석 바로 아래**에 붙어 보입니다(2026-12-09, `PageNav.subSheets`). 본문 시트 순서 · id 는 `pages[]` 그대로입니다.
 - 동적 페이지 = `{"id", "title", "icon", "blocks"}`. icon = `table` · `image` · `doc` · `chart` · `grid`(기본 `doc`). blocks 1개 이상.
 - id(페이지 · 블록 · 갤러리 안 figure): `^[a-z][a-z0-9_-]{0,63}$`, 문서 전체 유일, 틀의 id(`sec-*` 5종 등)와 접두 `rk-` `mxc-` `pglb-` 금지. 권장 접두 `pg-`.
 - 조건부 페이지(예: 데이터 없으면 생략)는 `pages.js` 에 넣고 빼서 처리합니다.

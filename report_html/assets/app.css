@@ -516,3 +516,23 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .crumb .sep { color: var(--muted); }
 .crumb .info { color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
 .crumb .clr { margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 0 8px; font-weight: 400; background: var(--panel); }
+/* 사이드바: Check + · Pass + = 분석에서 판정해 옮겨 가는 시트 → 갈래(└) 모양으로 들여 씀. 분석 바로 아래 이어지면 선이 위로 이어짐 · 좁은 화면(rail) 제외 */
+.rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-check"], .rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-pass"] { padding-left: 30px; }
+.rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-check"]::before, .rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-pass"]::before {
+  content: ""; position: absolute; left: 18px; top: 6px; width: 8px; height: calc(50% - 6px); border-left: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong); border-bottom-left-radius: 6px; pointer-events: none; }
+.rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-analysis"]) + li > .rk-navbtn[data-page="sec-check"]::before,
+.rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-check"]) + li > .rk-navbtn[data-page="sec-pass"]::before { top: -4px; height: calc(50% + 4px); }
+.rk-shell:not([data-side="rail"]) .rk-navlist > li.rk-subnav { position: relative; }   /* 분석 하위(메뉴만 옮김, shell.js PageNav.subSheets) */
+/* 사이드바 머리: PIAPIA 로고 블록(리포트 id 는 그 아래 작게) */
+.rk-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rk-brand-ic { width: 26px; height: 26px; flex: none; }
+.rk-brand-ic rect { fill: var(--accent); }
+.rk-brand-ic .r { fill: #ffd9c9; } .rk-brand-ic .g { fill: #ffffff; } .rk-brand-ic .b { fill: #ffd9c9; }
+.rk-brand b { font-family: var(--font-display); font-size: 17px; letter-spacing: .02em; color: var(--fg); }
+.rk-brand span { font-size: 11px; color: var(--muted); }
+.rk-side-head .rk-brand + h1 { font-size: 12px; font-family: var(--font-mono); font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-shell[data-side="rail"] .rk-brand b, .rk-shell[data-side="rail"] .rk-brand span { display: none; }
+/* 메뉴: Check + · Pass + 아이콘 = 판정 색 사각형(주황 CHECK · 초록 PASS) */
+.rk-navbtn[data-page="sec-check"] .ico, .rk-navbtn[data-page="sec-pass"] .ico { stroke: transparent; fill: transparent; width: 12px; height: 12px; margin: 0 3px; border-radius: 3px; background: var(--warn); }
+.rk-navbtn[data-page="sec-pass"] .ico { background: var(--ok); }
+
