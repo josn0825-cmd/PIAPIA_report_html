@@ -661,3 +661,4 @@ button.badge[data-st]:focus-visible { outline: none; box-shadow: 0 0 0 2px var(-
 .bsplit .half + .half { border-left: 1px solid var(--line); }
 .bsplit .half .kk { font-size: 9.5px; opacity: .7; margin-left: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; line-height: 12px; }
 .lrow { grid-template-columns: 44px minmax(0, 1fr) 104px 64px 72px 70px; }   /* 판정 버튼(아이콘 + 이름 + ▾) 폭 */
+.rk-optsdock .lview .ltool, .rk-optsdock .lview .lhint { display: none; }   /* 리스트 위 검색 줄 = A 머리 검색으로 대신(개수 · 문법 도움말도 A 머리) */

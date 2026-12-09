@@ -32,8 +32,17 @@
 
   /* ================= 표시 상수 ================= */
   var VI = [                                                    // 판정 숫자 0–4 (데이터의 state 글자)
-    { ic: "–", lab: "판정 불가", v: "--sg-v0" }, { ic: "○", lab: "차이 없음", v: "--sg-v1" }, { ic: "◐", lab: "경계", v: "--sg-v2" },
-    { ic: "◕", lab: "차이 있음", v: "--sg-v3" }, { ic: "●", lab: "강한 차이", v: "--sg-v4" }];
+    { ic: bars(-1), lab: "판정 불가", v: "--sg-v0" }, { ic: bars(0), lab: "차이 없음", v: "--sg-v1" }, { ic: bars(1), lab: "경계", v: "--sg-v2" },
+    { ic: bars(2), lab: "차이 있음", v: "--sg-v3" }, { ic: bars(3), lab: "강한 차이", v: "--sg-v4" }];
+  /* 2026-12-09 판정 아이콘 = 신호 막대(같은 16 상자 SVG): 채운 막대 수 = 차이 세기(없음 0 · 경계 1 · 차이 있음 2 · 강한 차이 3), 판정 불가 = 빗금.
+     예전 글자 기호(○ ◐ ◕ ●)는 글꼴마다 크기가 달라 ◐ 만 크게 보였음. 색은 currentColor(= 판정 색) */
+  function bars(n) {
+    if (n < 0) return '<svg class="sg-vbar" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5l9-9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    var R = [[2, 9, 5], [6.5, 6, 8], [11, 2, 12]];
+    return '<svg class="sg-vbar" viewBox="0 0 16 16" aria-hidden="true">' + R.map(function (r, i) {
+      return i < n ? '<rect x="' + r[0] + '" y="' + r[1] + '" width="3" height="' + r[2] + '" rx="1" fill="currentColor"/>'
+        : '<rect x="' + (r[0] + .5) + '" y="' + (r[1] + .5) + '" width="2" height="' + (r[2] - 1) + '" rx=".8" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>'; }).join("") + "</svg>";
+  }
   var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자" };
   var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "맵 모양", F: "인자 기울기" };
   var PTYPE = { 1: "x 방향 기울기", 2: "y 방향 기울기", 3: "중심–가장자리", 4: "국소·복합 패턴" };
@@ -151,7 +160,7 @@
   }
   function badgeText(i, L) { return VI[L.vd[i]].lab + badgeRest(i, L); }
   function lineText(i, L) { var w = whyText(i, L); return VI[L.vd[i]].lab + (w ? " · " + w : ""); }
-  function icon(v) { var ic = el("span", "sg-ic", VI[v].ic); ic.style.color = "var(" + VI[v].v + ")"; ic.setAttribute("aria-hidden", "true"); return ic; }
+  function icon(v) { var ic = el("span", "sg-ic"); ic.innerHTML = VI[v].ic; ic.style.color = "var(" + VI[v].v + ")"; ic.setAttribute("aria-hidden", "true"); return ic; }
   function vbadge(v) { var b = el("span", "sg-vb"); b.appendChild(icon(v)); b.appendChild(document.createTextNode(VI[v].lab)); return b; }
   function lineEl(i, L) {                                       // ① 판정 한 줄 요소: 아이콘 + 판정(굵게) + 지표 이름
     var f = document.createDocumentFragment(), v = L.vd[i];
