@@ -449,6 +449,7 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - 보기 옵션(2026-12-09, `sig.js` 와 무관하게 늘): 사이드바 옵션 패널을 없애고 패널 머리로(`OptsDock`). 사내 칸 `#dq` `#dpart` `#dfac` `#dmode` `#dscale` `#ddmap` `#ddplot` `#dsort` 는 그대로(숨김 · 값 동기).
   A 머리 = ITEM 검색(리스트 보기 검색과 같은 값 — 리스트 위 검색칸은 숨김) · partition(여러 개일 때만) · 정렬(이름순 · 차이 큰 순, partition 여러 개면 partition 순서 둘).
   B 머리 = S02 탭에서 구분인자 버튼(2개 이상일 때), 그리드 탭에서 맵 표시 [원값 | 타일 중앙값](tile 정보 있을 때). 색 스케일 = 고정 p1–p99, diff map · diff plot = 늘 켬(저장된 다른 값은 시작 때 되돌림).
+  B 그리드 탭 머리의 색 범례는 없앰(범위는 카드마다 gA · gB · DIFF 아래 한 줄). `sig.js` 가 없으면 카드에 DIFF 눈금이 없어 머리에 `diff ±p98` 만.
 
 ### 11.4.1 단계 줄 · 필수 ITEM(`must.js`, 선택) — 2026-12-09
 

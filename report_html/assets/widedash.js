@@ -1080,6 +1080,9 @@
   TabBar.prototype.legend = function (V) { var dstate = this.deps.store.data;                                   // B 그리드 탭: 색 스케일 범례 + diff 범례 + 맵 표시 + 결측
     var L = V.el("d-legend"); if (!L) return;
     if (dstate.tab !== "grids") { L.innerHTML = ""; return; }
+    if (document.documentElement.classList.contains("rk-optsdock")) {   // 2026-12-09: 원값 범위는 카드마다(gA · gB 아래 한 줄) → 머리 범례 없음. 선별 결과가 없으면 DIFF 범위만(카드에 DIFF 눈금이 없음)
+      L.innerHTML = SIG || !dstate.dmap ? "" : TabBar.grad(V.pre + "lgd", Palette.DIV) + "<span>diff ±p98</span>"; return;
+    }
     var rng = dstate.scale === "z" ? "−3σ ~ +3σ" : dstate.scale === "quantile" ? "하위10% ~ 상위10%" : "p1 ~ p99";
     L.innerHTML = TabBar.grad(V.pre + "lg", dstate.scale === "z" ? Palette.DIV : Palette.SEQ) + "<span>" + rng + "</span>" +
       (dstate.dmap ? '<span style="margin-left:6px"></span>' + (SIG ? TabBar.sigSteps() + "<span>diff ±1σ</span>"
