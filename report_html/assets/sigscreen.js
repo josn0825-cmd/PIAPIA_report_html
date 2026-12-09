@@ -709,8 +709,12 @@
   }
 
   /* ================= ⑧ 판정(버튼 · 단축키 — 대시보드와 같은 저장 · 기록 · 알림) ================= */
-  function judge(i, s) { if (i < 0 || !RK.dash || !RK.dash.judge) return false; var r = RK.dash.judge(i, s); refreshStatus(); if (stOf(i) === s) toast(i, s); return r; }
-  function undo() { if (!RK.dash || !RK.dash.undo) return null; var r = RK.dash.undo(); refreshStatus(); return r; }
+  function judge(i, s) {                                        // CHECK · PASS = 이 시트 알림 하나(대시보드 알림은 같은 순간에 닫음 — 그림 전에, 깜빡임 없음). PENDING = 대시보드 알림 그대로
+    if (i < 0 || !RK.dash || !RK.dash.judge) return false; var r = RK.dash.judge(i, s); refreshStatus();
+    if (stOf(i) === s && s !== "pending") { toast(i, s); var dt = $(".rk-toast"); if (dt) dt.hidden = true; }
+    return r;
+  }
+  function undo() { if (!RK.dash || !RK.dash.undo) return null; var t = $("#sg-toast"); if (t) t.hidden = true; var r = RK.dash.undo(); refreshStatus(); return r; }
   function onKey(e) {
     var t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
     if (!RK.dash || !RK.dash.keyAction) return;
@@ -737,8 +741,10 @@
     var D = DEST[s]; if (!D || s === "pending") return;
     var t = $("#sg-toast"); if (!t) { t = el("div", "sg-toast"); t.id = "sg-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite"); $(".sg-page").appendChild(t); }
     t.textContent = ""; t.className = "sg-toast " + D.cls;
-    t.appendChild(ico(D.ico)); t.appendChild(el("b", null, KEYS[i])); t.appendChild(el("span", null, "→ " + D.lab));
+    t.appendChild(ico(D.ico)); t.appendChild(el("b", null, KEYS[i])); t.appendChild(el("span", "s", STLAB[s])); t.appendChild(el("span", null, "→ " + D.lab));
     var b = el("button", null, "가서 보기"); b.type = "button"; b.addEventListener("click", function () { t.hidden = true; openSheet(i); }); t.appendChild(b);
+    var z = el("button", "z"); z.type = "button"; z.title = "판정 되돌리기 (Z · Ctrl+Z)"; z.appendChild(el("kbd", null, "Z")); z.appendChild(document.createTextNode("되돌리기"));
+    z.addEventListener("click", function () { undo(); }); t.appendChild(z);
     t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.hidden = true; }, 4500);
   }
   function openInDash() { if (st.sel >= 0) openSheet(st.sel); }   // [… 에서 보기] = 지금 판정의 시트(PENDING 분석 · CHECK Check + · PASS Pass +)

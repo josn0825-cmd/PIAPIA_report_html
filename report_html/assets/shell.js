@@ -35,13 +35,20 @@
     t.setAttribute("aria-expanded", exp);
     t.title = (exp ? "사이드바 접기" : "사이드바 펼치기") + " ( [ )";
     $("#rk-side-toggle-lbl").textContent = exp ? "사이드바 접기" : "사이드바 펼치기";
-    $$(".rk-navbtn[data-opts]").forEach(function (b) { b.setAttribute("aria-expanded", exp && state.opts && state.page === b.dataset.page); });
+    var host = Sidebar.optsHost(state.page);
+    $$(".rk-navbtn[data-opts]").forEach(function (b) { b.setAttribute("aria-expanded", exp && state.opts && host === b); });
     this.syncOpts();
   };
   Sidebar.prototype.set = function (mode) { this.app.state.side = mode; this.apply(); this.app.save(); };
   // 옵션 패널은 하나(분석·Check + 공유). 현재 시트의 버튼 아래로 옮겨 붙인다.
+  // 하위 시트(Check + · Pass +, PageNav.subSheets)면 부모(분석) 버튼 아래 — 세 시트 공유 패널이 한 자리에, Check + · Pass + 는 붙어 있게(2026-12-09)
+  Sidebar.optsHost = function (page) {
+    var btn = $('.rk-navbtn[data-opts][data-page="' + page + '"]');
+    if (btn && btn.parentElement.classList.contains("rk-subnav")) return $('.rk-navlist > li > .rk-navbtn[data-opts][data-page="sec-analysis"]') || btn;
+    return btn;
+  };
   Sidebar.prototype.setOpts = function (open) {
-    var btn = $('.rk-navbtn[data-opts][data-page="' + this.app.state.page + '"]'), panel = $("#rk-opts-analysis");
+    var btn = Sidebar.optsHost(this.app.state.page), panel = $("#rk-opts-analysis");
     $$(".rk-navbtn[data-opts]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
     if (btn && panel.parentElement !== btn.parentElement) btn.parentElement.appendChild(panel);
     if (btn) btn.setAttribute("aria-expanded", open && this.app.shell.dataset.side === "expanded");
