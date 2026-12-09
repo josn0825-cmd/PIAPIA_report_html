@@ -282,8 +282,8 @@
   StatsPanel.BADGES = [{ page: "sec-check", key: "check" }, { page: "sec-pass", key: "pass" }];   // 사이드바 시트 버튼 개수 배지
   StatsPanel.prototype.render = function () {
     var cnt = D().counts();
-    $("#stats").innerHTML = [[D().totalLabel || "ITEM(partition) 수", D().total.toLocaleString()], ["PASS", String(cnt.pass)], ["CHECK", String(cnt.check)], ["PENDING (확정 전)", String(cnt.pending)],
-      ["슬롯 수", D().slots.toLocaleString()], ["원천 행 수", D().rows.toLocaleString()]]
+    $("#stats").innerHTML = [[D().totalLabel || "ITEM", D().total.toLocaleString()], ["PASS", String(cnt.pass)], ["CHECK", String(cnt.check)], ["PENDING", String(cnt.pending)],
+      ["슬롯", D().slots.toLocaleString()], ["원천 행", D().rows.toLocaleString()]]
       .map(function (s, i) { return '<div class="stat" data-kbid="st' + i + '" aria-label="' + s[0] + " " + s[1] + '"><div class="l">' + s[0] + '</div><div class="v">' + s[1] + "</div></div>"; }).join("");
     StatsPanel.BADGES.forEach(function (b) { var el = $('.rk-navbtn[data-page="' + b.page + '"] .ckn'); if (el) el.textContent = cnt[b.key] ? String(cnt[b.key]) : ""; });
   };
