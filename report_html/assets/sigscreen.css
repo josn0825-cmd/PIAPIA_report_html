@@ -426,3 +426,26 @@
 .sg-page .sg-lcols .sg-lci { display: inline-flex; gap: 2px; justify-content: center; letter-spacing: 0; }
 .sg-page .sg-lcols .sg-lci i { width: 15px; display: grid; place-items: center; cursor: help; }
 .sg-page .sg-lcols .sg-lci .sg-ico { width: 11px; height: 11px; stroke-width: 2.2; }
+
+/* diff 맵 색 범위: diff 맵 바로 아래(막대 위 · 글자 아래 한 줄) */
+.sg-page .sg-maps figure .sg-scl-d { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px 4px; margin-top: 6px; font-size: 10px; }
+.sg-page .sg-maps figure .sg-scl-d .bar { grid-column: 1 / -1; grid-row: 1; width: 100%; height: 8px; flex: none; min-width: 0; }
+.sg-page .sg-maps figure .sg-scl-d .l { grid-row: 2; grid-column: 1; }
+.sg-page .sg-maps figure .sg-scl-d .m { grid-row: 2; grid-column: 2; text-align: center; flex-basis: auto; }
+.sg-page .sg-maps figure .sg-scl-d .r { grid-row: 2; grid-column: 3; }
+.sg-page .sg-a1-row { align-items: start; }
+
+/* 이동 버튼 = 지금 판정의 시트(색 = 판정 색) */
+.rk-shell .sg-page .sg-go.rk-btn.go-check { background: var(--warn); border-color: var(--warn); color: #fff; }
+.rk-shell .sg-page .sg-go.rk-btn.go-pass { background: var(--ok); border-color: var(--ok); color: #fff; }
+.sg-page .sg-go-to { background: color-mix(in srgb, #fff 18%, transparent); font-weight: 600; }
+.sg-page .sg-go-to i { display: none; }
+/* 판정 뒤 알림 */
+.sg-toast { position: fixed; right: 24px; bottom: 24px; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: 12px; background: var(--fg); color: var(--bg); box-shadow: 0 6px 24px rgba(0, 0, 0, .18); font-size: 13px; }
+.sg-toast[hidden] { display: none; }
+.sg-toast b { font-family: var(--font-mono); }
+.sg-toast .sg-ico { width: 16px; height: 16px; }
+.sg-toast.go-check .sg-ico { color: #f4a261; } .sg-toast.go-pass .sg-ico { color: #8fd18a; }
+.sg-toast button { font: inherit; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 0; cursor: pointer; background: color-mix(in srgb, var(--bg) 18%, transparent); color: inherit; }
+.sg-toast button:hover { background: color-mix(in srgb, var(--bg) 30%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .sg-toast:not([hidden]) { animation: sgToast .18s ease-out; } @keyframes sgToast { from { transform: translateY(8px); opacity: 0; } } }
