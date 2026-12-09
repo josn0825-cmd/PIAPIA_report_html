@@ -466,3 +466,19 @@
 .sg-page .sg-a1-side .sg-dist svg { height: auto; }
 .sg-page .sg-a1-side .sg-dist-k { font-size: 10px; margin-top: 6px; }
 @media (max-width: 1100px) { .sg-page .sg-a1-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* 맵 색 범위 줄: gA · gB 공통 범위는 두 맵 아래 한 번(2칸 걸침), diff 범위는 diff 맵 아래 — 같은 줄 높이 */
+.sg-page .sg-a1-row > .sg-maps > figure, .sg-page .sg-a1-row > .sg-a1-side { grid-row: 1; }
+.sg-page .sg-maps .sg-scl-v, .sg-page .sg-maps .sg-scl-d { grid-row: 2; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px 6px; margin-top: -4px; font-size: 10px; }
+.sg-page .sg-maps .sg-scl-v { grid-column: 1 / span 2; }
+.sg-page .sg-maps .sg-scl-d { grid-column: 3; }
+.sg-page .sg-maps .sg-scl-v .bar, .sg-page .sg-maps .sg-scl-d .bar { grid-column: 1 / -1; grid-row: 1; width: 100%; height: 8px; flex: none; min-width: 0; }
+.sg-page .sg-maps .sg-scl-v .l, .sg-page .sg-maps .sg-scl-d .l { grid-row: 2; grid-column: 1; }
+.sg-page .sg-maps .sg-scl-v .m, .sg-page .sg-maps .sg-scl-d .m { grid-row: 2; grid-column: 2; text-align: center; flex-basis: auto; }
+.sg-page .sg-maps .sg-scl-v .r, .sg-page .sg-maps .sg-scl-d .r { grid-row: 2; grid-column: 3; }
+.sg-page .sg-maps .sg-scl-v .m { color: var(--fg); }
+@media (max-width: 1100px) {
+  .sg-page .sg-a1-row > .sg-maps > figure:nth-child(3), .sg-page .sg-a1-row > .sg-a1-side { grid-row: 3; }
+  .sg-page .sg-maps .sg-scl-v { grid-row: 2; grid-column: 1 / span 2; }
+  .sg-page .sg-maps .sg-scl-d { grid-row: 4; grid-column: 1; }
+}

@@ -533,7 +533,7 @@
     var o = A1, box = $("#sg-a1"); if (!o || !box || box.hidden || !box.clientWidth) return;
     $("#sg-a1-ca").textContent = GA + " 원값"; $("#sg-a1-cb").textContent = GB + " 원값"; $("#sg-a1-cd").textContent = GA + " − " + GB + " (" + o.h + "×" + o.h + ")"; $("#sg-a1-cd").title = "같은 슬롯 짝 차이, 튀는 값을 자른 뒤 주변 " + o.h + "×" + o.h + " 평균 ÷ σ";
     a1Grid($("#sg-a1-a"), "a"); a1Grid($("#sg-a1-b"), "b"); a1Grid($("#sg-a1-d"), "d");
-    a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), "원값 p1–p99");
+    a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), GA + " · " + GB + " 공통 범위 (원값 p1–p99)"); $("#sg-a1-sv").title = GA + " · " + GB + " 원값 맵이 함께 쓰는 색 범위 — 두 그룹 값의 p1–p99";
     a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "차이÷σ"); $("#sg-a1-sd").title = "diff 맵 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ";
     $("#sg-a1-note").textContent = o.sq > 0 ? "● 튀는 슬롯 " + GA + " " + Math.round(o.cntA) + " · " + GB + " " + Math.round(o.cntB) : "튀는 슬롯 표시 없음 (사분위 폭 0)";
     $("#sg-a1-note").title = o.sq > 0 ? "짝 차이가 중앙값에서 사분위 σ × " + o.K + " 넘게 벗어난 슬롯 — 자기 그룹 중앙값에서 더 먼 쪽 맵에 점" : "";
