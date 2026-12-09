@@ -577,3 +577,45 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .oseg button:hover { color: var(--fg); }
 .oseg button[aria-pressed="true"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(40, 30, 20, .1); }
 .rk-optsdock .pane-head { flex-wrap: wrap; white-space: nowrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+
+/* 2026-12-09 B 머리 두 줄(.bh2, OptsDock): 1줄 탭 · [⊞ 그리드 크기] / 2줄 보기 칸(탭 전용, 폭 고정) · 도구 줄(늘 같은 자리) */
+.pane-head.bh2 { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+.bh2 > .tag { order: 0; } .bh2 > .dtabs { order: 1; } .bh2 > .dlegend { order: 2; margin-left: 8px; }
+.bh2 > .bgrid { order: 3; margin-left: auto; position: relative; }
+.bh2 > .bh-break { order: 4; flex-basis: 100%; height: 0; }
+.bh2 > .odock-b { order: 5; min-width: 168px; }
+.bh2 > .btools { order: 6; margin-left: auto; flex-wrap: nowrap; }
+.pane-head:has(.dtabs).bh2 .dlegend { margin-left: 8px; }
+.bgrid .bgbtn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; font: inherit; font-size: 12px; font-weight: 400; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; }
+.bgrid .bgbtn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.bgrid .bgpop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 70; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+.bgrid .bgpop[hidden] { display: none; }
+.bgrid .bgpop .gridsel { margin-left: 0; display: inline-flex !important; white-space: nowrap; }
+.odock .ofac { display: inline-flex; align-items: center; gap: 6px; background: none; padding: 0; font-size: 12px; color: var(--muted); }
+/* 도구 줄 */
+.bh2 .pctl { gap: 6px; }
+.bh2 .pctl .tsep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+.bh2 .pctl button:disabled { opacity: .38; }
+.bh2 .pctl .exreset .n { display: inline-block; min-width: 1.6em; margin-left: 4px; font-weight: 700; text-align: left; }
+.bh2 .pctl .dmode { display: inline-flex; gap: 6px; }
+.bh2 .pctl .dmode > button.nonebtn { border-radius: var(--radius-xs); }
+.bh2 .pctl .sbtn { display: inline-flex; position: relative; }
+.bh2 .pctl .sbtn > button { height: 22px; line-height: 20px; margin: 0; }
+.bh2 .pctl .sbm { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-xs) 0 0 var(--radius-xs); padding: 0 7px; }
+.bh2 .pctl .sbm svg, .bh2 .pctl .sba svg, .bh2 .pctl .sbi svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.bh2 .pctl .sba { border-radius: 0 var(--radius-xs) var(--radius-xs) 0; margin-left: -1px !important; padding: 0 3px; }
+.bh2 .pctl .sbm .gtag { font-style: normal; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.bh2 .pctl .sb-hl.on .sbm { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.bh2 .pctl .sb-ex.on .sbm { background: var(--ng); border-color: var(--ng); color: #fff; }
+.bh2 .pctl .sbtn.on .sbm .gtag { background: rgba(255, 255, 255, .28); color: inherit; }
+.bh2 .pctl .sbmenu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 70; display: flex; flex-direction: column; min-width: 150px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+.bh2 .pctl .sbmenu[hidden] { display: none; }
+.bh2 .pctl .sbmenu .sbi { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 6px; padding: 5px 8px; text-align: left; font-size: 12px; background: none; }
+.bh2 .pctl .sbmenu .sbi:hover { background: var(--bg-hover, var(--panel)); }
+.bh2 .pctl .sbmenu .sbi svg { visibility: hidden; }
+.bh2 .pctl .sbmenu .sbi[aria-checked="true"] svg { visibility: visible; color: var(--accent); }
+.bh2 .pctl .sbmenu .sbi[aria-checked="true"] { font-weight: 700; }
+.odock .ofac[hidden] { display: none; }
+.bh2 .pctl .sbm { min-width: 86px; }   /* '전체' 표시가 붙어도 폭 그대로(옆 버튼이 밀리지 않게) */
+.bh2 .pctl .sbmenu .sbi, .bh2 .pctl .sbmenu .sbi[aria-checked="true"] { background: none; color: var(--fg); border: 0; }
+.bh2 .pctl .sbmenu .sbi:hover { background: var(--bg-hover, var(--panel)); }

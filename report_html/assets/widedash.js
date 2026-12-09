@@ -1117,32 +1117,45 @@
     var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
     return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
   };
+  /* 2026-12-09 도구 줄(B 머리 둘째 줄) = 늘 같은 자리: [기본 커서][강조 ▾][제외 ▾] | [선택 해제][제외 초기화 n][auto-filter].
+     강조 · 제외 = 분할 버튼(오피스 리본처럼): 본체 = 마지막에 고른 범위로 바로 시작(다시 누르면 기본 커서), ▾ = 아래로 메뉴(이 ITEM 만 · 모든 ITEM).
+     그 탭에서 못 쓰는 버튼은 숨기지 않고 흐리게(판정 탭 = 전부, 그리드 탭 = 제외 · 제외 초기화) — 탭이 바뀌어도 자리가 그대로 */
+  PlotToolbar.SCOPE = { hl: [["hl", "이 ITEM 만", "드래그한 행을 이 ITEM 에서만 강조"], ["hlg", "모든 ITEM", "드래그한 행의 (slot_x, slot_y) 를 모든 ITEM 에서 강조"]],
+    ex: [["ex1", "이 ITEM 만", "드래그한 행을 이 ITEM 에서만 제외"], ["exg", "모든 ITEM", "같은 (slot_x, slot_y) 를 모든 ITEM 에서 제외"]] };
+  PlotToolbar.CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
+  PlotToolbar.prototype.split = function (grp, menuKey, face, on, open, dis, label) {
+    var ic = PlotToolbar.ICON[face], glob = face === "hlg" || face === "exg";
+    return '<span class="exwrap sbtn sb-' + grp + (open ? " open" : "") + (on ? " on" : "") + '">' +
+      '<button type="button" class="sbm" data-dm="' + face + '" aria-pressed="' + on + '"' + (dis ? " disabled" : "") + ' title="' + esc(ic.tip + (on ? " · 다시 누르면 기본 커서" : "")) + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg><span>" + label + "</span>" + (glob ? '<i class="gtag">전체</i>' : "") + "</button>" +
+      '<button type="button" class="sba" data-dm="' + menuKey + '" aria-haspopup="menu" aria-expanded="' + open + '"' + (dis ? " disabled" : "") + ' aria-label="' + label + ' 범위 고르기" title="' + label + ' 범위 고르기">' + PlotToolbar.CHEV + "</button>" +
+      '<span class="sbmenu" role="menu"' + (open ? "" : " hidden") + ">" + PlotToolbar.SCOPE[grp].map(function (it) {
+        return '<button type="button" class="sbi" role="menuitemradio" data-dm="' + it[0] + '" aria-checked="' + (face === it[0]) + '" title="' + esc(it[2]) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>' + it[1] + "</button>"; }).join("") +
+      "</span></span>";
+  };
   PlotToolbar.prototype.render = function (V) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection;
     var box = V.el("pctl"); if (!box) return;
-    var plot = !!PlotToolbar.PLOT_TABS[dstate.tab];
-    box.hidden = !(plot || dstate.tab === "grids"); if (box.hidden) return;   // 그리드 탭: af · 강조 · 선택 해제(제외 없음). S01~S03: 전부
-    var dm = this.mode, nEx = excl.total();
-    var exOn = plot && (dm === "ex1" || dm === "exg"), hlOn = dm !== "none" && !exOn, hlCur = dm === "hlg" ? "hlg" : "hl", nSel = selection.count();
-    var hO = this.openGrp === "hl", xO = this.openGrp === "ex";
-    box.innerHTML = '<button type="button" class="af" aria-pressed="' + dstate.af + '" title="' + PlotToolbar.AF_TIP + '">auto-filter</button>' +
-      '<span class="dmode" role="radiogroup" aria-label="드래그 박스">' + this.iconBtn("none", 'role="radio" aria-checked="' + (dm === "none") + '"', null, "nonebtn") +
-      '<span class="exwrap hlw' + (hO ? " open" : "") + '">' + this.iconBtn(hlCur, 'aria-haspopup="true" aria-expanded="' + hO + '" aria-checked="' + hlOn + '" role="radio"', "hlm", "hlbtn") +
-      '<span class="exsub hlsub" role="group" aria-label="강조 방식"' + (hO ? "" : " hidden") + ">" + this.iconBtn("hl", 'role="radio" aria-checked="' + (hlOn && hlCur === "hl") + '"') + this.iconBtn("hlg", 'role="radio" aria-checked="' + (hlOn && hlCur === "hlg") + '"') + "</span></span>" +
-      (plot ? '<span class="exwrap' + (xO ? " open" : "") + '">' + this.iconBtn(exOn ? dm : "ex", 'aria-haspopup="true" aria-expanded="' + xO + '" aria-checked="' + exOn + '" role="radio"', "ex", "exbtn") +
-        '<span class="exsub" role="group" aria-label="제외 방식"' + (xO ? "" : " hidden") + ">" + this.iconBtn("ex1", 'role="radio" aria-checked="' + (dm === "ex1") + '"') + this.iconBtn("exg", 'role="radio" aria-checked="' + (dm === "exg") + '"') + "</span></span>" : "") +
-      "</span>" +
-      '<button type="button" class="selreset"' + (nSel ? "" : " disabled") + ' title="단일·글로벌 선택(강조) 모두 해제">선택 해제' + (selection.hasGlobal() ? " (글로벌 포함)" : "") + "</button>" +
-      (plot ? '<button type="button" class="exreset"' + (nEx ? "" : " disabled") + ">제외 초기화" + (nEx ? " (" + nEx + ")" : "") + "</button>" : "");
+    var plot = !!PlotToolbar.PLOT_TABS[dstate.tab], dis = !(plot || dstate.tab === "grids");
+    box.hidden = false;
+    var dm = this.mode, nEx = excl.total(), nSel = selection.count();
+    var hlOn = dm === "hl" || dm === "hlg", exOn = plot && (dm === "ex1" || dm === "exg");
+    var hlFace = hlOn ? dm : (this.hlLast || "hl"), exFace = exOn ? dm : (this.exLast || "ex1");
+    box.innerHTML = '<span class="dmode" role="group" aria-label="드래그 박스">' + this.iconBtn("none", 'role="radio" aria-checked="' + (dm === "none") + '"' + (dis ? " disabled" : ""), null, "nonebtn") +
+      this.split("hl", "hlm", hlFace, hlOn, this.openGrp === "hl", dis, "강조") + this.split("ex", "ex", exFace, exOn, this.openGrp === "ex", dis || !plot, "제외") + "</span>" +
+      '<span class="tsep" aria-hidden="true"></span>' +
+      '<button type="button" class="selreset"' + (nSel && !dis ? "" : " disabled") + ' title="강조 모두 해제' + (selection.hasGlobal() ? " (모든 ITEM 강조 포함)" : "") + '">선택 해제</button>' +
+      '<button type="button" class="exreset"' + (nEx && plot ? "" : " disabled") + ' title="' + (plot ? "제외 모두 되돌리기" : "산점 · ecdf 탭에서 씀") + '">제외 초기화<span class="n">' + (nEx ? nEx : "") + "</span></button>" +
+      '<button type="button" class="af" aria-pressed="' + dstate.af + '"' + (dis ? " disabled" : "") + ' title="' + PlotToolbar.AF_TIP + '">auto-filter</button>';
   };
   PlotToolbar.prototype.renderAll = function () { var views = this.deps.views; var self = this; views.each(function (V) { self.render(V); }); };
   PlotToolbar.prototype.isHighlight = function () { return this.mode === "hl" || this.mode === "hlg"; };   // 강조(단일/글로벌) 드래그 모드인가
-  PlotToolbar.prototype.setMode = function (m) { this.mode = m; this.openGrp = null; document.documentElement.classList.toggle("dm-on", m !== "none"); this.renderAll(); };
+  PlotToolbar.prototype.setMode = function (m) { this.mode = m; this.openGrp = null; if (m === "hl" || m === "hlg") this.hlLast = m; else if (m === "ex1" || m === "exg") this.exLast = m; document.documentElement.classList.toggle("dm-on", m !== "none"); this.renderAll(); };
   PlotToolbar.prototype.setOpen = function (g) { this.openGrp = g; this.renderAll(); };
   PlotToolbar.prototype.closeIfOutside = function (e) { if (this.openGrp && !(e.target.closest && e.target.closest(".exwrap"))) this.setOpen(null); };
   PlotToolbar.prototype.onClick = function (pc) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection, store = this.deps.store;
     if (pc.classList.contains("af")) store.set({ af: !dstate.af });   // auto-filter 는 이미지 캐시 키에 포함
     else if (pc.dataset.dm === "ex" || pc.dataset.dm === "hlm") { var gp = pc.dataset.dm === "ex" ? "ex" : "hl"; this.setOpen(this.openGrp === gp ? null : gp); }   // 묶음 아이콘 = 하위 선택 펼치기
-    else if (pc.dataset.dm) this.setMode(pc.dataset.dm);
+    else if (pc.dataset.dm) this.setMode(pc.classList.contains("sbm") && this.mode === pc.dataset.dm ? "none" : pc.dataset.dm);   // 분할 버튼 본체를 다시 누르면 기본 커서
     else if (pc.classList.contains("selreset")) selection.clear();
     else if (pc.classList.contains("exreset")) excl.reset(null);
   };
@@ -1479,10 +1492,23 @@
     this.sort.addEventListener("change", function () { $("#dsort").value = this.value; store.set({ sort: this.value }); });
     if (this.part) this.part.addEventListener("change", function () { $("#dpart").value = this.value; store.set({ part: this.value }); });
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
-    b.innerHTML = (FAC.length > 1 ? '<span class="oseg" data-tab="sc2" role="group" aria-label="구분인자 (S02 x축)" title="S02 산점의 x축 (A 카드 S02 미니도 같음)">' +
-        FAC.map(function (f) { return '<button type="button" data-fac="' + esc(f.name) + '">' + esc(f.name) + "</button>"; }).join("") + "</span>" : "") +
+    b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="S02 산점의 x축 (A 카드 S02 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
+        FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join("") + "</select></label>" : "") +
       (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
-    var L = V.el("d-legend"); L.parentNode.insertBefore(b, L.nextSibling);
+    var L = V.el("d-legend"), bh = L.parentNode; bh.insertBefore(b, L.nextSibling);
+    var fs = b.querySelector(".ofac select"); if (fs) fs.addEventListener("change", function () { $("#dfac").value = this.value; store.set({ fac: this.value }); });
+    // B 머리 두 줄(늘 같은 자리): 1줄 = 탭 · [⊞ 그리드 크기], 2줄 = 보기 칸(탭 전용) · 도구 줄
+    bh.classList.add("bh2"); var br = document.createElement("span"); br.className = "bh-break"; br.setAttribute("aria-hidden", "true"); bh.appendChild(br);
+    var gs = bh.querySelector('.gridsel[data-grid="b"]');
+    if (gs) {
+      var gw = this.g = document.createElement("span"); gw.className = "bgrid";
+      gw.innerHTML = '<button type="button" class="bgbtn" aria-haspopup="true" aria-expanded="false" title="카드 그리드 크기 (열 × 행)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg><span class="bgv"></span></button><span class="bgpop" hidden></span>';
+      bh.insertBefore(gw, br); gw.querySelector(".bgpop").appendChild(gs);
+      var gb = gw.querySelector(".bgbtn"), gp = gw.querySelector(".bgpop");
+      gb.addEventListener("click", function (e) { e.stopPropagation(); var o = gp.hidden; gp.hidden = !o; gb.setAttribute("aria-expanded", String(o)); });
+      document.addEventListener("click", function (e) { if (!gp.hidden && !gw.contains(e.target)) { gp.hidden = true; gb.setAttribute("aria-expanded", "false"); } });
+      $$("select", gs).forEach(function (sel) { sel.addEventListener("change", function () { self.sync(); }); });
+    }
     b.addEventListener("click", function (e) { var x = e.target.closest("button"); if (!x) return;
       if (x.dataset.fac) { $("#dfac").value = x.dataset.fac; store.set({ fac: x.dataset.fac }); } else if (x.dataset.mode) { $("#dmode").value = x.dataset.mode; store.set({ mode: x.dataset.mode }); }
       self.sync(); });
@@ -1496,9 +1522,10 @@
     this.sort.value = d.sort; this.sort.disabled = br; this.sort.title = br ? "간략 보기: 차이 큰 순 자동" : "카드 정렬";
     if (this.part) this.part.value = d.part;
     $$(".oseg", this.b).forEach(function (s) { s.hidden = s.dataset.tab !== d.tab; });
-    $$("button[data-fac]", this.b).forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.fac === fac)); });
+    var fs = this.b.querySelector(".ofac select"); if (fs) fs.value = fac;
+    if (this.g) { var sl = $$("select", this.g), n = sl[0] && sl[0].value, m = sl[1] && sl[1].value; $(".bgv", this.g).textContent = n || m ? (n || "자동") + " × " + (m || "자동") : "자동"; }
     $$("button[data-mode]", this.b).forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.mode === d.mode)); });
-    this.b.hidden = !$$(".oseg", this.b).some(function (s) { return !s.hidden; });
+    this.b.hidden = false;                                     // 빈칸이어도 자리는 남김(도구 줄이 움직이지 않게)
   };
   SidebarOptions.prototype.syncSortUI = function () { var dstate = this.deps.store.data; var b = dstate.amode === "brief"; $("#dsort").disabled = b; $("#dsort-auto").hidden = !b; };   // 간략 모드: 사이드바 정렬 잠금 + 자동 정렬 안내
   SidebarOptions.prototype.setQuery = function (v) { var dstate = this.deps.store.data, store = this.deps.store;          // 검색어 한 곳(dstate.q) — 사이드바 · 리스트 상단 박스 양방향 연동(입력 중인 상자는 건드리지 않음)
