@@ -649,3 +649,17 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-stab th.n, .sg-stab td.n { text-align: right; }
 .sg-scase .sg-stab td:last-child { white-space: normal; color: var(--muted); }
 .sg-sitem .sg-stab th:first-child, .sg-sitem .sg-stab td:first-child { width: 28px; text-align: right; padding-right: 10px; color: var(--muted); }
+/* 2026-12-10 요약 2줄 = A안: 왼쪽 대표 유의차 ITEM 표(차트 칸 높이까지 채우는 순위) · 오른쪽 ECDF 3 × 2(표 1~6 과 같은 번호). 핵심 지표는 화면에서만 숨김 */
+.rk-block.sg-off { display: none !important; }
+.sg-srow2 { align-items: stretch; }
+.sg-srow2 .sg-sitem { min-height: 0; }
+.sg-sfillbox { position: relative; flex: 1 1 auto; min-height: 120px; }
+.sg-sfillbox .sg-sfill { position: absolute; inset: 0; overflow: hidden; }
+.sg-scharts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.sg-scharts .sg-scard { padding: 8px 10px 10px; gap: 4px; }
+.sg-scharts .sg-sh b { font-size: 12px; }
+.sg-scharts .sg-sh .sg-vb { font-size: 11px; }
+.sg-scharts .sg-dist-k { font-size: 11px; gap: 10px; }
+.sg-sno { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-sno.c { border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 0 4px; }
+.sg-sitem .sg-stab td { padding-top: 6px; padding-bottom: 6px; }

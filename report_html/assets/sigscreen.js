@@ -387,7 +387,8 @@
 
   /* ================= 요약 시트 본문(2026-12-10, A안): 1줄 = 지도 □ □ + 대표 분류케이스 표(사내 summary.js, 선택) · 2줄 = 대표 유의차 ITEM 표 + ECDF □ □(자동)
      칸이 없으면 그 칸만 빠지고 나머지가 자리를 채움. '다음 단계' 카드는 늘 맨 아래 */
-  var SUMN = 5, SUME = 2;                                       // ITEM 표 줄 수 · ECDF 칸 수
+  var SUMMAX = 40, SUME = 6;                                   // ITEM 후보 최대 · ECDF 칸 수(3 × 2)
+  function sumTok(name) { var t = String(name).split("_"); return t.length < 2 ? String(name) : t[0] + "_" + t[1]; }   // 이름 앞 두 토큰(없으면 이름 전체)
   function sumCard(cls, title, sub) {
     var c = el("section", "sg-scard " + cls), h = el("div", "sg-sh"); h.appendChild(el("b", null, title)); if (sub) h.appendChild(el("span", null, sub)); c.appendChild(h); return c;
   }
@@ -424,27 +425,41 @@
       }
       box.appendChild(r1);
     }
-    var J = level(L0), top = [];                                // 2줄: 자동 칸(제안 순서 = 유의차 큰 순)
-    for (var n = 0; n < NM && top.length < SUMN; n++) { var k = J.ord[n]; if (J.vd[k] >= 3) top.push(k); }
-    var r2 = el("div", "sg-srow"), ne = top.length ? Math.min(SUME, top.length) : 0;
-    r2.style.gridTemplateColumns = ["minmax(0, 2fr)"].concat(new Array(ne + 1).join("x").split("").map(function () { return "minmax(0, 1fr)"; })).join(" ");
-    var ic = sumCard("sg-sitem", "대표 유의차 ITEM", top.length ? "PIAPIA 제안 상위 " + top.length : "");
+    var J = level(L0), top = [], seen = {};                     // 2줄: 자동 칸(제안 순서 = 유의차 큰 순). 이름 앞 두 토큰(_ 로 나눔)이 이미 고른 ITEM 과 같으면 건너뜀(2026-12-10)
+    for (var n = 0; n < NM && top.length < SUMMAX; n++) { var k = J.ord[n]; if (J.vd[k] < 3) break; var tk = sumTok(KEYS[k]); if (seen[tk]) continue; seen[tk] = 1; top.push(k); }
+    var r2 = el("div", "sg-srow sg-srow2"), ne = Math.min(SUME, top.length);
+    r2.style.gridTemplateColumns = ne ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)";
+    var ic = sumCard("sg-sitem", "대표 유의차 ITEM", "");
     if (top.length) {
       var rows = top.map(function (k, n) {
         var b = el("button", "sg-sname", KEYS[k]); b.type = "button"; b.title = KEYS[k] + " — PIAPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(k); });
         var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); why.appendChild(el("b", null, (CNAME[w] || "") + " " + cv[0])); why.title = w ? say(w, k) : "";
         var vb = vbadge(J.vd[k]); vb.style.color = "var(" + VI[J.vd[k]].v + ")";
-        return [String(n + 1), b, vb, why];
+        var no = el("span", n < ne ? "sg-sno c" : "sg-sno", String(n + 1)); if (n < ne) no.title = "오른쪽 차트 " + (n + 1);
+        return [no, b, vb, why];
       });
-      var tw = el("div", "sg-stw"); tw.appendChild(sumTable([{ label: "#" }, { label: "ITEM" }, { label: "판정" }, { label: "주요 근거" }], rows, function (c) { return c.label === "#"; })); ic.appendChild(tw);
+      var tw = el("div", "sg-stw" + (ne ? " sg-sfill" : "")); tw.appendChild(sumTable([{ label: "#" }, { label: "ITEM" }, { label: "판정" }, { label: "주요 근거" }], rows, function (c) { return c.label === "#"; }));
+      if (ne) { var fb = el("div", "sg-sfillbox"); fb.appendChild(tw); ic.appendChild(fb); } else ic.appendChild(tw);
+      var sub = $(".sg-sh", ic).appendChild(el("span"));
+      var fit = function () {                                   // 표 = 차트 칸 높이까지 채우는 만큼의 순위(넘치는 줄은 숨김)
+        var trs = $$("tbody tr", tw), lim = tw.getBoundingClientRect().bottom, shown = 0;
+        trs.forEach(function (tr) { tr.hidden = false; });
+        if (ne) trs.forEach(function (tr, n) { if (n >= ne && tr.getBoundingClientRect().bottom > lim + .5) tr.hidden = true; else shown++; });
+        else shown = trs.length;
+        trs.forEach(function (tr, n) { if (n >= shown) tr.hidden = true; });
+        sub.textContent = "PIAPIA 제안 상위 " + shown + (shown < top.length ? " / " + top.length : "");
+      };
+      if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(fit); }).observe(r2);
+      requestAnimationFrame(fit);
     } else ic.appendChild(el("div", "sg-sempty", "PIAPIA 가 제안한 ITEM 이 없습니다."));
     r2.appendChild(ic);
-    top.slice(0, ne).forEach(function (k) { r2.appendChild(sumEcdf(k)); });
+    if (ne) { var cg = el("div", "sg-scharts"); top.slice(0, ne).forEach(function (k, n) { cg.appendChild(sumEcdf(k, n + 1)); }); r2.appendChild(cg); }
     box.appendChild(r2);
+    var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
     var nx = $("#sg-next", host); host.insertBefore(box, nx || null);
   }
-  function sumEcdf(k) {                                         // ECDF: 두 그룹 원값의 누적 비율(계단), 범위 = p0.5 ~ p99.5
-    var c = sumCard("sg-secdf", KEYS[k]), vb = vbadge(J0vd(k)); vb.style.color = "var(" + VI[J0vd(k)].v + ")"; $(".sg-sh", c).appendChild(vb);
+  function sumEcdf(k, no) {                                     // ECDF: 두 그룹 원값의 누적 비율(계단), 범위 = p0.5 ~ p99.5
+    var c = sumCard("sg-secdf", KEYS[k]); if (no) $(".sg-sh", c).insertBefore(el("span", "sg-sno c", String(no)), $(".sg-sh b", c)); var vb = vbadge(J0vd(k)); vb.style.color = "var(" + VI[J0vd(k)].v + ")"; $(".sg-sh", c).appendChild(vb);
     $(".sg-sh b", c).title = KEYS[k];
     var pl = el("div", "sg-splot"); pl.appendChild(el("div", "sg-sempty", "불러오는 중…")); c.appendChild(pl);
     var lg = el("div", "sg-dist-k"); [[GA, "ka"], [GB, "kb"]].forEach(function (q) { var x = el("span"); x.appendChild(el("i", q[1])); x.appendChild(document.createTextNode(q[0])); lg.appendChild(x); }); c.appendChild(lg);
@@ -953,7 +968,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "핵심 지표와 이미지로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "지도 · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① PIAPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
