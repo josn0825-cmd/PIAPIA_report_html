@@ -838,7 +838,8 @@
   function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: PIAPIA 제안 → USERPIA 분석(사내 body.html 은 그대로 "분석")
     var sec = document.getElementById("sec-analysis"), nb = $('.rk-navbtn[data-page="sec-analysis"]');
     if (sec) sec.dataset.title = "USERPIA 분석";
-    if (nb) { var lb = $(".lbl", nb); if (lb) lb.textContent = "USERPIA 분석"; nb.title = "USERPIA 분석 (PIAPIA가 제안하지 않은 ITEM 을 직접 판정)"; }
+    if (nb) { var ic = $("svg.ico", nb); if (ic) ic.innerHTML = '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.8 6.5-5.8 1.2 0 2.3.3 3.2.8"/><circle cx="17" cy="15.5" r="3"/><path d="M19.2 17.7L21.5 20"/>';   // 사람 + 돋보기 = 사용자가 직접 분석(PIAPIA 제안 = 반짝임)
+      var lb = $(".lbl", nb); if (lb) lb.textContent = "USERPIA 분석"; nb.title = "USERPIA 분석 (PIAPIA가 제안하지 않은 ITEM 을 직접 판정)"; }
   }
   RK.start = function () {
     if (RK.sig) try { renameSheets(); } catch (e) { }
