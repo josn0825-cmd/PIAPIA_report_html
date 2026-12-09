@@ -631,3 +631,33 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 /* 2026-12-09 카드 그림 복사(클립보드): 성공 = 잠깐 ✓(초록), 실패 = 파일로 저장(주황) */
 .wcard button.dl.done { color: var(--ok); border-color: var(--ok); }
 .wcard button.dl.fail { color: var(--warn); border-color: var(--warn); }
+
+/* 2026-12-09 판정 버튼(카드 · 리스트 행): 스티커 → 누를 수 있는 버튼 모양(아이콘 + 이름 + ▾, 높이 24px, 마우스 올림 · 키보드 링).
+   색 = 옅은 바탕 + 진한 글자(진한 칠은 펼친 선택기의 지금 칸에만) */
+button.badge[data-st] { display: inline-flex; align-items: center; gap: 4px; height: 24px; min-width: 0; padding: 0 4px 0 7px; border-radius: 7px; font-size: 11.5px; font-weight: 700; line-height: 1; letter-spacing: 0; transition: background .12s, border-color .12s, box-shadow .12s; }
+button.badge[data-st] svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button.badge[data-st] svg.bc { width: 12px; height: 12px; opacity: .75; margin-left: 1px; }
+button.badge[data-st].pending { background: var(--panel); color: var(--fg); border: 1px solid var(--border-strong, var(--line)); }
+button.badge[data-st].pending svg.bi { color: var(--muted); }
+button.badge[data-st].check { background: color-mix(in srgb, var(--warn) 14%, var(--card)); color: color-mix(in srgb, var(--warn) 62%, var(--fg)); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); }
+button.badge[data-st].pass { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: color-mix(in srgb, var(--ok) 62%, var(--fg)); border: 1px solid color-mix(in srgb, var(--ok) 55%, transparent); }
+button.badge[data-st]:hover { box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+button.badge[data-st].pending:hover { background: var(--bg-hover, var(--line)); border-color: var(--muted); }
+button.badge[data-st].check:hover { background: color-mix(in srgb, var(--warn) 30%, var(--card)); border-color: var(--warn); }
+button.badge[data-st].pass:hover { background: color-mix(in srgb, var(--ok) 30%, var(--card)); border-color: var(--ok); }
+button.badge[data-st]:active { transform: translateY(1px); box-shadow: none; }
+button.badge[data-st]:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--accent); }
+/* 펼친 선택기(세 칸) — 같은 높이 · 아이콘 · 단축키 */
+.bsplit { height: 24px; border-radius: 7px; width: 96px; box-shadow: 0 0 0 1px var(--border-strong, var(--line)); }
+.bsplit.open { width: 246px; }
+.bsplit.from-check, .bsplit.from-pass { box-shadow: 0 0 0 1px var(--border-strong, var(--line)); }
+.bsplit .half { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 11px; line-height: 22px; letter-spacing: 0; padding: 0 5px; }
+.bsplit .half svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.bsplit .half.pending, .bsplit .half.check, .bsplit .half.pass { background: var(--card); color: var(--muted); }
+.bsplit .half:hover { background: var(--panel); color: var(--fg); }
+.bsplit .half.cur.pending { background: var(--panel); color: var(--fg); box-shadow: none; }
+.bsplit .half.cur.check { background: var(--warn); color: #fff; box-shadow: none; }
+.bsplit .half.cur.pass { background: var(--ok); color: #fff; box-shadow: none; }
+.bsplit .half + .half { border-left: 1px solid var(--line); }
+.bsplit .half .kk { font-size: 9.5px; opacity: .7; margin-left: 2px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; line-height: 12px; }
+.lrow { grid-template-columns: 44px minmax(0, 1fr) 104px 64px 72px 70px; }   /* 판정 버튼(아이콘 + 이름 + ▾) 폭 */

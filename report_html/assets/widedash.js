@@ -61,6 +61,10 @@
      set 은 같은 판정이면 저장 · 알림 없이 false, 바뀌면 true */
   function StatusStore(store, bus) { this.s = store; this.bus = bus; this.S0 = M.status0 || {}; this.ver = 0; }
   StatusStore.LABEL = { pending: "PENDING", check: "CHECK", pass: "PASS" };
+  /* 2026-12-09 판정 버튼 = 누를 수 있는 모양(Atlassian lozenge dropdown trigger 방식): 아이콘 + 이름 + ▾. 선택기 세 칸도 같은 아이콘 */
+  StatusStore.ICO = { pending: '<circle cx="12" cy="12" r="7.5" stroke-dasharray="3.2 2.6"/>', check: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>', pass: '<path d="M5 12l5 5L20 7"/>' };
+  StatusStore.icon = function (st) { return '<svg class="bi" viewBox="0 0 24 24" aria-hidden="true">' + StatusStore.ICO[st] + "</svg>"; };
+  StatusStore.btnIn = function (st) { return StatusStore.icon(st) + '<span class="bl">' + StatusStore.LABEL[st] + '</span><svg class="bc" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>'; };
   StatusStore.RANK = { pending: 0, check: 1, pass: 2 };
   StatusStore.prototype.of = function (k) { var key = M.metrics[k].key, st = this.s.data.st, s = st.hasOwnProperty(key) ? st[key] : this.S0[key]; return StatusStore.RANK.hasOwnProperty(s) ? s : "pending"; };
   StatusStore.prototype.set = function (k, s) {
@@ -863,7 +867,7 @@
     var st = status.of(k), mm = M.metrics[k], mode = self.order.sortMode(), rk = mode === "dscore" ? self.order.rank(k * NP + p) : mode === "drank" ? self.order.rankOf[k] : 0;
     return (rk ? '<span class="rank"' + (SIG ? ' title="유의차 순위' + (mode === "dscore" ? " (간략 모드 자동 정렬)" : "") + " · " + SIG.VI[SL.vd[k]].lab + " · 기준 대비 " + SIG.times(SL.best[k], 2) + '"' : mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
       (ONEP ? '<b class="ik" title="' + esc(mm.key) + '">' + esc(mm.key) + "</b>" : "<b>" + esc(M.partitions[p].id) + "</b><span class=\"mk\">" + esc(mm.key) + "</span>") +   // ITEM 모드: 머리 = ITEM 이름
-      '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.LABEL[st] + "</button>" +   // A·B 카드 모두 판정 변경 가능
+      '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button>" +   // A·B 카드 모두 판정 변경 가능
       self.tags(k, p, isA) +
       (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="B 패널 판정 탭에서 이 ITEM 보기">판정</button>' : "") +   // 선별 결과: A → B 판정 카드
       (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
@@ -1173,7 +1177,7 @@
   StatusPicker.prototype.open = function (btn, k) {
     this.close(); var st = this.st.of(k), sp = document.createElement("span");
     sp.className = "bsplit from-" + st; sp.setAttribute("role", "group"); sp.setAttribute("aria-label", M.metrics[k].key + " 판정 선택");
-    sp.innerHTML = ["pending", "check", "pass"].map(function (s) { return '<button type="button" class="half ' + s + (s === st ? " cur" : "") + '" data-pick="' + s + '" aria-pressed="' + (s === st) + '" title="단축키 ' + StatusPicker.KEY[s] + '" aria-keyshortcuts="' + StatusPicker.KEY[s] + '">' + StatusStore.LABEL[s] + '<i class="kk">' + StatusPicker.KEY[s] + "</i></button>"; }).join("");
+    sp.innerHTML = ["pending", "check", "pass"].map(function (s) { return '<button type="button" class="half ' + s + (s === st ? " cur" : "") + '" data-pick="' + s + '" aria-pressed="' + (s === st) + '" title="단축키 ' + StatusPicker.KEY[s] + '" aria-keyshortcuts="' + StatusPicker.KEY[s] + '">' + StatusStore.icon(s) + StatusStore.LABEL[s] + '<i class="kk">' + StatusPicker.KEY[s] + "</i></button>"; }).join("");
     btn.replaceWith(sp); this.cur = { k: k, el: sp, btn: btn }; requestAnimationFrame(function () { sp.classList.add("open"); });
   };
   StatusPicker.prototype.close = function () { if (!this.cur) return; var o = this.cur; this.cur = null; if (o.el.isConnected) o.el.replaceWith(o.btn); };
@@ -2225,7 +2229,7 @@
     r.className = "lrow" + (k === this.cur ? " cur" : ""); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(k === this.cur)); r.tabIndex = -1;
     r.dataset.i = i; r.dataset.k = k; r.style.top = i * ListView.ROW_H + "px";
     r.innerHTML = '<span class="ln">' + (i + 1).toLocaleString() + '</span><span class="lnm" title="' + esc(mm.key) + '">' + esc(mm.key) + "</span>" +
-      '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="판정' + CardTemplate.JUDGE_TIP + '">' + StatusStore.LABEL[st] + "</button></span>" +
+      '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="판정' + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button></span>" +
       (SIG ? '<span class="lsc" title="' + esc(SIG.lineText(k, SL)) + '">' + sigIc(SL.vd[k]) + (SL.vd[k] ? SIG.times(SL.best[k], 1) : "–") + "</span>" : '<span class="lsc">' + fmt(mm.score) + "</span>") + '<span class="lmn">' + fmt(mm.mean) + '</span><canvas class="ldiff" aria-hidden="true"></canvas>';
     return r;
   };
