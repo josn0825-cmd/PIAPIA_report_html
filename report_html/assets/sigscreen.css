@@ -561,3 +561,10 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-page .sg-endcard .t span { color: var(--muted); font-size: 12px; }
 .sg-page .sg-endcard .go { border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
 .sg-page .sg-endcard .go:hover { filter: brightness(1.06); }
+/* 1 추천 = 결과만(진행 · 완료 없음): 개수 + CHECK · PASS(· PENDING) 점 */
+.sg-rst .sres { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-rst .sres b { font-size: 13px; color: var(--fg); font-weight: 600; }
+.sg-rst .sres span { display: inline-flex; align-items: center; gap: 3px; }
+.sg-rst .sres i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
+.sg-rst .sres .check i { background: var(--warn); } .sg-rst .sres .pass i { background: var(--ok); }
+.sg-page .sg-endcard > .sg-ico { color: var(--accent); }

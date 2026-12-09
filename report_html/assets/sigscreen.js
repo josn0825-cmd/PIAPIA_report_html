@@ -278,7 +278,7 @@
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
      필수 목록(must.js)이 없으면 2 = 분석(전체 ITEM), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
-    var o = [{ id: "rec", lab: "추천 검토", ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 추천 = 강한 차이 + 차이 있음 (민감도 " + LV[st.lv].label + ")" },
+    var o = [{ id: "rec", lab: "추천", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 추천 = 강한 차이 + 차이 있음 (민감도 " + LV[st.lv].label + ")" },
       { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "전체 ITEM — 분석 시트" }];
     if (MUST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
@@ -287,7 +287,7 @@
       var hit = [J.vd[i] >= 3, MUST ? !!MUST[i] : true, MUST ? !MUST[i] : false];
       for (var n = 0; n < o.length; n++) if (hit[n]) { o[n].n++; if (s === "check") o[n].ck++; else if (s === "pass") o[n].ps++; }
     }
-    o.forEach(function (g, n) { g.num = n + 1; g.done = g.ck + g.ps; g.left = g.n - g.done; g.fin = g.left === 0; });
+    o.forEach(function (g, n) { g.num = n + 1; g.done = g.ck + g.ps; g.left = g.n - g.done; g.fin = !g.res && g.left === 0; });   // 1 추천 = 처음부터 기본 CHECK → 진행 · 완료 없이 결과만
     o.tot = tot; return o;
   }
   function curStage(where) { return where === "sig" ? 0 : MUST && st.sc === "rest" ? 2 : 1; }
@@ -304,14 +304,18 @@
       var ic = ico(g.ico); ic.classList.add("si"); b.appendChild(ic);
       var lab = hot ? g.lab + " 시작 · " + fmtN(g.left) + " 남음" : g.lab;
       b.appendChild(el("span", "sl", lab));
-      if (!hot) b.appendChild(el("span", "sn", fmtN(g.done) + "/" + fmtN(g.n)));
-      if (on) {
+      if (g.res) {                                              // 결과만: ★ 23 · ■ CHECK 20 · ■ PASS 3 (· □ PENDING)
+        var rs = el("span", "sres"); rs.appendChild(el("b", null, fmtN(g.n)));
+        [["check", g.ck], ["pass", g.ps], ["pending", g.n - g.done]].forEach(function (q) { if (q[0] === "pending" && !q[1]) return; var x = el("span", q[0]); x.appendChild(el("i")); x.appendChild(document.createTextNode(fmtN(q[1]))); rs.appendChild(x); });
+        b.appendChild(rs);
+      } else if (!hot) b.appendChild(el("span", "sn", fmtN(g.done) + "/" + fmtN(g.n)));
+      if (on && !g.res) {
         var bar = el("span", "sbar"); bar.setAttribute("aria-hidden", "true");
         [["check", g.ck], ["pass", g.ps]].forEach(function (q) { var k = el("i", q[0]); k.style.width = (g.n ? q[1] / g.n * 100 : 0) + "%"; bar.appendChild(k); });
         b.appendChild(bar);
       }
       if (isNx) { var ar = el("span", "sa", "→"); ar.setAttribute("aria-hidden", "true"); b.appendChild(ar); }
-      b.title = g.num + " " + g.lab + " — " + g.tip + "\n판정 " + fmtN(g.done) + " / " + fmtN(g.n) + " (CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + ")" + (on ? "" : "\n누르면 이 단계로");
+      b.title = g.num + " " + g.lab + " — " + g.tip + (g.res ? "\n" + fmtN(g.n) + "개 · CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + (g.n - g.done ? " · PENDING " + fmtN(g.n - g.done) : "") + " (기본 = CHECK, 아니면 PASS 로 바꿈)" + (on ? "" : "\n누르면 이 단계로") : "\n판정 " + fmtN(g.done) + " / " + fmtN(g.n) + " (CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + ")" + (on ? "" : "\n누르면 이 단계로"));
       if (!on) { b.type = "button"; b.setAttribute("aria-label", b.title); b.addEventListener("click", function () { goStage(g.id, where); }); }
       else b.setAttribute("aria-current", "step");
       host.appendChild(b);
@@ -360,11 +364,11 @@
     var x = el("button", "x", "✕"); x.type = "button"; x.title = "닫기"; x.setAttribute("aria-label", "안내 닫기"); x.addEventListener("click", function () { a.hidden = true; }); a.appendChild(x);
     a.hidden = false; clearTimeout(arrive.tm); arrive.tm = setTimeout(function () { a.hidden = true; }, 8000);
   }
-  function endCard() {                                          // 추천 목록 끝: ★ 를 다 판정했으면 다음 단계 안내
-    var G = stages(); if (!G[0].fin || !G[0].n) return null;
-    var g = G[1], c = el("div", "sg-endcard"); c.appendChild(ico("check"));
-    var t = el("div", "t"); t.appendChild(el("b", null, "PIAPIA 추천 검토 끝")); t.appendChild(el("span", null, MUST ? "이제 추천받지 않은 필수 ITEM 을 직접 봅니다" : "이제 추천받지 않은 ITEM 을 분석 시트에서 직접 봅니다")); c.appendChild(t);
-    var b = el("button", "go", (MUST ? "필수 " : "미검토 ") + fmtN(g.left) + "개 보기 →"); b.type = "button"; b.addEventListener("click", function () { goStage(g.id, "sig"); }); c.appendChild(b);
+  function endCard() {                                          // 추천 목록 끝: 다음 단계 안내(추천은 기본 CHECK 라 완료 조건 없음 — 늘 보임)
+    var G = stages(); if (!G[0].n) return null;
+    var g = G[1], c = el("div", "sg-endcard"); c.appendChild(ico(g.ico));
+    var t = el("div", "t"); t.appendChild(el("b", null, "다음: 2 " + g.lab)); t.appendChild(el("span", null, MUST ? "추천 확인을 마쳤으면, 추천받지 않은 필수 ITEM 을 직접 봅니다" : "추천 확인을 마쳤으면, 추천받지 않은 ITEM 을 분석 시트에서 직접 봅니다")); c.appendChild(t);
+    var b = el("button", "go", (MUST ? "필수 미검토 " : "미검토 ") + fmtN(g.left) + "개 보기 →"); b.type = "button"; b.addEventListener("click", function () { goStage(g.id, "sig"); }); c.appendChild(b);
     return c;
   }
 
