@@ -1,6 +1,6 @@
 /* shell.js — 리포트 셸(레일 사이드바·시트 전환·검색·테마·N×M·키보드 이동).
    모듈 간 계약: window.RK
-     셸이 제공 : RK.$, RK.$$, RK.esc(s), RK.state, RK.save(), RK.onSave(fn), RK.syncOpts(), RK.kbInit(root), RK.applyGrid(key), RK.start()
+     셸이 제공 : RK.$, RK.$$, RK.esc(s), RK.state, RK.save(), RK.onSave(fn), RK.syncOpts(), RK.kbInit(root), RK.applyGrid(key), RK.diag(), RK.start()
      모듈이 등록: RK.dash  = { hasView(pageId), mount(pageId?), setView(pageId), pre(), gridSub(), optsActive(), counts(), onStats(fn), redraw(), total, slots, rows }
                   RK.tables = { count }
    로드 순서: shell.js → dashboard.js → tables.js → 인라인 RK.start() 호출  (모듈은 로드 때 등록만, 화면 시작은 RK.start) */
@@ -59,6 +59,7 @@
       if (e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); $("#rk-side-toggle").click(); }
     });
     this.wide.addEventListener("change", function () { if (app.state.side === "auto") self.apply(); });
+    $("#rk-side").addEventListener("transitionend", function (e) { if (e.propertyName === "width") app.diag(); });
   };
 
   /* ================= 섹션 전환 (시트 모드) / 스크롤스파이 (스크롤 모드) ================= */
@@ -86,7 +87,7 @@
     if (D() && D().hasView(id)) D().mount(id);
     requestAnimationFrame(function () { app.grid.applyAll(); });
     try { history.replaceState(null, "", "#" + id); } catch (e) { }
-    app.save();
+    app.save(); requestAnimationFrame(function () { app.diag(); });
   };
   PageNav.prototype.setScrollMode = function (on) {
     var app = this.app, state = app.state, main = app.main;
@@ -95,6 +96,7 @@
     main.classList.remove("rk-fill");
     $$(".rk-page").forEach(function (p) { p.hidden = on ? false : p.id !== state.page; });
     if (!on) this.show(state.page); else { if (D()) D().mount(); this.setCurrent(state.page); document.getElementById(state.page).scrollIntoView({ block: "start" }); }
+    requestAnimationFrame(function () { app.diag(); });
   };
   PageNav.prototype.bind = function () {
     var self = this, app = this.app, state = app.state;
@@ -189,7 +191,7 @@
       $$("select", box).forEach(function (sel) {
         sel.addEventListener("change", function () {
           var gk = self.key(key), c = state.grid[gk] = state.grid[gk] || {};
-          c[sel.dataset.k] = sel.value ? +sel.value : 0; app.save(); self.apply(key);
+          c[sel.dataset.k] = sel.value ? +sel.value : 0; app.save(); self.apply(key); app.diag();
         });
       });
     });
@@ -259,13 +261,29 @@
     });
   };
 
+  /* ================= (샘플 전용) 폭 진단 ================= */
+  function DiagPanel(app) { this.app = app; }
+  DiagPanel.cols = function (sel) { var el = $(sel); if (!el || !el.offsetParent) return "-"; if (el.dataset.cols) return el.dataset.cols; return getComputedStyle(el).gridTemplateColumns.split(" ").length; };
+  DiagPanel.prototype.render = function () {
+    var cols = DiagPanel.cols, main = this.app.main;
+    var docOver = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    var mainW = Math.round(main.getBoundingClientRect().width);
+    var P = "#" + (D() ? D().pre() : ""), b = $(P + "b-body"), a = $(P + "a-body");
+    var paneOver = [a, b].map(function (p) { return p.offsetParent ? p.scrollWidth - p.clientWidth : 0; });
+    $("#diag-out").innerHTML = "viewport <b>" + innerWidth + "</b> · side <b>" + this.app.shell.dataset.side + "</b><br>main <b>" + mainW + "px</b><br>" +
+      "A " + (a.offsetParent ? Math.round(a.clientWidth) + "px · <b>" + cols(P + "a-list") + "열</b>" : "-") + "<br>" +
+      "B " + (b.offsetParent ? Math.round(b.clientWidth) + "px · <b>" + cols(P + "b-grid") + "열</b>" : "-") + "<br>" +
+      "B 칸 " + (($(P + "b-grid").offsetParent && $(P + "b-grid").style.getPropertyValue("--cell-h")) || "auto") + "<br>" + "가로 오버플로 문서 " + (docOver > 0 ? '<span class="bad">' + docOver + "</span>" : "<b>0</b>") + " · 패널 " + paneOver.map(function (v) { return v > 0 ? '<span class="bad">' + v + "</span>" : "<b>0</b>"; }).join("/");
+  };
+  DiagPanel.prototype.bind = function () { var app = this.app; window.addEventListener("resize", function () { app.diag(); }); };
+
   /* ================= 요약 시트 통계: 판정 개수는 대시보드 상태에서 계산 ================= */
   function StatsPanel() { }
   StatsPanel.BADGES = [{ page: "sec-check", key: "check" }, { page: "sec-pass", key: "pass" }];   // 사이드바 시트 버튼 개수 배지
   StatsPanel.prototype.render = function () {
     var cnt = D().counts();
-    $("#stats").innerHTML = [[D().totalLabel || "ITEM", D().total.toLocaleString()], ["PASS", String(cnt.pass)], ["CHECK", String(cnt.check)], ["PENDING", String(cnt.pending)],
-      ["슬롯", D().slots.toLocaleString()], ["원천 행", D().rows.toLocaleString()]]
+    $("#stats").innerHTML = [[D().totalLabel || "ITEM(partition) 수", D().total.toLocaleString()], ["PASS", String(cnt.pass)], ["CHECK", String(cnt.check)], ["PENDING (확정 전)", String(cnt.pending)],
+      ["슬롯 수", D().slots.toLocaleString()], ["원천 행 수", D().rows.toLocaleString()]]
       .map(function (s, i) { return '<div class="stat" data-kbid="st' + i + '" aria-label="' + s[0] + " " + s[1] + '"><div class="l">' + s[0] + '</div><div class="v">' + s[1] + "</div></div>"; }).join("");
     StatsPanel.BADGES.forEach(function (b) { var el = $('.rk-navbtn[data-page="' + b.page + '"] .ckn'); if (el) el.textContent = cnt[b.key] ? String(cnt[b.key]) : ""; });
   };
@@ -275,18 +293,19 @@
     this.st = new ShellState("rk-shell"); this.state = this.st.data;
     this.shell = $("#rk-shell"); this.main = $("#rk-main");
     this.side = new Sidebar(this); this.nav = new PageNav(this); this.search = new BlockSearch(this); this.actions = new GlobalActions(this);
-    this.grid = new GridLayout(this); this.kb = new BlockKeyboard(); this.stats = new StatsPanel();
+    this.grid = new GridLayout(this); this.kb = new BlockKeyboard(); this.diagp = new DiagPanel(this); this.stats = new StatsPanel();
   }
   Shell.prototype.save = function () { this.st.save(); };
+  Shell.prototype.diag = function () { this.diagp.render(); };
   Shell.prototype.boot = function () {
     this.side.bind(); this.nav.bind(); this.search.bind(); this.actions.bind();
-    this.grid.bind(); this.kb.bind();
+    this.grid.bind(); this.kb.bind(); this.diagp.bind();
     this.publish();
   };
   Shell.prototype.publish = function () {
     var app = this;
     RK.$ = $; RK.$$ = $$; RK.esc = esc; RK.state = this.state; RK.save = function () { app.save(); }; RK.onSave = function (f) { app.st.onSave(f); };
-    RK.syncOpts = function () { app.side.syncOpts(); }; RK.kbInit = function (root) { app.kb.init(root); }; RK.applyGrid = function (key) { app.grid.apply(key); };
+    RK.syncOpts = function () { app.side.syncOpts(); }; RK.kbInit = function (root) { app.kb.init(root); }; RK.applyGrid = function (key) { app.grid.apply(key); }; RK.diag = function () { app.diag(); };
     RK.start = function () { app.start(); };
   };
   Shell.prototype.start = function () {
@@ -296,7 +315,7 @@
     var start = location.hash.slice(1), el = start && document.getElementById(start);
     if (!el || !el.classList.contains("rk-page")) start = document.getElementById(state.page) ? state.page : "sec-summary";
     this.nav.show(start);
-    window.RKS = { state: state, dstate: RK.dstate, showPage: function (id, f) { app.nav.show(id, f); }, setScrollMode: function (on) { app.nav.setScrollMode(on); } };   // 테스트·디버그용
+    window.RKS = { state: state, dstate: RK.dstate, showPage: function (id, f) { app.nav.show(id, f); }, diag: function () { app.diag(); }, setScrollMode: function (on) { app.nav.setScrollMode(on); } };   // 테스트·디버그용
     document.documentElement.classList.add("rk-ready");
   };
   new Shell().boot();

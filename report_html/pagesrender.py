@@ -276,8 +276,7 @@ class PagesRenderer:
         if not bounds and any(c.own_bounds and (c.lower is not None or c.upper is not None) for c in cols):
             bounds = ["열별 범위"]
         legend = f'<span class="pg-bounds">{esc(" · ".join(bounds))} 벗어남 = <i class="pg-swatch"></i></span>' if bounds else ""
-        tools = ('<span class="pg-ttools"><button type="button" class="pg-tbtn" data-act="copy" disabled title="보이는 조건(검색 · 정렬)의 전체 행을 탭 구분 텍스트로 복사">복사</button>'
-                 '<button type="button" class="pg-tbtn" data-act="csv" disabled title="보이는 조건(검색 · 정렬)의 전체 행을 CSV 파일로 저장">CSV</button></span>')
+        tools = '<span class="pg-ttools"></span>'                           # 사내 확장 도구 자리(INTEGRATION.md 10장)
         return (f'<div class="pg-tbl" data-pg="{path}" data-rows="{total}" data-psize="{b.page_size}">'
                 f'<div class="pg-tbar"><input type="search" class="pg-tq" placeholder="표 안 검색…" aria-label="{esc(b.title)} 표 안 검색" disabled>'
                 f'<span class="pg-tinfo">{total:,}행 중 1–{shown:,}</span>{pager}{legend}{tools}</div>'

@@ -15,24 +15,6 @@ from .errors import DataFolderError, Issue
 from .jsdata import ChunkHeaderReader
 from .meta import CreatedFormat
 from .pages import PagesAnalyzer, PagesReport
-from .sigscreen import SigAnalyzer, SigReport
-
-
-class SigStage:
-    """sig.js(유의차 선별 결과) 분석을 빌드 1회에 한 번만 하고 결과(오류 · 경고 · 모델)를 보관. 규칙과 빌더가 같이 쓴다."""
-
-    def __init__(self, analyzer: SigAnalyzer):
-        self.analyzer = analyzer
-        self._report = None
-
-    def report(self, folder: DataFolder, out_dir: Path) -> SigReport:
-        if self._report is None:
-            try:
-                manifest = folder.manifest()
-            except (ValueError, OSError):
-                manifest = None                              # 못 읽음은 readable 규칙이 보고 — 짝 확인만 건너뜀
-            self._report = self.analyzer.analyze(folder.root, Path(out_dir), manifest)
-        return self._report
 
 
 class PagesStage:
@@ -54,7 +36,6 @@ class CheckContext:
     out_dir: Path                      # 출력 html 이 놓일 폴더(R8)
     headers: ChunkHeaderReader
     pages: PagesStage = None           # None = pages.js 검사 안 함
-    sig: SigStage = None               # None = sig.js 검사 안 함
 
 
 class Rule(ABC):
@@ -261,16 +242,6 @@ class PagesRule(Rule):
         return list(ctx.pages.report(ctx.folder, ctx.out_dir).issues)
 
 
-class SigRule(Rule):
-    """sig.js(있을 때만): 형식 · 지금 데이터와 짝 · 값. 문제마다 세부 규칙 이름(sig-*)."""
-    name = "sig"
-
-    def check(self, ctx):
-        if ctx.sig is None:
-            return []
-        return list(ctx.sig.report(ctx.folder, ctx.out_dir).issues)
-
-
 class Validator:
     def __init__(self, rules: Sequence[Rule]):
         self.rules = tuple(rules)
@@ -292,4 +263,4 @@ class Validator:
     @classmethod
     def default(cls) -> "Validator":
         return cls([RequiredFilesRule(), ManifestReadableRule(), SchemaRule(), ManifestFieldsRule(), ChunkTableRule(),
-                    ChunkFilesMatchRule(), ChunkHeaderRule(), SrcResolvesRule(), CreatedRule(), PagesRule(), SigRule()])
+                    ChunkFilesMatchRule(), ChunkHeaderRule(), SrcResolvesRule(), CreatedRule(), PagesRule()])

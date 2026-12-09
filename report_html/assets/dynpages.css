@@ -78,7 +78,7 @@
 .pg-tabpanel[hidden] { display: none; }
 .pg-tabpanel > .rk-blocks > .rk-block { background: var(--panel); }
 
-/* 표 도구(복사 · CSV) */
+/* 표 도구 자리(사내 확장용 · .pg-tbtn 모양을 그대로 쓰면 됨) */
 .pg-ttools { margin-left: auto; display: inline-flex; gap: 4px; }
 .pg-tbtn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: var(--radius-sm); height: 22px; padding: 0 8px; font-size: 12px; cursor: pointer; }
 .pg-tbtn:hover:not(:disabled) { border-color: var(--accent); }

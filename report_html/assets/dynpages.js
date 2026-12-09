@@ -1,7 +1,7 @@
 /* dynpages.js — 동적 페이지(pages.js) 런타임 보강. pages.js 가 있을 때만 html 에 들어간다.
    내용(nav · 페이지 · 블록 · 이미지 · 표 첫 페이지)은 빌드가 html 로 이미 써 넣었다. 여기서는 기능만 붙인다.
      - 탭(깊이 1): 클릭 · ←→/Home/End 로 전환
-     - 표: 필터(전체 열) · 열 정렬 · 페이지 넘김 · 복사(TSV) · CSV 저장. 데이터 = window.PG_PAGES(pages.js 를 시작 뒤 비동기로 불러옴, 경로 = window.PG_SRC)
+     - 표: 필터(전체 열) · 열 정렬 · 페이지 넘김. 데이터 = window.PG_PAGES(pages.js 를 시작 뒤 비동기로 불러옴, 경로 = window.PG_SRC)
      - lightbox(←→ · Esc · 원본 해상도 열기) · 딥링크(#블록 id) · 브레드크럼 · nav 블록 수 배지 · 블록 단위 저하 안내
    셸 계약: RK.start(감싸서 시작 뒤 딥링크 처리), window.RKS.showPage(id) — 셸 코드는 바꾸지 않는다.
    숫자 표시 규칙은 pagesrender.py JsNumber 와 같다(정적 첫 페이지와 글자 단위로 같게). */
@@ -82,40 +82,13 @@
         self.render(); self.root.scrollIntoView({ block: "nearest" });
       });
     });
-    $$(".pg-tbtn", this.root).forEach(function (b) {
-      b.disabled = false;
-      b.addEventListener("click", function () { if (b.dataset.act === "copy") self.copy(b); else self.csv(b); });
-    });
     this.renderMeta();
   };
+  /* 확장점(사내 자체 구현용, INTEGRATION.md 10장): matrix() = 머리글 + 지금 검색 · 정렬 조건의 전체 행(표시 글자 그대로), tools() = 도구 자리 */
+  Table.prototype.tools = function () { return $(".pg-ttools", this.root); };
   Table.prototype.matrix = function () {                     // 보이는 조건(검색 · 정렬)의 전체 행, 표시 글자 그대로
     var self = this;
     return [this.cols.map(function (c) { return c.label; })].concat(this.view.map(function (r) { return self.txt[r]; }));
-  };
-  Table.prototype.say = function (btn, text) {
-    var old = btn.dataset.label || (btn.dataset.label = btn.textContent);
-    btn.textContent = text; clearTimeout(btn._t); btn._t = setTimeout(function () { btn.textContent = old; }, 1600);
-  };
-  Table.prototype.copy = function (btn) {
-    var m = this.matrix(), self = this;
-    var tsv = m.map(function (r) { return r.map(function (x) { return String(x).replace(/[\t\r\n]+/g, " "); }).join("\t"); }).join("\r\n");
-    var done = function () { self.say(btn, "복사됨 " + (m.length - 1).toLocaleString() + "행"); };
-    var fallback = function () {
-      var ta = document.createElement("textarea"); ta.value = tsv; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) { }
-      document.body.removeChild(ta); if (ok) done(); else self.say(btn, "복사 실패");
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tsv).then(done, fallback); else fallback();
-  };
-  Table.prototype.csv = function (btn) {
-    var m = this.matrix();
-    var body = m.map(function (r) { return r.map(function (x) { x = String(x); return /[",\r\n]/.test(x) || /^\s|\s$/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(","); }).join("\r\n") + "\r\n";
-    var url = URL.createObjectURL(new Blob(["\ufeff" + body], { type: "text/csv;charset=utf-8" }));   // BOM: 엑셀에서 한글이 깨지지 않게
-    var a = document.createElement("a"), rid = (document.querySelector('meta[name="rk-report-id"]') || {}).content || "report";
-    a.href = url; a.download = rid + "_" + this.root.closest(".rk-block").id + ".csv";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    this.say(btn, "저장 " + (m.length - 1).toLocaleString() + "행");
   };
   Table.prototype.pages = function () { return Math.max(1, Math.ceil(this.view.length / this.ps)); };
   Table.prototype.cmp = function (k, dir) {
@@ -190,6 +163,9 @@
   Data.when = function (f) { if (Data.state >= 2) f(); else { Data.waiters.push(f); Data.load(); } };
 
   var tables = {};
+  var Hooks = { list: [] };                                    // 표 준비 알림(사내 확장용). 확장이 실패해도 그 표에 안내만, 다른 표 · 블록은 영향 없음
+  Hooks.fire = function (tb) { Hooks.list.forEach(function (f) { try { f(tb); } catch (e) { note(tb.root.closest(".rk-block"), "확장 기능 오류: " + (e && e.message || e)); } }); };
+  Hooks.add = function (f) { Hooks.list.push(f); Object.keys(tables).forEach(function (k) { try { f(tables[k]); } catch (e) { note(tables[k].root.closest(".rk-block"), "확장 기능 오류: " + (e && e.message || e)); } }); };
   function initTables(page) {
     var roots = $$(".pg-tbl:not([data-ready])", page);
     if (!roots.length) return;
@@ -198,12 +174,13 @@
         if (root.dataset.ready) return;
         root.dataset.ready = "1";
         var block = root.closest(".rk-block");
-        if (Data.state !== 2) { note(block, "표 데이터(pages.js)를 불러올 수 없어 첫 페이지만 표시합니다. 검색 · 정렬 · 페이지 넘김 · 복사 · CSV 를 쓸 수 없습니다."); return; }
+        if (Data.state !== 2) { note(block, "표 데이터(pages.js)를 불러올 수 없어 첫 페이지만 표시합니다. 검색 · 정렬 · 페이지 넘김을 쓸 수 없습니다."); return; }
         try {
           var ix = root.dataset.pg.split("."), spec = window.PG_PAGES.pages[+ix[0]].blocks[+ix[1]];
           if (ix.length === 4) spec = spec.tabs[+ix[2]].blocks[+ix[3]];          // 탭 안 표
           if (!spec || spec.id !== block.id) throw new Error("pages.js 와 html 의 블록이 다름");
-          tables[block.id] = new Table(root, spec);
+          var tb = tables[block.id] = new Table(root, spec);
+          Hooks.fire(tb);
         } catch (e) {
           note(block, "표 기능을 쓸 수 없어 첫 페이지만 표시합니다 (" + (e && e.message || e) + ").");
         }
@@ -340,5 +317,6 @@
     var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
     if ($(".pg-tbl")) idle(function () { Data.load(); }, { timeout: 3000 });
   };
-  window.PGS = { tables: tables, reveal: reveal, data: Data, lightbox: lb, fmtDec: fmtDec, fmtNum: fmtNum };   // 시험 · 디버그용
+  window.PGS = { tables: tables, reveal: reveal, data: Data, lightbox: lb, fmtDec: fmtDec, fmtNum: fmtNum,
+                 onTable: Hooks.add };                         // onTable(fn): 표가 준비될 때마다 fn(표) — 이미 준비된 표에도 바로 호출   // 시험 · 디버그용
 })();
