@@ -21,7 +21,7 @@
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
     cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
     cP: "M3 14c2.5-6 5.5-6 9 0s6.5 6 9 0", cF: "M4 20L20 4M14 4h6v6",
-    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", flag: "M5 21V4M5 4h11l-2 4 2 4H5" };
+    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", flag: "M5 21V4M5 4h11l-2 4 2 4H5", out: "M7 17L17 7M9 7h8v8" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
   function cico(c, cls, title) {                               // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자)
     var k = el("i", cls); if (ICO["c" + c]) k.appendChild(ico("c" + c)); else k.textContent = c; if (title) k.title = title; return k;
@@ -283,17 +283,25 @@
     host.appendChild(flowArrow());
     host.appendChild(flowNode("rec", "추천", nRec.toLocaleString("en-US"), "강한 차이 + 차이 있음 — 누르면 추천 목록", function () { st.vf = "rec"; st.q = ""; $("#sg-f-q").value = ""; changed(); }));
     host.appendChild(flowArrow());
-    var rv = el("span", "sg-frev");
-    [["pending", "PENDING"], ["check", "CHECK"], ["pass", "PASS"]].forEach(function (p) { var b = el("span", "badge " + p[0], c[p[0]].toLocaleString("en-US")); b.title = p[1] + " " + c[p[0]] + "개"; rv.appendChild(b); });
-    host.appendChild(flowNode("review", "검토", rv, "검토 판정 — 판정 카드의 버튼 · 단축키 1 · 2 · 3, 분석 시트와 같은 기록"));
-    host.appendChild(flowArrow());
-    var sh = el("span", "sg-fsheets");
-    [["sec-check", "Check +", "check"], ["sec-pass", "Pass +", "pass"]].forEach(function (p) {
-      var b = el("button", "sg-fsheet " + p[2]); b.type = "button"; b.appendChild(el("i")); b.appendChild(document.createTextNode(p[1]));
-      b.title = p[1] + " 시트로"; b.addEventListener("click", function () { var nb = $('.rk-navbtn[data-page="' + p[0] + '"]'); if (nb) nb.click(); });
-      sh.appendChild(b);
+    // 검토 진행(C): 막대 = CHECK · PASS 비율, 아래 범례 · PENDING
+    var done = c.check + c.pass, pr = el("div", "sg-fprog"); pr.setAttribute("role", "group");
+    pr.title = "검토 판정 — 판정 카드의 버튼 · 단축키 1 · 2 · 3, 분석 시트와 같은 기록";
+    var hd = el("div", "ph"); hd.appendChild(ico("user")); hd.appendChild(el("span", "fk", "검토 진행")); hd.appendChild(el("b", null, done.toLocaleString("en-US") + " / " + NM.toLocaleString("en-US"))); pr.appendChild(hd);
+    var bar = el("div", "pb"); bar.setAttribute("role", "img"); bar.setAttribute("aria-label", "검토 진행 CHECK " + c.check + " · PASS " + c.pass + " · PENDING " + c.pending);
+    [["check", c.check], ["pass", c.pass]].forEach(function (q) { var k = el("i", q[0]); k.style.width = (NM ? q[1] / NM * 100 : 0) + "%"; bar.appendChild(k); }); pr.appendChild(bar);
+    var lg = el("div", "pl");
+    [["check", "CHECK", c.check], ["pass", "PASS", c.pass], ["pending", "PENDING", c.pending]].forEach(function (q) { var x = el("span", q[0]); x.appendChild(el("i")); x.appendChild(document.createTextNode(q[1] + " " + q[2].toLocaleString("en-US"))); lg.appendChild(x); });
+    pr.appendChild(lg); host.appendChild(pr);
+    // 시트 이동 버튼(C): 테두리 버튼 — 판정 색 아이콘 · 시트 이름 · ↗ (개수는 진행 막대에)
+    var bx = el("span", "sg-fgo");
+    [["sec-check", "Check +", "check", "flag"], ["sec-pass", "Pass +", "pass", "check"]].forEach(function (p) {
+      var b = el("button", "sg-fgob " + p[2]); b.type = "button";
+      b.appendChild(ico(p[3])); b.appendChild(el("span", null, p[1])); b.appendChild(ico("out"));
+      b.title = p[1] + " 시트로 이동 (" + c[p[2]] + "개)"; b.setAttribute("aria-label", b.title);
+      b.addEventListener("click", function () { var nb = $('.rk-navbtn[data-page="' + p[0] + '"]'); if (nb) nb.click(); });
+      bx.appendChild(b);
     });
-    host.appendChild(flowNode("sheets", "시트", sh));
+    host.appendChild(bx);
   }
 
   /* ================= 도움말 상자 ================= */

@@ -482,3 +482,23 @@
   .sg-page .sg-maps .sg-scl-v { grid-row: 2; grid-column: 1 / span 2; }
   .sg-page .sg-maps .sg-scl-d { grid-row: 4; grid-column: 1; }
 }
+
+/* ===== 흐름 줄 끝: 검토 진행 막대(C) + 시트 버튼(B) ===== */
+.sg-page .sg-fprog { display: flex; flex-direction: column; gap: 5px; min-width: 240px; flex: 1 1 260px; max-width: 420px; padding: 4px 10px; }
+.sg-page .sg-fprog .ph { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.sg-page .sg-fprog .ph .sg-ico { width: 15px; height: 15px; }
+.sg-page .sg-fprog .ph .fk { font-size: 11px; }
+.sg-page .sg-fprog .ph b { margin-left: auto; font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.sg-page .sg-fprog .pb { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--bg-hover, var(--panel)); }
+.sg-page .sg-fprog .pb i.check { background: var(--warn); } .sg-page .sg-fprog .pb i.pass { background: var(--ok); }
+.sg-page .sg-fprog .pl { display: flex; gap: 12px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-page .sg-fprog .pl span { display: inline-flex; align-items: center; gap: 4px; }
+.sg-page .sg-fprog .pl i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
+.sg-page .sg-fprog .pl .check i { background: var(--warn); } .sg-page .sg-fprog .pl .pass i { background: var(--ok); }
+.sg-page .sg-fprog { max-width: none; }
+.sg-page .sg-fgo { display: inline-flex; gap: 6px; align-items: center; margin-left: 6px; }
+.sg-page .sg-fgob { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong, var(--line)); background: var(--card); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.sg-page .sg-fgob:hover { background: var(--bg-hover, var(--panel)); }
+.sg-page .sg-fgob .sg-ico { width: 15px; height: 15px; }
+.sg-page .sg-fgob .sg-ico:first-child { color: var(--warn); } .sg-page .sg-fgob.pass .sg-ico:first-child { color: var(--ok); }
+.sg-page .sg-fgob .sg-ico:last-child { width: 13px; height: 13px; color: var(--muted); }
