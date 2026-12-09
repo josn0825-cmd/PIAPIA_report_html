@@ -1,0 +1,390 @@
+"""유의차 선별 — data 폴더의 모든 ITEM 에 대해 두 그룹(gA 비교군 · gB 대조군)의 차이를 재고 판정한다.
+
+    python tools/sig_screen.py <data 폴더> [--truth truth.csv] [--window N] [--default-check | --clear-default-check]
+
+만드는 것:
+    data/sig.js     리포트용 선별 결과(window.SG_SCREEN, schema sig-1 — 계약은 report_html/INTEGRATION.md).
+                    판정은 민감도 3단계(엄격 ×1.6 · 표준 ×1 · 민감 ×0.6) 모두 여기서 계산해 넣는다(리포트에는 판정 규칙이 없다).
+                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "분석 by PIAPIA"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
+--default-check 를 주면 data 폴더의 manifest.js 도 고친다:
+    표준 민감도에서 추천(강함 + 유의)인 ITEM 을 status0 = "check" 로 기록한다. status0 은 리포트의 빌드 초기 판정이라
+    대시보드는 브라우저에 저장된 판정이 없는 ITEM 을 CHECK 로 보여 준다(분석 · Check + · 요약 개수). 엔지니어가 바꾼 판정이 항상 우선.
+    html 은 다시 만들 필요 없다(열 때 manifest.js 를 읽는다). 이미 status0 에 있던 ITEM(데이터 쪽이 정한 초기 판정)은 그대로 두고,
+    이 도구가 쓴 키는 status0_auto 에 적어 두었다가 다시 돌릴 때 바꿔 쓴다. --clear-default-check = 이 도구가 쓴 것만 지움.
+
+방법(지표 5개, 전부 단위 없는 값):
+    L 수준   같은 슬롯끼리 뺀 차이(gA − gB)의 10% 절사평균 ÷ σ
+    S 산포   그룹별 강건 척도(Huber M-척도) 비의 로그
+    T 꼬리   짝과 크게 어긋난 슬롯(차이 > 4σd)을 어느 그룹 값이 튄 것인지로 나눠 센 비율의 차
+    P 패턴   차이 지도를 h×h 평균으로 평활한 성분의 진폭(잡음 몫 제거) ÷ σ
+    F 인자   구분인자 1번에 대한 그룹별 기울기 차 × 인자 범위 ÷ σ
+    σ = 두 그룹 강건 척도의 제곱평균(그룹 안 산포). 값의 단위가 달라도 같은 눈금으로 비교된다.
+판정(지표마다):
+    최소 크기 lo = |크기| − 3·표준오차,  최대 크기 hi = |크기| + 2·표준오차
+    기준 T = max(실무 기준 × 민감도, 이번 비교의 평소 변동 상한)      평소 변동 상한 = 전체 ITEM 분포의 중앙 + 3 × 강건σ
+    lo ≥ 2.5T 강함 · lo ≥ T 유의 · 모든 지표에서 hi < T 없음 · 그 밖 경계 · 데이터 부족/상수 불가
+
+numpy 가 필요하다(report_html 모듈 자체는 표준 라이브러리만 쓴다). partition 1개(ITEM 모드) · 그룹 2개만 다룬다."""
+import argparse, base64, csv, gzip, hashlib, json, math, os, re, sys, time, warnings
+from pathlib import Path
+
+import numpy as np
+
+COMP = ("L", "S", "T", "P", "F")
+NAME = dict(L="수준", S="산포", T="꼬리", P="패턴", F="인자")
+T0 = dict(L=0.30, S=round(math.log(1.25), 4), T=0.015, P=0.20, F=0.70)      # '차이 있음' 실무 기준
+STRONG, K, K_EQ, KB, MIN_N, K_TAIL = 2.5, 3.0, 2.0, 3.0, 30, 4.0
+C_HUB = 2.0
+_Phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
+_phi = lambda x: math.exp(-x * x / 2) / math.sqrt(2 * math.pi)
+BETA = (2 * _Phi(C_HUB) - 1) - 2 * C_HUB * _phi(C_HUB) + 2 * C_HUB ** 2 * (1 - _Phi(C_HUB))
+
+
+# ---------------------------------------------------------------- data 폴더 읽기
+class DataFolder:
+    """manifest.js · frame.js · b0000.js… 디코드. V(k) = ITEM k 의 실수값(결측 NaN)."""
+    KIND = {"uint8": "u1", "int8": "i1", "uint16": "<u2", "int16": "<i2", "uint32": "<u4"}
+
+    def __init__(self, root):
+        self.root = Path(root)
+        t = (self.root / "manifest.js").read_text(encoding="utf-8")
+        m = re.match(r'\s*window\.MX_MANIFEST\s*=\s*JSON\.parse\((".*")\);?\s*$', t, re.S)
+        self.M = json.loads(json.loads(m.group(1))) if m else json.loads(re.match(r'\s*window\.MX_MANIFEST\s*=\s*(\{.*\});?\s*$', t, re.S).group(1))
+        self._raw = {}
+        self.F = {k: self.buf("frame", v) for k, v in self.M["chunks"]["frame"]["buffers"].items()}
+
+    def raw(self, cid):
+        if cid not in self._raw:
+            self._raw = {k: v for k, v in self._raw.items() if k == "frame"}      # 묶음은 하나만 들고 있는다
+            t = (self.root / f"{cid}.js").read_text(encoding="utf-8")
+            m = re.match(r'^MX\.chunk\("([A-Za-z0-9_]+)","([^"]*)"\);?\s*$', t)
+            self._raw[cid] = gzip.decompress(base64.b64decode(m.group(2)))
+        return self._raw[cid]
+
+    def buf(self, cid, spec):
+        kind, off, n = spec
+        return np.frombuffer(self.raw(cid), dtype=self.KIND[kind], count=n, offset=off)
+
+    def bundles(self):
+        """→ (묶음 id, [ITEM 번호…]) 를 묶음 순서대로."""
+        for cid, c in self.M["chunks"].items():
+            ks = sorted(int(k[1:]) for k in c["buffers"] if re.fullmatch(r"m\d+", k))
+            if ks:
+                yield cid, ks
+
+    def values(self, cid, ks):
+        out = np.empty((len(ks), self.M["rows"]))
+        for n, k in enumerate(ks):
+            q = self.buf(cid, self.M["chunks"][cid]["buffers"][f"m{k}"]).astype(np.float64); m = self.M["metrics"][k]
+            v = m["lo"] + q / 65534 * (m["hi"] - m["lo"]); v[q == 65535] = np.nan
+            out[n] = v
+        return out
+
+    def factor(self, i):
+        q = self.F[f"f{i}"].astype(np.float64); f = self.M["factors"][i]
+        v = f["lo"] + q / 65534 * (f["hi"] - f["lo"]); v[q == 65535] = np.nan
+        return v
+
+
+# ---------------------------------------------------------------- 지표 계산
+def srt(X):
+    return np.sort(X, axis=1), (~np.isnan(X)).sum(1)
+
+
+def rowq(S, n, p):
+    """정렬된 행(NaN 은 끝)의 분위수(선형 보간). n = 유효 개수."""
+    pos = p * np.maximum(n - 1, 0); lo = np.floor(pos).astype(int); hi = np.minimum(lo + 1, np.maximum(n - 1, 0)); w = pos - lo
+    r = np.arange(S.shape[0]); q = S[r, lo] * (1 - w) + S[r, hi] * w
+    return np.where(n > 0, q, np.nan)
+
+
+def trimmean(S, n, frac=0.1):
+    lo, hi = np.floor(n * frac).astype(int), np.ceil(n * (1 - frac)).astype(int)
+    cs = np.concatenate([np.zeros((S.shape[0], 1)), np.cumsum(np.nan_to_num(S), 1)], 1); r = np.arange(S.shape[0])
+    return np.where(hi > lo, (cs[r, hi] - cs[r, lo]) / np.maximum(hi - lo, 1), np.nan)
+
+
+def mscale(X, center, S, n, it=12):
+    """Huber M-척도: 이상치에 강하고, 값 종류가 적은 이산 데이터에서도 매끄럽다. 0 으로 수렴하면 거의 상수."""
+    s = (rowq(S, n, .8413) - rowq(S, n, .1587)) / 2
+    alt = (rowq(S, n, .975) - rowq(S, n, .025)) / 3.92
+    s = np.where(s > 0, s, np.where(alt > 0, alt, np.nanstd(X, 1)))
+    R2 = (X - center[:, None]) ** 2
+    for _ in range(it):
+        s = s * np.sqrt(np.nanmean(np.minimum(R2 / (s * s)[:, None], C_HUB ** 2), 1) / BETA)
+    return np.nan_to_num(s)
+
+
+def box(G, h):
+    """h×h 합(가장자리는 있는 것만) — 누적합."""
+    r = h // 2; P = np.pad(G, ((0, 0), (r + 1, r), (r + 1, r))); c = P.cumsum(1).cumsum(2); n1, n2 = G.shape[1], G.shape[2]
+    return c[:, h:h + n1, h:h + n2] - c[:, :n1, h:h + n2] - c[:, h:h + n1, :n2] + c[:, :n1, :n2]
+
+
+def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7):
+    """V(ITEM × 행) → 지표별 크기 e_* 와 표준오차 u_* (패턴은 분산 vP · u_vP)."""
+    NM, R = V.shape[0], {}
+    with np.errstate(all="ignore"):
+        A, B = V[:, :gs], V[:, gs:]
+        SA, nA = srt(A); SB, nB = srt(B)
+        medA, medB = rowq(SA, nA, .5), rowq(SB, nB, .5)
+        sA, sB = mscale(A, medA, SA, nA), mscale(B, medB, SB, nB)
+        sw = np.sqrt((sA ** 2 + sB ** 2) / 2)
+        R.update(nA=nA, nB=nB, medA=medA, medB=medB, sA=sA, sB=sB, sw=sw)
+        # ---- L 수준
+        PA, PB = V[:, ia], V[:, ib]; D = PA - PB
+        SD_, nP = srt(D); medD = rowq(SD_, nP, .5); sD = mscale(D, medD, SD_, nP); tr = trimmean(SD_, nP)
+        eL, uL, dL = tr / sw, 1.03 * sD / np.sqrt(np.maximum(nP, 1)) / sw, tr
+        unp = nP < 0.5 * np.minimum(nA, nB)                       # 짝이 절반도 안 되면 그룹별 절사평균의 차
+        trA, trB = trimmean(SA, nA), trimmean(SB, nB)
+        R["e_L"] = np.where(unp, (trA - trB) / sw, eL); R["dL"] = np.where(unp, trA - trB, dL)
+        R["u_L"] = np.where(unp, 1.03 * np.sqrt(sA ** 2 / np.maximum(nA, 1) + sB ** 2 / np.maximum(nB, 1)) / sw, uL)
+        R["nP"] = nP; R["psup"] = ((D > 0).sum(1) + .5 * (D == 0).sum(1)) / np.maximum(nP, 1)
+        # ---- S 산포
+        R["e_S"] = np.log(sA / sB); R["u_S"] = 0.80 * np.sqrt(1 / np.maximum(nA, 1) + 1 / np.maximum(nB, 1))
+        # ---- T 꼬리(짝 기준). 울타리는 차이 분포의 사분위 σ — 두 그룹이 같은 울타리를 쓴다
+        sDq = (rowq(SD_, nP, .75) - rowq(SD_, nP, .25)) / 1.349; sDq = np.where(sDq > 0, sDq, sD)
+        ext = np.abs(D - medD[:, None]) > (K_TAIL * sDq)[:, None]
+        dA_, dB_ = np.abs(PA - medA[:, None]), np.abs(PB - medB[:, None]); tie = ext & (dA_ == dB_)
+        cA = (ext & (dA_ > dB_)).sum(1) + .5 * tie.sum(1); cB = (ext & (dA_ < dB_)).sum(1) + .5 * tie.sum(1)
+        R["e_T"] = (cA - cB) / np.maximum(nP, 1); R["u_T"] = np.sqrt(cA + cB + 1.0) / np.maximum(nP, 1); R["cA"], R["cB"] = cA, cB
+        # ---- P 패턴: 차이 지도(절사평균 제거, ±4σD 로 자름) → h×h 평균 → 분산 − 잡음 몫
+        Dz = (np.clip(D, (tr - 4 * sD)[:, None], (tr + 4 * sD)[:, None]) - tr[:, None]) / sw[:, None]
+        ok = ~np.isnan(Dz); D0 = np.where(ok, Dz, 0.0)
+        px, py = sx[ia], sy[ia]; W = int(max(sx.max(), sy.max())) + 1
+        G = np.zeros((NM, W, W)); Mk = np.zeros((NM, W, W)); G[:, py, px] = D0; Mk[:, py, px] = ok
+        cn = box(Mk, h)[:, py, px]; s = np.where(cn > 0, box(G, h)[:, py, px] / np.maximum(cn, 1), 0.0)
+        w = ok & (cn >= max(3, h * h // 4)); nw = np.maximum(w.sum(1), 1)
+        mu = (s * w).sum(1) / nw; sc = (s - mu[:, None]) * w; var = (sc ** 2).sum(1) / nw
+        nz = (w / np.maximum(cn, 1)).sum(1) / nw * ((D0 ** 2).sum(1) / np.maximum(nP, 1))
+        R["vP"] = var - nz; R["u_vP"] = 0.66 * nz * np.sqrt(2.0 * h * h / nw); R["e_P"] = np.sqrt(np.maximum(R["vP"], 0))
+        # 패턴 모양: 평활 지도와 x · y · 반지름² 의 상관이 가장 큰 쪽(0.6 이상일 때만)
+        cx, cy = (px.max() + px.min()) / 2, (py.max() + py.min()) / 2
+        basis = np.stack([px - cx, py - cy, (px - cx) ** 2 + (py - cy) ** 2]).astype(float)
+        cor = np.zeros((3, NM))
+        for j in range(3):
+            b = basis[j][None, :] * w; bm = b.sum(1) / nw; bc = (basis[j][None, :] - bm[:, None]) * w
+            cor[j] = (bc * sc).sum(1) / np.sqrt(np.maximum((bc ** 2).sum(1) * (sc ** 2).sum(1), 1e-300))
+        best = np.abs(cor).argmax(0); cb = cor[best, np.arange(NM)]
+        R["ptype"] = np.where(np.abs(cb) >= 0.6, best + 1, 4); R["psign"] = np.sign(cb)
+        # ---- F 인자
+        if f0 is not None:
+            lo, hi = np.nanpercentile(f0, [2.5, 97.5]); span = hi - lo
+
+            def slope(X, fx, med):
+                Xc = np.clip(X, (med - 4 * sw)[:, None], (med + 4 * sw)[:, None])
+                m = ~np.isnan(Xc) & ~np.isnan(fx)[None, :]; n = m.sum(1); fx0 = np.where(np.isnan(fx), 0, fx)
+                fm = (m * fx0).sum(1) / np.maximum(n, 1); xm = np.where(m, Xc, 0).sum(1) / np.maximum(n, 1)
+                dx = (fx0[None, :] - fm[:, None]) * m; sxx = (dx ** 2).sum(1)
+                b = (dx * np.where(m, Xc - xm[:, None], 0)).sum(1) / np.maximum(sxx, 1e-300)
+                res = np.where(m, Xc - xm[:, None] - b[:, None] * dx, 0)
+                return b, np.sqrt((res ** 2).sum(1) / np.maximum(n - 2, 1) / np.maximum(sxx, 1e-300))
+            bA, seA = slope(A, f0[:gs], medA); bB, seB = slope(B, f0[gs:], medB)
+            R["e_F"] = (bA - bB) * span / sw; R["u_F"] = np.sqrt(seA ** 2 + seB ** 2) * span / sw
+        else:
+            R["e_F"] = np.zeros(NM); R["u_F"] = np.zeros(NM)
+    return R
+
+
+# ---------------------------------------------------------------- 판정
+def rob(x):
+    x = x[np.isfinite(x)]
+    if not x.size:                                # 판정할 수 있는 ITEM 이 하나도 없을 때
+        return 0.0, 0.0
+    q = np.percentile(x, [25, 50, 75]); return q[1], (q[2] - q[0]) / 1.349
+
+
+def judge(R, sens=1.0, bg=True):
+    n = len(R["nA"]); valid = (R["nA"] >= MIN_N) & (R["nB"] >= MIN_N) & (R["sw"] > 0)
+    out = dict(valid=valid, lo={}, hi={}, e={}, T={}, bg={})
+    with np.errstate(all="ignore"):
+        for c in COMP:
+            if c == "P":                              # 분산 영역에서 구하고 진폭(제곱근)으로 돌려놓는다
+                v, u = R["vP"], R["u_vP"]; cen, rsd = rob(v[valid])
+                lo, hi, e = np.sqrt(np.maximum(v - K * u, 0)), np.sqrt(np.maximum(v + K_EQ * u, 0)), np.sqrt(np.maximum(v, 0))
+                b = float(np.sqrt(max(cen + KB * rsd, 0)))
+            else:
+                e, u = R["e_" + c], R["u_" + c]; cen, rsd = rob(np.abs(e[valid]))
+                lo, hi = np.maximum(np.abs(e) - K * u, 0), np.abs(e) + K_EQ * u
+                b = float(cen + KB * rsd)
+            out["lo"][c], out["hi"][c], out["e"][c], out["bg"][c] = lo, hi, e, b
+            out["T"][c] = max(T0[c] * sens, b) if bg else T0[c] * sens
+        ratio = np.stack([out["lo"][c] / out["T"][c] for c in COMP]); ratio = np.where(np.isfinite(ratio), ratio, 0)
+        allin = np.all(np.stack([out["hi"][c] < out["T"][c] for c in COMP]), 0)
+    best = ratio.max(0); v = np.full(n, "경계", dtype=object)
+    v[best >= 1] = "유의"; v[best >= STRONG] = "강함"; v[(best < 1) & allin] = "없음"; v[~valid] = "불가"
+    out.update(ratio=ratio, best=np.where(valid, best, 0), why=np.array(COMP)[ratio.argmax(0)], verdict=v)
+    return out
+
+
+# ---------------------------------------------------------------- 실행
+def sig(x, n=5):
+    x = float(x)
+    if not math.isfinite(x):
+        return None
+    return 0 if x == 0 else round(x, n - 1 - int(math.floor(math.log10(abs(x)))))
+
+
+# ---------------------------------------------------------------- 리포트용 결과(data/sig.js, schema sig-1)
+LEVELS = (("strict", "엄격", 1.6), ("std", "표준", 1.0), ("loose", "민감", 0.6))   # 민감도 단계: id · 이름 · 실무 기준 배수
+LEVEL0 = "std"                                                                    # 기본 단계(= 기본 CHECK 기준)
+CODE = {"불가": 0, "없음": 1, "경계": 2, "유의": 3, "강함": 4}                     # 판정 숫자(클수록 강함)
+CNT_KEYS = ("na", "none", "border", "sig", "strong")                             # 숫자 0–4 의 개수 이름
+
+
+def family(key):
+    """목록 묶음용 계열 이름: 토큰이 4개 이상이면 앞 3개(CP_CB_L2_S01_C1 → CP_CB_L2), 아니면 키 그대로."""
+    t = key.split("_")
+    return "_".join(t[:3]) if len(t) >= 4 else key
+
+
+def states(J):
+    """judge() 결과 → ITEM × 지표 판정 숫자. 지표마다 lo/T ≥ 2.5 강함 · ≥ 1 유의 · hi < T 없음 · 그 밖 경계, 불가 ITEM 은 모두 0.
+    ITEM 판정 = 다섯 지표 판정의 최댓값 — judge() 의 판정과 다르면 쓰지 않는다."""
+    S = np.zeros((len(J["valid"]), len(COMP)), dtype=np.int8)
+    with np.errstate(all="ignore"):
+        for j, c in enumerate(COMP):
+            r = J["lo"][c] / J["T"][c]; r = np.where(np.isfinite(r), r, 0)
+            S[:, j] = np.where(r >= STRONG, 4, np.where(r >= 1, 3, np.where(J["hi"][c] < J["T"][c], 1, 2)))
+    S[~J["valid"]] = 0
+    if not np.array_equal(S.max(1), np.array([CODE[x] for x in J["verdict"]], dtype=np.int8)):
+        raise SystemExit("내부 오류: 지표별 판정의 최댓값이 ITEM 판정과 다름 — sig.js 를 쓰지 않음")
+    return S
+
+
+def sig1(M, R, keys, levels, factor, pairs, window):
+    """리포트용 선별 결과(dict, schema sig-1). levels = [(id, 이름, 배수, judge 결과)].
+    지표 크기 · 최소 · 최대(e · lo · hi)와 평소 변동 상한은 민감도와 무관하다 — 단계마다 다른 것은 기준 T 와 판정뿐."""
+    J0 = next(J for lid, _, _, J in levels if lid == LEVEL0)
+    col = lambda x, d: [sig(t, d) for t in x]
+    whole = lambda x: [int(t) if float(t).is_integer() else float(t) for t in x]      # 0.5 단위 개수(동점 반씩)
+    fams = [family(k) for k in keys]; names = list(dict.fromkeys(fams)); fi = {f: i for i, f in enumerate(names)}
+    out = dict(schema="sig-1", created=M.get("created"), n=len(keys),
+               keys_sha=hashlib.sha256("\n".join(keys).encode("utf-8")).hexdigest()[:16],
+               made=time.strftime("%Y-%m-%dT%H:%M:%S"), by="tools/sig_screen.py",
+               factor=factor, pairs=pairs, window=window, comp=list(COMP), name=NAME,
+               rule=dict(K=K, K_EQ=K_EQ, KB=KB, STRONG=STRONG, MIN_N=MIN_N, K_TAIL=K_TAIL),
+               T0=T0, bg={c: sig(J0["bg"][c]) for c in COMP}, level0=LEVEL0, levels=[], state={})
+    for lid, label, x, J in levels:
+        S = states(J); v = S.max(1)
+        out["levels"].append(dict(id=lid, label=label, x=x, T={c: sig(J["T"][c]) for c in COMP},
+                                  cnt={CNT_KEYS[k]: int((v == k).sum()) for k in range(5)}))
+        out["state"][lid] = "".join(map(str, S.ravel().tolist()))
+    for f in ("e", "lo", "hi"):
+        out[f] = {c: col(J0[f][c], 4) for c in COMP}
+    out["fam"] = dict(names=names, idx=[fi[f] for f in fams])
+    out.update(nA=R["nA"].tolist(), nB=R["nB"].tolist(), nP=R["nP"].tolist(),
+               sw=col(R["sw"], 5), medA=col(R["medA"], 5), medB=col(R["medB"], 5), sA=col(R["sA"], 5), sB=col(R["sB"], 5),
+               dL=col(R["dL"], 5), psup=col(R["psup"], 3), cA=whole(R["cA"]), cB=whole(R["cB"]),
+               ptype=R["ptype"].astype(int).tolist(), psign=np.nan_to_num(R["psign"]).astype(int).tolist())
+    return out
+
+
+def write_js(path, name, obj):
+    """window.<name> = {…}; 를 임시 파일에 쓴 뒤 바꿔 끼운다."""
+    p = Path(path); tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes(("window." + name + " = " + json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + ";\n").encode("utf-8"))
+    os.replace(tmp, p)
+    return p
+
+
+AUTO_RULE = "표준(×1.0) 강함+유의"
+_MAN_PARSE = re.compile(r'^(\s*window\.MX_MANIFEST\s*=\s*)JSON\.parse\((".*")\)(\s*;?\s*)$', re.S)
+_MAN_LITERAL = re.compile(r'^(\s*window\.MX_MANIFEST\s*=\s*)(\{.*\})(\s*;?\s*)$', re.S)
+
+
+def default_check(data_dir, keys):
+    """keys 를 manifest.js 의 status0 = "check"(빌드 초기 판정)로 기록한다. keys = [] 이면 이 도구가 쓴 것만 지운다.
+    - status0 에 이미 있는 ITEM 은 건드리지 않는다(데이터 쪽이 정한 초기 판정이 우선).
+    - 이 도구가 전에 쓴 키(status0_auto.keys)는 아직 "check" 일 때만 지우고 새로 쓴다 → 몇 번을 돌려도 같은 결과.
+    - 파일 형식(JSON.parse("…") / 객체 리터럴)과 키 순서를 유지하고, 임시 파일에 쓴 뒤 바꿔 끼운다.
+    반환: (새로 쓴 키 수, 기존 초기 판정이 있어 그대로 둔 키 수)"""
+    p = Path(data_dir) / "manifest.js"; text = p.read_bytes().decode("utf-8")      # 바이트 그대로(줄바꿈 변환 없이) 읽고 쓴다
+    m = _MAN_PARSE.match(text) or _MAN_LITERAL.match(text)
+    if not m:
+        raise SystemExit(f"{p}: 형식이 'window.MX_MANIFEST = JSON.parse(\"…\");' 또는 객체 리터럴이 아님 — 고치지 않음")
+    parsed = m.re is _MAN_PARSE
+    M = json.loads(json.loads(m.group(2))) if parsed else json.loads(m.group(2))
+    cur = dict(M.get("status0") or {})
+    auto = M.get("status0_auto") if isinstance(M.get("status0_auto"), dict) else {}
+    fresh = bool(auto.get("fresh", "status0" not in M))       # status0 필드를 이 도구가 새로 만들었나 — 지울 때 원래 모양으로
+    for k in auto.get("keys") or []:
+        if cur.get(k) == "check":
+            del cur[k]
+    added = [k for k in keys if k not in cur]
+    for k in added:
+        cur[k] = "check"
+    if cur or not fresh:
+        M["status0"] = cur
+    else:
+        M.pop("status0", None)
+    if added:
+        M["status0_auto"] = dict(by="tools/sig_screen.py", rule=AUTO_RULE, fresh=fresh, keys=added)
+    else:
+        M.pop("status0_auto", None)
+    inner = json.dumps(M, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    body = "JSON.parse(" + json.dumps(inner) + ")" if parsed else inner      # 바깥 문자열은 ASCII 이스케이프(기존 생성기와 같음)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes((m.group(1) + body + m.group(3)).encode("utf-8")); os.replace(tmp, p)
+    return len(added), len(keys) - len(added)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 '분석 by PIAPIA' 시트용)")
+    ap.add_argument("data"); ap.add_argument("--truth", help="생성 샘플의 정답표(truth.csv) — 혼동표를 출력")
+    ap.add_argument("--window", type=int, default=0, help="패턴 평활 창(홀수). 기본 = 타일 크기")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--default-check", action="store_true", help="표준 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
+    g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
+    a = ap.parse_args()
+    warnings.simplefilter("ignore", RuntimeWarning)             # 전부 결측인 ITEM 의 평균 등 — 결과는 NaN 으로 처리된다
+    t0 = time.time(); F = DataFolder(a.data); M = F.M
+    if len(M["partitions"]) != 1 or len(M["groups"]) != 2:
+        sys.exit(f"선별은 partition 1개 · 그룹 2개 데이터만 다룬다(현재 partition {len(M['partitions'])}개 · 그룹 {len(M['groups'])}개)")
+    P = M["partitions"][0]; gs = P["gs"] - P["r0"]; rows = P["r1"] - P["r0"]
+    sx, sy = F.F["sx"].astype(int), F.F["sy"].astype(int)
+    ixA = {(int(sx[r]), int(sy[r])): r for r in range(gs)}; ia, ib = [], []
+    for r in range(gs, rows):
+        k = ixA.get((int(sx[r]), int(sy[r])))
+        if k is not None:
+            ia.append(k); ib.append(r)
+    ia, ib = np.array(ia), np.array(ib)
+    size = int(max(sx.max(), sy.max())); h = a.window or (max(3, round(size / 9)) | 1)
+    f0 = F.factor(0) if M.get("factors") else None
+    parts = []
+    for cid, ks in F.bundles():
+        r = analyze(F.values(cid, ks), gs, ia, ib, sx, sy, f0, h); r["k"] = np.array(ks); parts.append(r)
+        print(f"\r  {cid} ({sum(len(p['k']) for p in parts)}/{len(M['metrics'])})", end="", flush=True)
+    order = np.argsort(np.concatenate([p["k"] for p in parts]))
+    R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
+    levels = [(lid, label, x, judge(R, x)) for lid, label, x in LEVELS]
+    J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]; keys = [m["key"] for m in M["metrics"]]
+    print(f"\rITEM {len(keys)}개 · 그룹당 {gs}/{rows - gs}행 · 같은 슬롯 짝 {len(ia)}개 · 평활 창 {h}×{h} · {time.time() - t0:.1f}s")
+    print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + "   적용 기준(표준): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
+    for lid, label, x, Jl in levels:
+        print(f"판정({label} ×{x:g}): " + " · ".join(f"{s} {int((Jl['verdict'] == s).sum())}" for s in ("강함", "유의", "경계", "없음", "불가")))
+    factor = (M["factors"][0].get("name") or M["factors"][0].get("key") or "구분인자 1") if M.get("factors") else None
+
+    T = None
+    if a.truth:
+        T = {r["key"]: r for r in csv.DictReader(open(a.truth, encoding="utf-8"))}
+    if a.default_check or a.clear_default_check:                # judge() 기본 = 표준(×1.0)
+        rec = [keys[i] for i in np.flatnonzero((v == "강함") | (v == "유의"))] if a.default_check else []
+        n_add, n_kept = default_check(a.data, rec)
+        if a.default_check:
+            print(f"기본 CHECK: 추천 {len(rec)}개 → manifest.js status0 에 {n_add}개 기록"
+                  + (f" (이미 초기 판정이 있던 {n_kept}개는 그대로 둠)" if n_kept else "")
+                  + " · html 은 다시 만들 필요 없음 · 브라우저에 저장된 판정이 우선")
+        else:
+            print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
+    p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", sig1(M, R, keys, levels, factor, int(len(ia)), h))
+    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 '분석 by PIAPIA' 시트가 들어감")
+    if T:
+        tt = np.array([T[k]["tier"] or "none" for k in keys]); VS = ("강함", "유의", "경계", "없음", "불가")
+        print("\n정답표와 비교(행 = 심은 세기, 열 = 판정)\n" + f"{'':8s}{'n':>6s}" + "".join(f"{x:>6s}" for x in VS))
+        for t in ("none", "weak", "medium", "strong"):
+            m = tt == t; print(f"{t:8s}{int(m.sum()):6d}" + "".join(f"{int((v[m] == x).sum()):6d}" for x in VS))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,25 @@
+{
+ "format": 1,
+ "app": "2026.12.08+4f761ae4",
+ "source": "assets 직접 수정(개발 html 미동기)",
+ "source_sha256": null,
+ "files": {
+  "head.html": "34b09c2851d60114b899895b16444b083b03eee12e2ff4d39dc389e99d9b47ac",
+  "app.css": "67700458a6b1fccbb806e03aa59694c0a2d1d3d84b80e2ea650f882838a19e2e",
+  "body.html": "575f4c02d13ebbba7a8143b4b2ca65150712dd302a4db89aa0ac23e956faa9dd",
+  "shell.js": "da9f59707a3e126884687c1eb4f4d915e54ffa579f93327baa67729172f6bdde",
+  "widedash.js": "e22d6b7ba0ffd52bca34293481b9d5b685b6ad7fa76b666440d79956ace6efd6",
+  "tables.js": "9c9405f76525dd388c2a0e79bda67f529f1a6a06fef33bfc9060af156ce5c5b9",
+  "dynpages.css": "31153627ce964d63fa74b6afdfe1f31f195c0e53a9a436920e02594b08384db5",
+  "dynpages.js": "fba19dc868e721c40af0050df04d6f9cf37502ed82f8b6d97fa184502b6f47f6",
+  "sigscreen.html": "4409ff40ce50ec20bf526f8b901e88461d635288db349606c5eae12265836af9",
+  "sigscreen.css": "e6d2da029ac2bdd5e0909ec01cd080d180aba29c1589a467d42e5277d7cf613d",
+  "sigscreen.js": "87b2257ff8a544f44e91f7c3ac93d9a9e9ba6e3f3b1676cd5332f52633aab758"
+ },
+ "slots": [
+  "created",
+  "id",
+  "product",
+  "title"
+ ]
+}
