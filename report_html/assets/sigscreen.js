@@ -19,7 +19,7 @@
   var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 계열 머리 · 사이드바 칩
     folder: "M3 7h6l2 2h10v10H3z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
-    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10" };
+    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
@@ -177,7 +177,7 @@
       var n = el("div", "n"), cb = el("i", "sg-cb c" + (L.vd[i] ? cs : 0), c); cb.setAttribute("aria-hidden", "true");
       n.appendChild(cb); n.appendChild(document.createTextNode(CN[c])); n.title = CN[c] + " — " + (CDESC[c] || "") + " · " + VI[cs].lab; f.appendChild(n);
       var wrap = el("div", "mwrap"); wrap.appendChild(meter((lo || 0) / T, (e || 0) / T, cs)); f.appendChild(wrap);
-      var cv = cval(c, i), v = el("div", "f", cv[0]); if (cs !== 1 && cv[1]) v.appendChild(el("small", null, cv[1])); f.appendChild(v);
+      var cv = cval(c, i), lr = lo / T, er = e / T, v = el("div", "f" + (lr >= .05 ? "" : " est"), lr >= .05 && isFinite(lr) ? "×" + fl(lr, 1) : isFinite(er) && er >= .05 ? "≈×" + fl(er, 1) : "–"); v.title = cv[0] + (cv[1] ? " · " + cv[1] : ""); f.appendChild(v);
       if (tip) tip(wrap, c);
       else { var t = meterInfo(i, c, L); wrap.title = t[0] + "\n" + t[1].map(function (r) { return r[0] + " " + r[1]; }).join("\n"); }
     });
@@ -212,6 +212,7 @@
     var key = KEYS[i], s = HAS.call(sv, key) ? sv[key] : s0[key];
     return s === "check" || s === "pass" ? s : "pending";
   }
+  function rowChip(s) { var b = stChip(s); if (s === "pending") { b.textContent = "—"; b.classList.add("none"); } return b; }   // 목록 검토 열: 판정 전 = '—'
   function stChip(s) { var b = el("span", "badge " + s, STLAB[s]); b.dataset.s = s; b.title = "검토 판정: " + STLAB[s]; return b; }
 
   /* ================= 필터 줄 ================= */
@@ -238,7 +239,7 @@
       var t = el("button", "sg-tile" + (hero ? " hero" : "")); t.type = "button"; t.setAttribute("aria-pressed", String(st.vf === fv && !st.q));
       var l = el("div", "lab"); if (v != null) l.appendChild(icon(v)); l.appendChild(document.createTextNode(lab)); t.appendChild(l);
       t.appendChild(el("div", "val", n.toLocaleString("en-US")));
-      t.appendChild(el("div", "pct", pct(n))); if (hero) t.title = "강한 차이 + 차이 있음 · 전체 " + NM.toLocaleString("en-US") + "개 중";
+      t.appendChild(el("div", "pct", pct(n))); t.title = (hero ? "강한 차이 + 차이 있음 · " : lab + " · ") + n.toLocaleString("en-US") + "개 = 전체 " + NM.toLocaleString("en-US") + "개 중 " + pct(n);
       t.addEventListener("click", function () { st.vf = fv; st.q = ""; $("#sg-f-q").value = ""; changed(); });
       host.appendChild(t);
     }
@@ -283,7 +284,7 @@
     host.appendChild(flowArrow());
     var sh = el("span", "sg-fsheets");
     [["sec-check", "Check +", "check"], ["sec-pass", "Pass +", "pass"]].forEach(function (p) {
-      var b = el("button", "sg-fsheet " + p[2]); b.type = "button"; b.appendChild(el("i")); b.appendChild(document.createTextNode(p[1] + " ")); b.appendChild(el("b", null, c[p[2]].toLocaleString("en-US")));
+      var b = el("button", "sg-fsheet " + p[2]); b.type = "button"; b.appendChild(el("i")); b.appendChild(document.createTextNode(p[1]));
       b.title = p[1] + " 시트로"; b.addEventListener("click", function () { var nb = $('.rk-navbtn[data-page="' + p[0] + '"]'); if (nb) nb.click(); });
       sh.appendChild(b);
     });
@@ -307,7 +308,7 @@
     r.appendChild(el("div", "nm", KEYS[i]));
     r.appendChild(cells(i, J));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[i], 1) : "")); r.appendChild(mx);
-    var sc = el("div", "st"); sc.appendChild(stChip(stOf(i))); r.appendChild(sc);
+    var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i))); r.appendChild(sc);
     r.addEventListener("click", function () { select(i); });
     return r;
   }
@@ -331,7 +332,8 @@
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + names.length + cf;
       var nOpen = 0;
       names.forEach(function (f) {
-        var h = el("div", "sg-fam"); h.dataset.f = f; h.appendChild(ico("folder")); h.appendChild(el("b", null, FAMN[f])); var hs = el("span", null, FAMTOT[f] > 1 ? fam[f].length + " / " + FAMTOT[f] : "단독"); hs.title = FAMTOT[f] > 1 ? "계열 " + FAMTOT[f] + "개 중 " + fam[f].length + "개" : "계열 없는 ITEM"; h.appendChild(hs); host.appendChild(h);
+        if (FAMTOT[f] > 1) {                                    // 계열 하나짜리(단독)는 머리 없이 행만
+        var h = el("div", "sg-fam"); h.dataset.f = f; h.appendChild(ico("folder")); h.appendChild(el("b", null, FAMN[f])); var hs = el("span", null, FAMTOT[f] > 1 ? fam[f].length + " / " + FAMTOT[f] : "단독"); hs.title = FAMTOT[f] > 1 ? "계열 " + FAMTOT[f] + "개 중 " + fam[f].length + "개" : "계열 없는 ITEM"; h.appendChild(hs); host.appendChild(h); }
         var lim = st.open[FAMN[f]] ? fam[f].length : FAM_LIM; if (st.open[FAMN[f]] && fam[f].length > FAM_LIM) nOpen++;
         fam[f].slice(0, lim).forEach(function (i) { host.appendChild(rowOf(i)); SHOWN.push(i); });
         if (fam[f].length > lim) {
@@ -369,6 +371,7 @@
     var s = stOf(st.sel); host.appendChild(stChip(s));
     picks.forEach(function (b) { b.disabled = false; b.setAttribute("aria-pressed", String(b.dataset.sgpick === s)); });
     $("#sg-go").title = s === "pass" ? "Pass + 시트에서 이 ITEM 검색" : "분석 시트에서 이 ITEM 검색";
+    var gi = $("#sg-go-ic"); if (gi) { gi.textContent = ""; gi.appendChild(ico(s === "pass" ? "check" : "chart")); }
     var to = $("#sg-go-to"); if (to) { to.className = "sg-go-to " + (s === "pass" ? "pass" : "an"); $("b", to).textContent = s === "pass" ? "Pass +" : "분석"; }
     $("#sg-go").setAttribute("aria-label", $("#sg-go").title);
   }
@@ -475,7 +478,7 @@
     if (!RK.dash || !RK.dash.itemRows) return Promise.reject(new Error("대시보드가 없습니다"));
     return RK.dash.itemRows(i);
   }
-  function a1Msg(t) { var m = $("#sg-a1-msg"); m.textContent = t; m.hidden = !t; }
+  function a1Msg(t) { var m = $("#sg-a1-msg"); m.textContent = t; m.hidden = !t; if (t) { $("#sg-a1-sv").textContent = ""; $("#sg-a1-note").textContent = ""; } }
   function a1Show(i) {
     var box = $("#sg-a1"); if (!box) return;
     if (i < 0) { a1seq++; A1 = null; box.hidden = true; return; }
@@ -587,6 +590,7 @@
   function select(i, scroll) { st.sel = i; markSel(scroll); drawCard(); save(); }
   function refresh() {
     ["#sg-f-lv", "#sg-f-v", "#sg-f-c", "#sg-f-sort"].forEach(function (s) { var h = $(s); if (h._sync) h._sync(); });
+    var cs = $("#sg-f-cs"); if (cs) cs.value = st.cf;
     drawFlow(); drawKpis(); drawList();
     if (!st.keep && SHOWN.indexOf(st.sel) < 0 && SHOWN.length) st.sel = SHOWN[0];
     st.keep = false; markSel(false); drawCard();
@@ -607,7 +611,7 @@
   function refreshStatus() {                                    // 검토 판정만 다시(대시보드 · 판정 버튼에서 바꾼 뒤)
     $$("#sg-list .sg-row").forEach(function (r) {
       var s = stOf(+r.dataset.i), b = $(".st .badge", r);
-      if (b && b.dataset.s !== s) b.replaceWith(stChip(s));
+      if (b && b.dataset.s !== s) b.replaceWith(rowChip(s));
     });
     drawFlow(); drawStatus();
   }
@@ -653,6 +657,15 @@
     });
     seg($("#sg-f-v"), [["rec", "추천", "강한 차이 + 차이 있음"], ["4", "강함", VI[4].lab], ["3", "유의", VI[3].lab], ["2", "경계", VI[2].lab], ["1", "없음", VI[1].lab], ["0", "불가", VI[0].lab], ["all", "전체", "모든 ITEM"]],
       function () { return st.q ? "" : st.vf; }, function (v) { st.vf = v; st.q = ""; $("#sg-f-q").value = ""; });
+    (function () {                                               // 한 줄 배치: 민감도 | 판정 알약 | 사유(작은 메뉴) | 검색
+      var fr = $(".sg-filters"), kp = $("#sg-kpis"), cfl = $("#sg-f-c").parentNode, q0 = $(".sg-fq");
+      if (fr && kp && q0) fr.insertBefore(kp, q0);
+      cfl.hidden = true;
+      var sl = el("select", "sg-csel"); sl.id = "sg-f-cs"; sl.setAttribute("aria-label", "사유(걸린 지표)로 거르기");
+      [["", "사유 전체"]].concat(COMP.map(function (c) { return [c, c + " " + CN[c]]; })).forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; sl.appendChild(op); });
+      sl.addEventListener("change", function () { st.cf = sl.value; changed(); });
+      var w = el("label", "sg-fl sg-fc"); w.appendChild(ico("sieve")); w.appendChild(sl); fr.insertBefore(w, q0);
+    })();
     seg($("#sg-f-c"), [["", "전체"]].concat(COMP.map(function (c) { return [c, CN[c], CDESC[c]]; })), function () { return st.cf; }, function (v) { st.cf = v; });
     seg($("#sg-f-sort"), [["size", "크기순"], ["name", "이름순"]], function () { return st.sort; }, function (v) { st.sort = v; });
     var q = $("#sg-f-q"); q.value = st.q;
@@ -682,7 +695,9 @@
 
     var J0 = level(L0), badge = $(".rk-navbtn .sg-ckn"); if (badge) badge.textContent = String(J0.cnt[3] + J0.cnt[4]);
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
-    meta.textContent = "ITEM " + NM.toLocaleString("en-US") + (S.pairs != null ? " · 짝 " + S.pairs.toLocaleString("en-US") : "") + (made ? " · " + made : "");
+    meta.textContent = ""; meta.classList.add("sg-mpills");
+    meta.appendChild(el("span", null, "ITEM " + NM.toLocaleString("en-US")));
+    if (S.pairs != null) meta.appendChild(el("span", null, "짝 " + S.pairs.toLocaleString("en-US")));
     if (!$("#sg-grp")) {
       var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
       var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); gp.appendChild(ga);

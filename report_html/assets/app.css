@@ -529,10 +529,25 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .rk-brand-ic rect { fill: var(--accent); }
 .rk-brand-ic .r { fill: #ffd9c9; } .rk-brand-ic .g { fill: #ffffff; } .rk-brand-ic .b { fill: #ffd9c9; }
 .rk-brand b { font-family: var(--font-display); font-size: 17px; letter-spacing: .02em; color: var(--fg); }
-.rk-brand span { font-size: 11px; color: var(--muted); }
+.rk-brand span { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .rk-side-head .rk-brand + h1 { font-size: 12px; font-family: var(--font-mono); font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rk-shell[data-side="rail"] .rk-brand b, .rk-shell[data-side="rail"] .rk-brand span { display: none; }
 /* 메뉴: Check + · Pass + 아이콘 = 판정 색 사각형(주황 CHECK · 초록 PASS) */
 .rk-navbtn[data-page="sec-check"] .ico, .rk-navbtn[data-page="sec-pass"] .ico { stroke: transparent; fill: transparent; width: 12px; height: 12px; margin: 0 3px; border-radius: 3px; background: var(--warn); }
 .rk-navbtn[data-page="sec-pass"] .ico { background: var(--ok); }
+/* ===== 2026-12-09 3차: 사이드바 줄이기(화면만) ===== */
+.rk-shell:not([data-side="rail"]) .rk-side-head .rk-brand ~ h1, .rk-shell:not([data-side="rail"]) .rk-side-head .rk-brand ~ .rk-sub, .rk-shell:not([data-side="rail"]) .rk-side-head .rk-brand ~ .rk-meta {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* 리포트 id · 제품 · 생성은 로고 도움말로(요소 · 슬롯 그대로) */
+.rk-brand { margin-bottom: 0; cursor: default; }
+.rk-shell:not([data-side="rail"]) .rk-side-tools { flex-wrap: nowrap; gap: 4px; }
+.rk-shell:not([data-side="rail"]) .rk-side-tools .rk-btn { flex: 1; justify-content: center; padding: 6px 0; }
+.rk-shell:not([data-side="rail"]) .rk-side-tools .rk-btn .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.rk-navbtn .rk-npill { flex: none; min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--bg-hover); color: var(--muted); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.rk-navbtn .rk-npill.n-check { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.rk-navbtn .rk-npill.n-pass { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.rk-shell[data-side="rail"] .rk-npill { display: none; }
+.rk-diag.rk-fold > :first-child { cursor: pointer; user-select: none; }
+.rk-diag.rk-fold > :first-child::after { content: " ▸"; }
+.rk-diag.rk-fold.open > :first-child::after { content: " ▾"; }
+.rk-diag.rk-fold:not(.open) #diag-out { display: none; }
 

@@ -367,3 +367,51 @@
 .sg-sidechip.bad .d { background: var(--danger, #bf4133); }
 .rk-shell[data-side="rail"] .sg-sidechip .n { display: none; }
 .rk-shell[data-side="rail"] .sg-sidechip { margin: 0 6px 8px; justify-content: center; padding: 8px 4px; }
+
+/* ===== 2026-12-09 3차: 시안 대비 정리(화면만) ===== */
+/* 머리: 메타 알약 */
+.sg-page .sg-meta.sg-mpills { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.sg-page .sg-mpills > span { padding: 2px 10px; border-radius: 999px; background: var(--bg-hover, var(--panel)); font-size: 12px; color: var(--muted); }
+/* 블록 제목 띠 숨김(펼친 상태에서만 — 전체 접기로 접히면 제목이 보여 다시 펼칠 수 있음) · 블록 틀 없앰 */
+.sg-page .sg-bh, .sg-page details.sg-blk[open] > summary { display: none; }
+.sg-page .rk-block.sg-blk { border: 0; background: none; box-shadow: none; padding: 0; }
+.sg-page .rk-block.sg-blk > .body { padding: 0; }
+/* 보기 조건 한 줄: 민감도 | 판정 알약 | 사유 메뉴 | 검색 */
+.sg-page .sg-filters { gap: 8px 10px; padding: 0 0 12px; }
+.sg-page .sg-filters > .sg-fl > span:first-child { display: none; }   /* '민감도' 글자 — 막대 아이콘이 대신 */
+.sg-page .sg-filters .sg-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-page .sg-tile .pct { display: none; }
+.sg-page .sg-tile, .sg-page .sg-tile.hero { min-height: 38px; padding: 4px 12px; }
+.sg-page .sg-tile.hero .val { font-size: 18px; }
+.sg-page .sg-fc { gap: 4px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); }
+.sg-page .sg-fc select { font: inherit; font-size: 12px; color: var(--fg); background: transparent; border: 0; outline: none; cursor: pointer; }
+.sg-page .sg-fc .sg-ico { width: 14px; height: 14px; }
+/* 목록 = 흰 카드 표 · 카드와 폭 1 : 1.25 */
+.sg-page .sg-split { grid-template-columns: minmax(380px, 1fr) minmax(480px, 1.25fr); gap: 16px; }
+.sg-page .sg-listpane { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.sg-page .sg-lhead { margin: 0; padding: 10px 14px 6px; }
+.sg-page .sg-lcols { margin: 0; padding: 7px 14px; background: color-mix(in srgb, var(--bg-hover, var(--panel)) 55%, transparent); border-top: 1px solid var(--line); }
+.sg-page .sg-list { margin: 0; }
+.sg-page .sg-row { padding: 6px 14px; border-radius: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.sg-page .sg-fam { padding: 9px 14px 3px; }
+.sg-page .st .badge.none { background: var(--bg-hover, var(--panel)); color: var(--muted); border: 0; min-width: 30px; text-align: center; }
+/* 판정 카드: 상태 칩 숨김 · 막대 상자 없앰 · 맵 + 분포 한 줄 · 자세히 */
+.sg-page .sg-card { border-radius: 14px; padding: 16px 18px; }
+.sg-page #sg-d-status { display: none; }
+.sg-page .sg-mlist { border: 0; background: none; padding: 4px 0; grid-template-columns: 100px minmax(0, 1fr) 56px; }
+.sg-page .sg-mlist .f { font-weight: 600; }
+.sg-page .sg-a1-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: end; }
+.sg-page .sg-a1-row .sg-maps { gap: 8px; }
+.sg-page .sg-a1-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sg-page .sg-scl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-page .sg-scl .bar { display: inline-block; flex: 1 1 60px; min-width: 40px; height: 8px; border-radius: 2px; }
+.sg-page .sg-scl .m { flex-basis: 100%; }
+.sg-page .sg-a1-side .sg-dist { min-height: 120px; }
+@media (max-width: 1500px) { .sg-page .sg-a1-row { grid-template-columns: 1fr; } }
+.sg-page .sg-num > summary { margin-top: 4px; }
+.sg-page .sg-num[open] > summary { margin-bottom: 6px; }
+.sg-page .sg-num .sg-scl { margin: 6px 0 2px; max-width: 420px; }
+/* 이동 버튼 행선지 아이콘 */
+.sg-page .sg-go-ic { display: inline-flex; }
+.sg-page .sg-go-ic .sg-ico { width: 15px; height: 15px; }
+.sg-page .sg-mlist .f.est { font-weight: 400; color: var(--muted); }   /* 확실한 최소가 0 이면 추정 배수(≈)를 옅게 */

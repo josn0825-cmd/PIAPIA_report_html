@@ -106,9 +106,23 @@
       var li = b.parentNode; li.classList.add("rk-subnav"); at.after(li); at = li;
     });
   };
+  PageNav.sideCompact = function () {                           // 사이드바 머리 한 줄(로고 + report · 날짜, 나머지는 도움말) · 폭 진단 상자 접기(2026-12-09, 화면만)
+    var br = $(".rk-brand"), hd = $(".rk-side-head .t");
+    if (br && hd) {
+      var txt = function (s) { var e = $(s, hd); return e ? e.textContent.trim() : ""; }, meta = txt(".rk-meta"), m = meta.match(/\d{4}-(\d{2})-(\d{2})/), sp = $("span", br);
+      if (sp && m) sp.textContent = "report · " + m[1] + "." + m[2];
+      br.title = [txt("h1"), txt(".rk-sub"), meta].filter(Boolean).join("\n"); br.removeAttribute("aria-hidden");
+    }
+    var dg = $("#rk-diag"), h = dg && dg.firstElementChild;
+    if (h && !dg.classList.contains("rk-fold")) {
+      dg.classList.add("rk-fold"); h.setAttribute("role", "button"); h.tabIndex = 0; h.title = "눌러서 펼치기 · 접기";
+      var tg = function () { dg.classList.toggle("open"); };
+      h.addEventListener("click", tg); h.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tg(); } });
+    }
+  };
   PageNav.prototype.bind = function () {
     var self = this, app = this.app, state = app.state;
-    PageNav.subSheets();
+    PageNav.subSheets(); PageNav.sideCompact();
     $$(".rk-navbtn").forEach(function (b) {
       b.addEventListener("click", function () {
         var again = state.page === b.dataset.page && b.dataset.opts;
@@ -295,6 +309,16 @@
       ["슬롯", D().slots.toLocaleString()], ["원천 행", D().rows.toLocaleString()]]
       .map(function (s, i) { return '<div class="stat" data-kbid="st' + i + '" aria-label="' + s[0] + " " + s[1] + '"><div class="l">' + s[0] + '</div><div class="v">' + s[1] + "</div></div>"; }).join("");
     StatsPanel.BADGES.forEach(function (b) { var el = $('.rk-navbtn[data-page="' + b.page + '"] .ckn'); if (el) el.textContent = cnt[b.key] ? String(cnt[b.key]) : ""; });
+    StatsPanel.pills(cnt);
+  };
+  StatsPanel.pills = function (cnt) {                           // 메뉴 개수 알약(2026-12-09): 분석 = 전체 ITEM, Check + · Pass + = 0 도 표시(배지 칸이 없으면 만듦)
+    var an = $('.rk-navbtn[data-page="sec-analysis"]');
+    if (an) { var t = $(".rk-npill", an) || an.insertBefore(Object.assign(document.createElement("span"), { className: "rk-npill" }), $(".chev", an)); t.textContent = D().total.toLocaleString(); }
+    StatsPanel.BADGES.forEach(function (b) {
+      var btn = $('.rk-navbtn[data-page="' + b.page + '"]'); if (!btn) return;
+      var el = $(".ckn", btn) || btn.insertBefore(Object.assign(document.createElement("span"), { className: "ckn" }), $(".chev", btn));
+      el.textContent = String(cnt[b.key] || 0); el.classList.add("rk-npill", "n-" + b.key);
+    });
   };
 
   /* ================= 구성 루트: 만들기 → 리스너 등록(순서 고정) → 공개(window.RK) → RK.start() 에서 화면 시작 ================= */
