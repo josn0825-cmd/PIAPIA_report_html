@@ -680,3 +680,11 @@ button.badge[data-st]:focus-visible { outline: none; box-shadow: 0 0 0 2px var(-
 .rk-navbtn .rk-npill.todo { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .aview .asub[hidden] { display: none; }
 .rk-shell .rk-side-tools .rk-more .rk-morepop .rk-btn .lbl { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: inline; font-size: 12.5px; }
+
+/* 2026-12-10 블록 접기 · 전체 펼치기/접기 없앰(화면만): 블록 머리 = 제목, ⋯ 더보기 숨김 → 사이드바 아래 = 단축키 · 테마 */
+.rk-noblockfold .rk-block > summary { cursor: default; list-style: none; }
+.rk-noblockfold .rk-block > summary::-webkit-details-marker { display: none; }
+.rk-noblockfold .rk-block > summary::marker { content: ""; }
+.rk-noblockfold .rk-block > summary:hover { background: none; }
+.rk-noblockfold .rk-more, .rk-noblockfold [data-global="expand"], .rk-noblockfold [data-global="collapse"] { display: none !important; }
+html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open] > summary::before { content: none; }

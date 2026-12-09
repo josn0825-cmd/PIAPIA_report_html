@@ -142,9 +142,15 @@
     btn.addEventListener("click", function (e) { e.stopPropagation(); var o = pop.hidden; pop.hidden = !o; btn.setAttribute("aria-expanded", String(o)); });
     document.addEventListener("click", function (e) { if (!pop.hidden && !wrap.contains(e.target)) { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
   };
+  /* 블록 접기 없앰(2026-12-10, 화면만): 블록 머리는 제목으로만 — 눌러도 접히지 않고 늘 펼침. <details> · data-global 은 그대로 */
+  PageNav.blockFixed = function () {
+    document.documentElement.classList.add("rk-noblockfold");
+    $$("details.rk-block").forEach(function (d) { d.open = true; });
+    document.addEventListener("click", function (e) { var s = e.target.closest && e.target.closest(".rk-block > summary"); if (s) { e.preventDefault(); s.parentNode.open = true; } }, true);
+  };
   PageNav.prototype.bind = function () {
     var self = this, app = this.app, state = app.state;
-    PageNav.subSheets(); PageNav.sideCompact();
+    PageNav.subSheets(); PageNav.sideCompact(); PageNav.blockFixed();
     $$(".rk-navbtn").forEach(function (b) {
       b.addEventListener("click", function () {
         var again = state.page === b.dataset.page && b.dataset.opts;
