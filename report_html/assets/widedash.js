@@ -2194,7 +2194,7 @@
     el.innerHTML = '<div class="ltool"><input type="search" class="lq" placeholder="ITEM 검색" aria-label="ITEM 고급 검색"' +
       ' title="AND = &quot;,&quot; 또는 &quot;&amp;&quot;, OR = &quot;@&quot; 또는 &quot;|&quot; (AND 가 먼저 묶임). 사이드바 항목 검색과 같은 값 · B 패널에도 적용"><span class="lcnt" role="status"></span></div>' +
       '<div class="lhint"></div>' +
-      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>판정</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn">평균</span><span>diff (gA − gB)</span></div>' +
+      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>판정</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn" title="이탈 = gB ±1σ 밖으로 나간 slot_x 구간 수 / 전체 구간 (오른쪽 diff 그림의 주홍 막대 수)">이탈</span><span>diff (gA − gB)</span></div>' +
       '<div class="lscroll" role="listbox" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색 결과 없음</p></div>';
     aBody.parentNode.insertBefore(el, aBody.nextSibling);
     this.q = el.querySelector(".lq"); this.cnt = el.querySelector(".lcnt"); this.hint = el.querySelector(".lhint");
@@ -2230,7 +2230,7 @@
     r.dataset.i = i; r.dataset.k = k; r.style.top = i * ListView.ROW_H + "px";
     r.innerHTML = '<span class="ln">' + (i + 1).toLocaleString() + '</span><span class="lnm" title="' + esc(mm.key) + '">' + esc(mm.key) + "</span>" +
       '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="판정' + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button></span>" +
-      (SIG ? '<span class="lsc" title="' + esc(SIG.lineText(k, SL)) + '">' + sigIc(SL.vd[k]) + (SL.vd[k] ? SIG.times(SL.best[k], 1) : "–") + "</span>" : '<span class="lsc">' + fmt(mm.score) + "</span>") + '<span class="lmn">' + fmt(mm.mean) + '</span><canvas class="ldiff" aria-hidden="true"></canvas>';
+      (SIG ? '<span class="lsc" title="' + esc(SIG.lineText(k, SL)) + '">' + sigIc(SL.vd[k]) + (SL.vd[k] ? SIG.times(SL.best[k], 1) : "–") + "</span>" : '<span class="lsc">' + fmt(mm.score) + "</span>") + '<span class="lmn">…</span><canvas class="ldiff" aria-hidden="true"></canvas>';   // 이탈 = drawDiff 가 채움(그림과 같은 값)
     return r;
   };
   ListView.prototype.diffOf = function (k) { var dstate = this.deps.store.data, brief = this.deps.brief;                 // ITEM 하나의 구간 diff → NodeDiff.draw 가 받는 모양. 데이터 전 = null("…", 묶음이 오면 refresh)
@@ -2241,6 +2241,13 @@
   };
   ListView.prototype.drawDiff = function (cv, k) { var brief = this.deps.brief;
     var D = this.diffOf(k); brief.ndiff.draw(cv, D);
+    var mn = cv.parentNode && cv.parentNode.querySelector(".lmn");   // 2026-12-09 "평균" → "이탈": 주홍 막대 수 / 구간 수(0 = 흐리게), 도움말 = 최대 막대
+    if (mn) { if (!D) { mn.textContent = "…"; mn.className = "lmn"; mn.title = ""; }
+      else if (D.none || !D.has) { mn.textContent = "–"; mn.className = "lmn z"; mn.title = "구간 diff 를 계산할 수 없음"; }
+      else { var mi = 0; for (var j = 0; j < D.nb; j++) if (D.d[j] === D.d[j] && Math.abs(D.d[j]) > Math.abs(D.d[mi] === D.d[mi] ? D.d[mi] : 0)) mi = j;
+        var mxv = D.d[mi] === D.d[mi] ? D.d[mi] : 0;
+        mn.innerHTML = "<b>" + D.out + "</b><i>/" + D.has + "</i>"; mn.className = "lmn" + (D.out ? "" : " z");
+        mn.title = "gB ±1σ 밖 구간 " + D.out + " / " + D.has + " · 최대 " + (mxv > 0 ? "+" : mxv < 0 ? "−" : "") + Math.abs(mxv).toFixed(1) + "σ (" + (mxv >= 0 ? GR[0] + " 높음" : GR[0] + " 낮음") + ")"; } }
     if (D && !D.none) cv.title = "slot_x " + D.nb + "구간별 gA − gB (가운데 선 = gB 기준, ÷σ, 위 = gA 높음 · 아래 = 낮음, 끝까지 = ±" + NodeDiff.FULL + "σ) · 주홍 = gB ±1σ 밖 " + D.out + " / " + D.has + "구간";
   };
   ListView.prototype.go = function (i, focus) { var nav = this.deps.nav;              // i 번째 ITEM 선택 → 보이게 스크롤 · B 를 그 ITEM 첫 카드로 이동
