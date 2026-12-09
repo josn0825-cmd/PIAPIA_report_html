@@ -619,3 +619,11 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .bh2 .pctl .sbm { min-width: 86px; }   /* '전체' 표시가 붙어도 폭 그대로(옆 버튼이 밀리지 않게) */
 .bh2 .pctl .sbmenu .sbi, .bh2 .pctl .sbmenu .sbi[aria-checked="true"] { background: none; color: var(--fg); border: 0; }
 .bh2 .pctl .sbmenu .sbi:hover { background: var(--bg-hover, var(--panel)); }
+/* 분할 버튼 본체 = 모드 아이콘 + 이름 + 범위 아이콘(카드 1장 = 이 ITEM 만, 여러 장 = 모든 ITEM) — 폭은 범위와 무관하게 같음 */
+.bh2 .pctl .sbm { min-width: 0; gap: 3px; padding: 0 5px 0 6px; }
+.bh2 .pctl .sbm svg.scp { width: 13px; height: 15px; margin-left: 1px; opacity: .9; }
+.bh2 .pctl .sba { padding: 0 2px; }
+.bh2 .pctl .sba svg { width: 12px; height: 12px; }
+.bh2 .pctl .sbmenu .sbi svg { visibility: visible; width: 15px; height: 15px; color: var(--muted); }
+.bh2 .pctl .sbmenu .sbi[aria-checked="true"] { background: var(--accent-soft); font-weight: 700; }
+.bh2 .pctl .sbmenu .sbi[aria-checked="true"] svg { color: var(--accent); }

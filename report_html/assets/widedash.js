@@ -1123,14 +1123,18 @@
   PlotToolbar.SCOPE = { hl: [["hl", "이 ITEM 만", "드래그한 행을 이 ITEM 에서만 강조"], ["hlg", "모든 ITEM", "드래그한 행의 (slot_x, slot_y) 를 모든 ITEM 에서 강조"]],
     ex: [["ex1", "이 ITEM 만", "드래그한 행을 이 ITEM 에서만 제외"], ["exg", "모든 ITEM", "같은 (slot_x, slot_y) 를 모든 ITEM 에서 제외"]] };
   PlotToolbar.CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
+  PlotToolbar.SCP = { one: '<rect x="7" y="4" width="10" height="16" rx="2"/>',                                         // 범위 아이콘: 카드 1장 = 이 ITEM 만
+    all: '<rect x="11" y="3" width="9" height="13" rx="1.8" opacity=".5"/><rect x="8" y="5.5" width="9" height="13" rx="1.8" opacity=".75"/><rect x="4" y="8" width="9" height="13" rx="1.8"/>' };   // 카드 여러 장 = 모든 ITEM
   PlotToolbar.prototype.split = function (grp, menuKey, face, on, open, dis, label) {
-    var ic = PlotToolbar.ICON[face], glob = face === "hlg" || face === "exg";
+    var ic = PlotToolbar.ICON[face], glob = face === "hlg" || face === "exg", base = PlotToolbar.ICON[grp === "hl" ? "hl" : "ex"].svg;
+    var svg = function (d, cls) { return '<svg viewBox="0 0 24 24"' + (cls ? ' class="' + cls + '"' : "") + ' aria-hidden="true">' + d + "</svg>"; };
     return '<span class="exwrap sbtn sb-' + grp + (open ? " open" : "") + (on ? " on" : "") + '">' +
-      '<button type="button" class="sbm" data-dm="' + face + '" aria-pressed="' + on + '"' + (dis ? " disabled" : "") + ' title="' + esc(ic.tip + (on ? " · 다시 누르면 기본 커서" : "")) + '">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg><span>" + label + "</span>" + (glob ? '<i class="gtag">전체</i>' : "") + "</button>" +
+      '<button type="button" class="sbm" data-dm="' + face + '" aria-pressed="' + on + '"' + (dis ? " disabled" : "") + ' title="' + esc(ic.tip + (on ? " · 다시 누르면 기본 커서" : "")) + '" aria-label="' + label + " · " + (glob ? "모든 ITEM" : "이 ITEM 만") + '">' +
+        svg(base) + "<span>" + label + "</span>" + svg(glob ? PlotToolbar.SCP.all : PlotToolbar.SCP.one, "scp") + "</button>" +
       '<button type="button" class="sba" data-dm="' + menuKey + '" aria-haspopup="menu" aria-expanded="' + open + '"' + (dis ? " disabled" : "") + ' aria-label="' + label + ' 범위 고르기" title="' + label + ' 범위 고르기">' + PlotToolbar.CHEV + "</button>" +
       '<span class="sbmenu" role="menu"' + (open ? "" : " hidden") + ">" + PlotToolbar.SCOPE[grp].map(function (it) {
-        return '<button type="button" class="sbi" role="menuitemradio" data-dm="' + it[0] + '" aria-checked="' + (face === it[0]) + '" title="' + esc(it[2]) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>' + it[1] + "</button>"; }).join("") +
+        var g = it[0] === "hlg" || it[0] === "exg";
+        return '<button type="button" class="sbi" role="menuitemradio" data-dm="' + it[0] + '" aria-checked="' + (face === it[0]) + '" title="' + esc(it[2]) + '">' + svg(g ? PlotToolbar.SCP.all : PlotToolbar.SCP.one) + it[1] + "</button>"; }).join("") +
       "</span></span>";
   };
   PlotToolbar.prototype.render = function (V) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection;
