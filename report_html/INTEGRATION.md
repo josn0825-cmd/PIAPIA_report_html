@@ -446,6 +446,10 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - 판정 알림(2026-12-09): 이 시트에서 CHECK · PASS 를 하면 알림 하나 `m0313 PASS → Pass + [가서 보기] [Z 되돌리기]`(대시보드 알림은 그 순간 닫음, PENDING 은 대시보드 알림 그대로).
 - 사이드바 옵션 패널(분석 · Check + · Pass + 공유): Check + · Pass + 를 볼 때도 부모(USERPIA 분석) 버튼 아래에 펼칩니다(`Sidebar.optsHost`).
 
+- 보기 옵션(2026-12-09, `sig.js` 와 무관하게 늘): 사이드바 옵션 패널을 없애고 패널 머리로(`OptsDock`). 사내 칸 `#dq` `#dpart` `#dfac` `#dmode` `#dscale` `#ddmap` `#ddplot` `#dsort` 는 그대로(숨김 · 값 동기).
+  A 머리 = ITEM 검색(리스트 보기 검색과 같은 값 — 리스트 위 검색칸은 숨김) · partition(여러 개일 때만) · 정렬(이름순 · 차이 큰 순, partition 여러 개면 partition 순서 둘).
+  B 머리 = S02 탭에서 구분인자 버튼(2개 이상일 때), 그리드 탭에서 맵 표시 [원값 | 타일 중앙값](tile 정보 있을 때). 색 스케일 = 고정 p1–p99, diff map · diff plot = 늘 켬(저장된 다른 값은 시작 때 되돌림).
+
 ### 11.4.1 단계 줄 · 필수 ITEM(`must.js`, 선택) — 2026-12-09
 
 흐름: **1 ★ 추천**(PIAPIA 제안) → **2 필수 분석** → **3 그 외**(분석 시트) · 참고 = Check + · Pass + 시트.

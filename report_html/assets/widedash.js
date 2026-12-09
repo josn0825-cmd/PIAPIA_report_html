@@ -1020,6 +1020,7 @@
     V.T = new TreeView(V, deps);                                   // 간략 분석(트리) · B 경로 표시
     V.L = new ListView(V, deps);                                   // 전수 · 리스트(모든 ITEM 목록 + 고급 검색)
     V.AV = new AViewBar(V, deps);                                  // A 보기 전환 [전수|간략] + 하위 [서머리카드|리스트] / [트리|서머리카드]
+    V.OD = new OptsDock(V, deps);                                  // 보기 옵션: A 머리 검색 · 정렬, B 머리 구분인자 · 맵 표시(사이드바 패널 대신)
     tabBar.render(V); V.rebuild(); V.AV.apply();
   };
   /* 재구성처럼 요소를 새로 만드는 작업 fn 을 포커스 대상 유지로 감쌈(FocusKeeper: 전 → 기억, 후 → 같은 대상 · 없으면 같은 순번) */
@@ -1034,6 +1035,7 @@
     V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "") + V.hiddenNote();
     if (V.T) { V.T.renderCrumb(); V.T.render(); }
     if (V.L) V.L.render();
+    if (V.OD) V.OD.sync();
     var e = V.el("a-list").parentNode.querySelector(".vempty");
     if (e) e.hidden = codes.length > 0;
   };
@@ -1088,6 +1090,7 @@
     tabBar.legend(V);
     V.el("tabs").innerHTML = TabBar.TABS.map(function (t) { return '<button type="button" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === dstate.tab) + '" tabindex="' + (t.id === dstate.tab ? 0 : -1) + '" title="' + t.tip + '">' + t.label + "</button>"; }).join("");
     toolbar.render(V);
+    if (V.OD) V.OD.sync();
   };
   TabBar.prototype.legendAll = function () { var tabBar = this, views = this.deps.views; views.each(function (V) { tabBar.legend(V); }); };
 
@@ -1449,7 +1452,50 @@
       var od = $('#dsort option[value="drank"]'); if (od) od.textContent = "유의차 큰 순";
       $("#dsort-auto").textContent = "간략: 유의차 순 자동";
     }
+    this.simplify();
   }
+  /* 2026-12-09 보기 옵션 정리: 사이드바 패널을 숨기고(칸 #d* 는 그대로 — 배선 · 값 동기용) 패널 머리 OptsDock 으로.
+     색 스케일 = 고정 p1–p99, diff map · diff plot = 늘 켬, 정렬 = 이름순 · 차이 큰 순(partition 여러 개면 partition 순서 둘 + 차이 큰 순) */
+  SidebarOptions.prototype.simplify = function () { var dstate = this.deps.store.data, store = this.deps.store;
+    document.documentElement.classList.add("rk-optsdock");
+    var fix = { scale: "clamp", dmap: true, dplot: true };
+    if (dstate.sort === "status" || (ONEP && dstate.sort === "mp")) fix.sort = "pm";
+    Object.keys(fix).forEach(function (k) { if (dstate[k] !== fix[k]) store.quiet(k, fix[k]); });
+    $("#dscale").value = "clamp"; $("#ddmap").checked = true; $("#ddplot").checked = true; $("#dsort").value = dstate.sort;
+  };
+  function OptsDock(V, deps) { this.V = V; this.deps = deps; var store = deps.store, self = this;
+    var a = this.a = document.createElement("span"); a.className = "odock odock-a";
+    a.innerHTML = '<label class="oq" title="' + esc("ITEM 검색 — AND = \",\" 또는 \"&\", OR = \"@\" 또는 \"|\" (AND 가 먼저 묶임) · B 패널에도 적용") + '">' +
+      '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" placeholder="ITEM 검색" aria-label="ITEM 검색"></label>' +
+      (ONEP ? "" : '<select class="opart" aria-label="partition"><option value="">전체 partition</option>' + M.partitions.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.id) + "</option>"; }).join("") + "</select>") +
+      '<select class="osort" aria-label="정렬">' + OptsDock.SORTS().map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + "</option>"; }).join("") + "</select>";
+    var head = V.el("a-count").parentNode; head.insertBefore(a, head.querySelector(".aview") || head.querySelector(".vstat"));
+    this.q = a.querySelector("input"); this.sort = a.querySelector(".osort"); this.part = a.querySelector(".opart");
+    var qT; this.q.addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { OptsDock.setQuery(v, store); }, 200); });
+    this.sort.addEventListener("change", function () { $("#dsort").value = this.value; store.set({ sort: this.value }); });
+    if (this.part) this.part.addEventListener("change", function () { $("#dpart").value = this.value; store.set({ part: this.value }); });
+    var b = this.b = document.createElement("span"); b.className = "odock odock-b";
+    b.innerHTML = (FAC.length > 1 ? '<span class="oseg" data-tab="sc2" role="group" aria-label="구분인자 (S02 x축)" title="S02 산점의 x축 (A 카드 S02 미니도 같음)">' +
+        FAC.map(function (f) { return '<button type="button" data-fac="' + esc(f.name) + '">' + esc(f.name) + "</button>"; }).join("") + "</span>" : "") +
+      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 타일 슬롯들의 중앙값">타일 중앙값</button></span>' : "");
+    var L = V.el("d-legend"); L.parentNode.insertBefore(b, L.nextSibling);
+    b.addEventListener("click", function (e) { var x = e.target.closest("button"); if (!x) return;
+      if (x.dataset.fac) { $("#dfac").value = x.dataset.fac; store.set({ fac: x.dataset.fac }); } else if (x.dataset.mode) { $("#dmode").value = x.dataset.mode; store.set({ mode: x.dataset.mode }); }
+      self.sync(); });
+    this.sync();
+  }
+  OptsDock.SORTS = function () { return (ONEP ? [["pm", "이름순"]] : [["pm", "partition → metric"], ["mp", "metric → partition"]]).concat([["drank", "차이 큰 순"]]); };
+  OptsDock.setQuery = function (v, store) { if (store.data.q === v) return; var dq = $("#dq"); if (dq && dq.value !== v) dq.value = v; store.set({ q: v }); };
+  OptsDock.prototype.sync = function () { var d = this.deps.store.data, br = d.amode === "brief", fac = FAC.length ? FAC[0].name : "";
+    for (var i = 0; i < FAC.length; i++) if (FAC[i].name === d.fac) fac = d.fac;
+    if (this.q !== document.activeElement && this.q.value !== (d.q || "")) this.q.value = d.q || "";
+    this.sort.value = d.sort; this.sort.disabled = br; this.sort.title = br ? "간략 보기: 차이 큰 순 자동" : "카드 정렬";
+    if (this.part) this.part.value = d.part;
+    $$(".oseg", this.b).forEach(function (s) { s.hidden = s.dataset.tab !== d.tab; });
+    $$("button[data-fac]", this.b).forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.fac === fac)); });
+    $$("button[data-mode]", this.b).forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.mode === d.mode)); });
+    this.b.hidden = !$$(".oseg", this.b).some(function (s) { return !s.hidden; });
+  };
   SidebarOptions.prototype.syncSortUI = function () { var dstate = this.deps.store.data; var b = dstate.amode === "brief"; $("#dsort").disabled = b; $("#dsort-auto").hidden = !b; };   // 간략 모드: 사이드바 정렬 잠금 + 자동 정렬 안내
   SidebarOptions.prototype.setQuery = function (v) { var dstate = this.deps.store.data, store = this.deps.store;          // 검색어 한 곳(dstate.q) — 사이드바 · 리스트 상단 박스 양방향 연동(입력 중인 상자는 건드리지 않음)
     if (dstate.q === v) return;
