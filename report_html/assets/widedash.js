@@ -1052,7 +1052,7 @@
   ];
   ViewRegistry.filterOf = function (spec, status) {
     if (spec.only) return function (k) { return status.of(k) === spec.only; };
-    if (spec.hides) return function (k) { return status.of(k) !== spec.hides && (!RK.viewScope || RK.viewScope(k)); };   // RK.viewScope = 피아피아 제안 의 보기 범위(필수 · 미검토, 없으면 그대로)
+    if (spec.hides) return function (k) { return status.of(k) !== spec.hides && (!RK.viewScope || RK.viewScope(k)); };   // RK.viewScope = PIAPIA 제안 의 보기 범위(필수 · 미검토, 없으면 그대로)
     return null;
   };
   ViewRegistry.prototype.get = function (page) { return this.m[page] || null; };
@@ -1875,7 +1875,7 @@
       '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff 맵이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
       '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
       '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
-      '<div class="tlegend" title="' + esc((SIG ? "n = 피아피아 제안 ITEM 수(기본 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
+      '<div class="tlegend" title="' + esc((SIG ? "n = PIAPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
         : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
         " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
         (SIG ? SG_CHIP + "제안 수" : "점수") + " · 맵 · 막대 = 상위 10% 평균 diff</div>" +
@@ -1951,7 +1951,7 @@
       '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff 맵이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
       '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
-      (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="피아피아 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
+      (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="PIAPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
         : '<b class="ts" title="카드 점수 상위 10% 평균' + (s.exact ? "" : " (데이터 준비 전: metric 점수로 임시 계산)") + '">' + fmt(s.score < 0 ? NaN : s.score) + (s.exact ? "" : "*") + "</b>") +
       '<canvas class="tmap" data-path="' + esc(n.path) + '" aria-hidden="true"' + thumbs.attr("tmap") + "></canvas>" +
       '<canvas class="tdiff" data-path="' + esc(n.path) + '" role="img" aria-label="상위 10% ITEM 평균 diff (기준 = 대조군 gB)"' + thumbs.attr("tdiff") + "></canvas>" +
@@ -2009,7 +2009,7 @@
     var cx = this.scoreCtx(), s = brief.stats.of(n, cx);
     cr.hidden = false;
     cr.innerHTML = '<span class="lbl">노드</span>' + brief.tree.chain(n).map(function (x, i) { return (i ? '<span class="sep">›</span>' : "") + '<button type="button" data-crumb="' + esc(x.path) + '"' + (x === n ? ' aria-current="true"' : "") + ">" + esc(x.name) + "</button>"; }).join("") +
-      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="피아피아 제안(기본 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
+      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="PIAPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
       '<button type="button" class="clr" data-crumb="">← 전체</button>';
   };
   TreeView.prototype.bind = function () { var store = this.deps.store, dstate = this.deps.store.data, brief = this.deps.brief, nav = this.deps.nav;

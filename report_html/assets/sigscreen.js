@@ -1,4 +1,4 @@
-/* sigscreen.js — 시트 "피아피아 제안"(유의차 자동 선별 결과) + 대시보드가 함께 쓰는 선별 모델 RK.sig. sig.js 가 있을 때만 html 에 들어간다.
+/* sigscreen.js — 시트 "PIAPIA 제안"(유의차 자동 선별 결과) + 대시보드가 함께 쓰는 선별 모델 RK.sig. sig.js 가 있을 때만 html 에 들어간다.
    데이터 = window.SG_SCREEN (data/sig.js, schema sig-1). 로더 머리의 동기 <script src> 로 읽힌다. 계약 = INTEGRATION.md §11.
    판정은 데이터에 들어 있다(민감도 단계마다 ITEM × 지표 숫자 0–4). 여기서는 보여 주기 · 정렬만 한다 — 판정 규칙 사본 없음.
    순서: shell.js → 이 파일 → widedash.js. 이 파일이 읽히는 순간(시작 전) RK.sig(선별 모델)를 만든다 — DOM · RK.dash 는 쓰지 않음.
@@ -219,7 +219,7 @@
   function isRec(i) { return J.vd[i] >= 3; }
   function star(i, L) {                                         // ★ = PIAPIA 추천(강한 차이 + 차이 있음) — 분석 시트 카드 · 목록에서 같은 표시
     if (!((L || J || level(L0)).vd[i] >= 3)) return null;
-    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "피아피아 제안"; return k;
+    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "PIAPIA 제안"; return k;
   }
 
   /* ================= 검토 판정(대시보드 StatusStore.of — 대시보드가 없으면 같은 규칙으로 직접) ================= */
@@ -274,11 +274,11 @@
     return s + "\n기본 단계(대시보드 기준) · 리포트 기본 CHECK " + (nDef ? "= 제안 " + nRec.toLocaleString("en-US") + "개 중 " + nDef.toLocaleString("en-US") + "개 (엔지니어가 바꾼 판정이 우선)" : "없음");
   }
 
-  /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(피아피아 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
+  /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(PIAPIA 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
      필수 목록(must.js)이 없으면 2 = 분석(전체 ITEM), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
-    var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "피아피아 제안 = 강한 차이 + 차이 있음" },
+    var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 제안 = 강한 차이 + 차이 있음" },
       { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "전체 ITEM — 분석 시트" }];
     if (MUST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
@@ -356,18 +356,18 @@
     var na = $('.rk-navbtn[data-page="sec-analysis"]'); if (na) na.click();
     if (from === "sig") arrive(); else { var ar = $("#sg-arrive"); if (ar) ar.hidden = true; }
   }
-  function arrive() {                                           // 피아피아 제안 → 분석: 한 줄 안내(8초 · ✕)
+  function arrive() {                                           // PIAPIA 제안 → 분석: 한 줄 안내(8초 · ✕)
     var a = $("#sg-arrive"); if (!a) return;
     var G = stages(), g = G[curStage("an")];
     a.textContent = ""; a.appendChild(ico("out"));
-    a.appendChild(el("span", null, "피아피아 제안에서 넘어왔습니다 · " + (g.id === "all" ? "" : g.lab.replace(" 분석", "") + " ") + (st.rf === "todo" ? "미검토 " + fmtN(g.left) + "개부터" : fmtN(g.n - g.ps) + "개를") + " 보여 드려요"));
+    a.appendChild(el("span", null, "PIAPIA 제안에서 넘어왔습니다 · " + (g.id === "all" ? "" : g.lab.replace(" 분석", "") + " ") + (st.rf === "todo" ? "미검토 " + fmtN(g.left) + "개부터" : fmtN(g.n - g.ps) + "개를") + " 보여 드려요"));
     var x = el("button", "x", "✕"); x.type = "button"; x.title = "닫기"; x.setAttribute("aria-label", "안내 닫기"); x.addEventListener("click", function () { a.hidden = true; }); a.appendChild(x);
     a.hidden = false; clearTimeout(arrive.tm); arrive.tm = setTimeout(function () { a.hidden = true; }, 8000);
   }
   function endCard() {                                          // 추천 목록 끝: 다음 단계 안내(추천은 기본 CHECK 라 완료 조건 없음 — 늘 보임)
     var G = stages(); if (!G[0].n) return null;
     var g = G[1], c = el("div", "sg-endcard"); c.appendChild(ico(g.ico));
-    var t = el("div", "t"); t.appendChild(el("b", null, "다음: 2 " + g.lab)); t.appendChild(el("span", null, MUST ? "제안 확인을 마쳤으면, 제안되지 않은 필수 ITEM 을 직접 봅니다" : "제안 확인을 마쳤으면, 제안되지 않은 ITEM 을 유저피아 분석에서 직접 봅니다")); c.appendChild(t);
+    var t = el("div", "t"); t.appendChild(el("b", null, "다음: 2 " + g.lab)); t.appendChild(el("span", null, MUST ? "제안 확인을 마쳤으면, 제안되지 않은 필수 ITEM 을 직접 봅니다" : "제안 확인을 마쳤으면, 제안되지 않은 ITEM 을 USERPIA 분석에서 직접 봅니다")); c.appendChild(t);
     var b = el("button", "go", (MUST ? "필수 미검토 " : "미검토 ") + fmtN(g.left) + "개 보기 →"); b.type = "button"; b.addEventListener("click", function () { goStage(g.id, "sig"); }); c.appendChild(b);
     return c;
   }
@@ -724,7 +724,7 @@
 
   /* ================= [분석에서 보기] ================= */
   var DEST = {                                                  // 판정 → 그 ITEM 이 있는 시트(이동 버튼 · 알림)
-    pending: { page: "sec-analysis", lab: "유저피아 분석", cls: "go-an", ico: "chart" },
+    pending: { page: "sec-analysis", lab: "USERPIA 분석", cls: "go-an", ico: "chart" },
     check: { page: "sec-check", lab: "Check +", cls: "go-check", ico: "flag" },
     pass: { page: "sec-pass", lab: "Pass +", cls: "go-pass", ico: "check" } };
   function openSheet(i) {
@@ -829,16 +829,16 @@
     var side = document.getElementById("rk-side"); if (!side || $(".sg-sidechip", side)) return;
     var c = el("button", "sg-sidechip" + (ok ? " ok" : " bad")); c.type = "button";
     c.appendChild(ico("sheet")); c.appendChild(el("span", "n", "sig.js")); c.appendChild(el("i", "d"));
-    c.title = ok ? "선별 결과(sig.js) — 지금 데이터와 짝 맞음 · 누르면 피아피아 제안" : msg;
+    c.title = ok ? "선별 결과(sig.js) — 지금 데이터와 짝 맞음 · 누르면 PIAPIA 제안" : msg;
     c.setAttribute("aria-label", c.title);
     c.addEventListener("click", function () { var b = $('.rk-navbtn[data-page="sec-sig"]'); if (b) b.click(); });
     var anchor = document.getElementById("rk-diag"); side.insertBefore(c, anchor || null);
   }
   var start = RK.start;
-  function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: 피아피아 제안 → 유저피아 분석(사내 body.html 은 그대로 "분석")
+  function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: PIAPIA 제안 → USERPIA 분석(사내 body.html 은 그대로 "분석")
     var sec = document.getElementById("sec-analysis"), nb = $('.rk-navbtn[data-page="sec-analysis"]');
-    if (sec) sec.dataset.title = "유저피아 분석";
-    if (nb) { var lb = $(".lbl", nb); if (lb) lb.textContent = "유저피아 분석"; nb.title = "유저피아 분석 (피아피아가 제안하지 않은 ITEM 을 직접 판정)"; }
+    if (sec) sec.dataset.title = "USERPIA 분석";
+    if (nb) { var lb = $(".lbl", nb); if (lb) lb.textContent = "USERPIA 분석"; nb.title = "USERPIA 분석 (PIAPIA가 제안하지 않은 ITEM 을 직접 판정)"; }
   }
   RK.start = function () {
     if (RK.sig) try { renameSheets(); } catch (e) { }

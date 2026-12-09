@@ -9,7 +9,7 @@
 report_html/      모듈(표준 라이브러리만, 상대 import). 통합 안내 = report_html/INTEGRATION.md
 tools/
   check_wiring.py   사내 배선 무손상 검사(기준 = 브랜치 baseline/sanae-2026.12.07)
-  sig_screen.py     data 폴더 → data/sig.js (시트 "피아피아 제안", numpy 필요)
+  sig_screen.py     data 폴더 → data/sig.js (시트 "PIAPIA 제안", numpy 필요)
   update_assets.py  assets/* 수정 뒤 ASSETS.json 다시 계산
 ```
 
@@ -30,7 +30,7 @@ python PIAPIA_report_html/tools/check_wiring.py                         # 0 = �
 | 구분 | 내용 |
 |---|---|
 | 그대로 | `PGS.onTable` · `Table.prototype.tools()` · 빈 `.pg-ttools` · INTEGRATION.md 10장(사내 복사 · CSV) · `RK.diag` · `#rk-diag` · `DocumentDecorator` · 기존 인자 · 요소 id · 검증 규칙 이름 |
-| 더함 | 시트 "피아피아 제안"(`sig.js` 가 있을 때만 — 없으면 html 에 아무것도 안 들어감), INTEGRATION.md 11장, manifest `status0`(선택) |
+| 더함 | 시트 "PIAPIA 제안"(`sig.js` 가 있을 때만 — 없으면 html 에 아무것도 안 들어감), INTEGRATION.md 11장, manifest `status0`(선택) |
 | 바뀜(표시만) | 화면 제목 · 안내 문구 단축, 스크롤 패널 성능 CSS. 기준 html 을 보관해 비교한다면 한 번 새로 뜬다(INTEGRATION.md 8장) |
 | 넣지 않음 | 표 복사 · CSV 코드(사내 자체 구현, 10장) |
 
