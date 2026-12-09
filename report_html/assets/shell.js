@@ -154,9 +154,57 @@
     $$("details.rk-block").forEach(function (d) { d.open = true; });
     document.addEventListener("click", function (e) { var s = e.target.closest && e.target.closest(".rk-block > summary"); if (s) { e.preventDefault(); s.parentNode.open = true; } }, true);
   };
+  /* 2026-12-10 상세 데이터 = 참고 시트 묶음(화면만). 사이드바엔 이 시트 하나, 본문 = 하위 시트 카드(카드 전체가 버튼), 하위 시트 머리 = [← 상세 데이터].
+     하위 시트의 섹션 · 메뉴 버튼 · id · 검색은 그대로(메뉴 줄만 숨김). 묶을 시트 = HUB.pages(사내 id 가 다르면 이 줄만 고침, 없는 id 는 건너뜀) */
+  PageNav.HUB = { id: "sec-detail", title: "상세 데이터", pages: ["sec-rank", "sec-map", "sec-tables", "sec-base"] };
+  PageNav.hub = function () {
+    var H = PageNav.HUB; if (document.getElementById(H.id)) return;
+    var mem = H.pages.filter(function (id) { return document.getElementById(id) && $('.rk-navbtn[data-page="' + id + '"]'); });
+    if (!mem.length) return;
+    var ICON = '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>';
+    var nb0 = $('.rk-navbtn[data-page="' + mem[0] + '"]'), li0 = nb0.closest("li"), li = li0.cloneNode(true), hb = $(".rk-navbtn", li);
+    hb.dataset.page = H.id; hb.setAttribute("aria-controls", H.id); hb.title = H.title; hb.removeAttribute("aria-current");
+    $("svg.ico", hb).innerHTML = ICON; $(".lbl", hb).textContent = H.title; var hc = $(".cnt", hb); if (hc) hc.textContent = "";
+    $$(".rk-npill, .ckn, .sg-ckn", hb).forEach(function (x) { x.remove(); });
+    li0.parentNode.insertBefore(li, li0);
+    mem.forEach(function (id) { $('.rk-navbtn[data-page="' + id + '"]').closest("li").classList.add("rk-hubhide"); });
+    var s0 = document.getElementById(mem[0]), sec = document.createElement("section");
+    sec.className = "rk-page rk-hubpage"; sec.id = H.id; sec.dataset.title = H.title; sec.hidden = true; sec.setAttribute("aria-labelledby", "h-hub");
+    sec.innerHTML = '<div class="ph"><h2 id="h-hub"></h2></div><div class="rk-hubgrid"></div>'; $("#h-hub", sec).textContent = H.title;
+    s0.parentNode.insertBefore(sec, s0);
+    var grid = $(".rk-hubgrid", sec), cards = {};
+    function info(id) {                                         // 카드 둘째 줄 = 그 시트의 탭 · 블록 이름(자동)
+      var p = document.getElementById(id), tabs = $$(".pg-tab", p).map(function (t) { var c = t.cloneNode(true); $$(".pg-tabn", c).forEach(function (x) { x.remove(); }); return c.textContent.trim(); });
+      var names = tabs.length ? tabs : $$(".rk-block", p).filter(function (b) { return !b.parentNode.closest(".rk-block"); }).map(function (b) { return (b.dataset.title || "").trim(); }).filter(Boolean);
+      if (!names.length) return "";
+      return (names.length > 3 ? names.length + "개 · " : "") + names.slice(0, 3).join(" · ") + (names.length > 3 ? " …" : "");
+    }
+    mem.forEach(function (id) {
+      var nb = $('.rk-navbtn[data-page="' + id + '"]'), b = document.createElement("button"); b.type = "button"; b.className = "rk-hubcard"; b.dataset.go = id;
+      b.innerHTML = '<span class="hi"><svg class="ico" viewBox="0 0 24 24"></svg></span><span class="hn"></span><span class="hm"></span><svg class="ha" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span class="hd"></span>';
+      $(".hi svg", b).innerHTML = $("svg.ico", nb).innerHTML; $(".hn", b).textContent = $(".lbl", nb).textContent;
+      b.addEventListener("click", function () { nb.click(); });
+      grid.appendChild(b); cards[id] = b;
+      var ph = $(".ph", document.getElementById(id));           // 하위 시트 머리: [← 상세 데이터]
+      if (ph && !$(".rk-hubback", ph)) {
+        var bk = document.createElement("button"); bk.type = "button"; bk.className = "rk-hubback"; bk.title = H.title + " 으로 돌아가기";
+        bk.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span></span>'; $("span", bk).textContent = H.title;
+        bk.addEventListener("click", function () { hb.click(); }); ph.insertBefore(bk, ph.firstChild);
+      }
+    });
+    function refresh() { mem.forEach(function (id) { var d = info(id); $(".hd", cards[id]).textContent = d; cards[id].title = $(".hn", cards[id]).textContent + (d ? " — " + d : ""); }); }
+    refresh();
+    var proto = PageNav.prototype, orig = proto.setCurrent;    // 하위 시트에 있을 때도 메뉴는 상세 데이터가 켜짐
+    proto.setCurrent = function (id) { orig.apply(this, arguments); if (mem.indexOf(id) >= 0) hb.setAttribute("aria-current", this.scrollMode ? "location" : "page"); if (id === H.id) refresh(); };
+    var q = $("#rk-search");                                    // 블록 검색: 하위 시트 일치 수를 합쳐 메뉴 · 카드에
+    if (q) q.addEventListener("input", function () { var v = q.value.trim(); setTimeout(function () {
+      var sum = 0; mem.forEach(function (id) { var c = $('.rk-navbtn[data-page="' + id + '"] .cnt'), n = v && c ? +c.textContent || 0 : 0; sum += n; $(".hm", cards[id]).textContent = v && n ? n + "개 일치" : ""; cards[id].classList.toggle("nohit", !!v && !n); });
+      if (hc) hc.textContent = v ? String(sum) : "";
+    }, 0); });
+  };
   PageNav.prototype.bind = function () {
     var self = this, app = this.app, state = app.state;
-    PageNav.tablesName(); PageNav.subSheets(); PageNav.sideCompact(); PageNav.blockFixed();
+    PageNav.tablesName(); PageNav.subSheets(); PageNav.hub(); PageNav.sideCompact(); PageNav.blockFixed();
     $$(".rk-navbtn").forEach(function (b) {
       b.addEventListener("click", function () {
         var again = state.page === b.dataset.page && b.dataset.opts;

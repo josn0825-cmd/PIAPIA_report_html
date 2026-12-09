@@ -501,6 +501,15 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
   형식 오류 = 오류 `sig-summary`(html 을 만들지 않음) · 지도 3장 이상 = 경고 `sig-summary-maps`(앞 2장) · 찾지 못한 이미지 = 경고 `sig-summary-img` · 빈 내용 = 경고 `sig-summary-empty`.
 - 요약 본문 전체가 `sigscreen.js` 의 것이라 `sig.js` 가 없으면 나오지 않습니다(사내 요약 시트는 이전 그대로).
 
+### 11.4.3 상세 데이터(참고 시트 묶음) — 2026-12-10, 화면만
+
+- 사이드바에는 **상세 데이터** 하나만 보이고, 그 시트 본문 = 하위 시트 카드(카드 전체가 버튼: 아이콘 · 이름 · 안의 탭/블록 이름 자동).
+  하위 시트 머리 맨 앞 = [← 상세 데이터]. 하위 시트를 보고 있을 때도 메뉴는 상세 데이터가 켜짐.
+- 묶을 시트 = `shell.js` 의 `PageNav.HUB.pages`(기본 `sec-rank` · `sec-map` · `sec-tables` · `sec-base`). **사내 `pages.js` id 가 다르면 이 줄만 고칩니다.**
+  목록에 있는데 리포트에 없는 id 는 건너뛰고, 하나도 없으면 상세 데이터 시트를 만들지 않습니다(이전 그대로).
+- 하위 시트의 섹션 · 메뉴 버튼(`.rk-navbtn[data-page]`) · id · 주소(#id) · 블록 검색은 그대로이고 메뉴 줄만 숨깁니다(`li.rk-hubhide`).
+  블록 검색 일치 수는 하위 시트 수를 합쳐 상세 데이터 메뉴 · 카드에 보입니다.
+
 ### 11.5 만드는 쪽(참고)
 
 - 저장소 `PIAPIA_report_html` 의 `tools/sig_screen.py <data 폴더> [--level0 strict|std|loose] [--default-check]`(numpy, 모듈 밖)가 `data/sig.js` 를 씁니다. 사내 파이프라인에 넣을 때는 11.1 · 11.2 계약만 지키면 됩니다.
