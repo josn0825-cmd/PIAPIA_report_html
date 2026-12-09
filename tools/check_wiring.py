@@ -1,6 +1,6 @@
 """사내 배선 무손상 검사 — 기준선(사내 참조본)에 있던 공개 표면이 지금 report_html/ 에 모두 남아 있는지 본다.
 
-    python tools/check_wiring.py                         # 기준 = git 태그 sanae-baseline-2026.12.07
+    python tools/check_wiring.py                         # 기준 = 브랜치 baseline/sanae-2026.12.07 (사내 참조본 그대로)
     python tools/check_wiring.py --base <git rev>        # 다른 기준(커밋 · 태그 · 브랜치)
     python tools/check_wiring.py --base-dir <폴더>       # git 없이: 기준 report_html 폴더를 직접 지정
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = "report_html"
-DEFAULT_BASE = "sanae-baseline-2026.12.07"
+DEFAULT_BASE = "baseline/sanae-2026.12.07"          # 브랜치(태그 · origin/ 원격 브랜치 순으로도 찾음)
 
 
 class Tree:
@@ -37,7 +37,16 @@ class Tree:
                 for p in sorted(d.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
 
     @staticmethod
+    def resolve(rev: str) -> str:
+        for cand in (rev, "origin/" + rev, "sanae-baseline-2026.12.07"):
+            if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", cand + "^{commit}"],
+                              capture_output=True).returncode == 0:
+                return cand
+        raise OSError(f"기준 rev 없음: {rev} (git fetch origin {rev} 후 다시)")
+
+    @staticmethod
     def from_rev(rev: str) -> dict:
+        rev = Tree.resolve(rev)
         names = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only", rev, MOD + "/"],
                                check=True, capture_output=True, text=True).stdout.split()
         out = {}

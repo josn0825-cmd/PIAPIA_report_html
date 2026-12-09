@@ -8,7 +8,7 @@
 ```
 report_html/      모듈(표준 라이브러리만, 상대 import). 통합 안내 = report_html/INTEGRATION.md
 tools/
-  check_wiring.py   사내 배선 무손상 검사(기준 = 태그 sanae-baseline-2026.12.07)
+  check_wiring.py   사내 배선 무손상 검사(기준 = 브랜치 baseline/sanae-2026.12.07)
   sig_screen.py     data 폴더 → data/sig.js (시트 "분석 by PIAPIA", numpy 필요)
   update_assets.py  assets/* 수정 뒤 ASSETS.json 다시 계산
 ```
