@@ -286,11 +286,11 @@
     // 검토 진행(C): 막대 = CHECK · PASS 비율, 아래 범례 · PENDING
     var done = c.check + c.pass, pr = el("div", "sg-fprog"); pr.setAttribute("role", "group");
     pr.title = "검토 판정 — 판정 카드의 버튼 · 단축키 1 · 2 · 3, 분석 시트와 같은 기록";
-    var hd = el("div", "ph"); hd.appendChild(ico("user")); hd.appendChild(el("span", "fk", "검토 진행")); hd.appendChild(el("b", null, done.toLocaleString("en-US") + " / " + NM.toLocaleString("en-US"))); pr.appendChild(hd);
+    var hd = el("div", "ph"); hd.appendChild(ico("user")); hd.appendChild(el("span", "fk", "검토")); hd.appendChild(el("b", null, done.toLocaleString("en-US") + " / " + NM.toLocaleString("en-US"))); pr.appendChild(hd);
     var bar = el("div", "pb"); bar.setAttribute("role", "img"); bar.setAttribute("aria-label", "검토 진행 CHECK " + c.check + " · PASS " + c.pass + " · PENDING " + c.pending);
     [["check", c.check], ["pass", c.pass]].forEach(function (q) { var k = el("i", q[0]); k.style.width = (NM ? q[1] / NM * 100 : 0) + "%"; bar.appendChild(k); }); pr.appendChild(bar);
     var lg = el("div", "pl");
-    [["check", "CHECK", c.check], ["pass", "PASS", c.pass], ["pending", "PENDING", c.pending]].forEach(function (q) { var x = el("span", q[0]); x.appendChild(el("i")); x.appendChild(document.createTextNode(q[1] + " " + q[2].toLocaleString("en-US"))); lg.appendChild(x); });
+    [["check", "CHECK", c.check], ["pass", "PASS", c.pass], ["pending", "PENDING", c.pending]].forEach(function (q) { var x = el("span", q[0]); x.title = q[1] + " " + q[2] + "개"; x.appendChild(el("i")); x.appendChild(document.createTextNode(q[2].toLocaleString("en-US"))); lg.appendChild(x); });   // 좁은 칸: 색 + 개수(이름은 도움말)
     pr.appendChild(lg); host.appendChild(pr);
     // 시트 이동 버튼(C): 테두리 버튼 — 판정 색 아이콘 · 시트 이름 · ↗ (개수는 진행 막대에)
     var bx = el("span", "sg-fgo");
