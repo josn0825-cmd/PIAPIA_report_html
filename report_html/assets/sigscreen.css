@@ -415,3 +415,14 @@
 .sg-page .sg-go-ic { display: inline-flex; }
 .sg-page .sg-go-ic .sg-ico { width: 15px; height: 15px; }
 .sg-page .sg-mlist .f.est { font-weight: 400; color: var(--muted); }   /* 확실한 최소가 0 이면 추정 배수(≈)를 옅게 */
+
+/* 지표 아이콘(글자 대신): 칸 안 선 아이콘 — 목록 칸 · 막대 배지 · 사유 칩 · 흐름 줄 · 목록 머리 · 분석 카드 */
+.sg-cells i .sg-ico { width: 11px; height: 11px; stroke-width: 2.4; }
+.wcard .sgv .sg-cells i .sg-ico { width: 9px; height: 9px; }
+.sg-cb .sg-ico { width: 14px; height: 14px; stroke-width: 2.2; }
+.sgb .sgb-m .sg-cb .sg-ico { width: 12px; height: 12px; }
+.sg-page .sg-wchip .sg-cb .sg-ico { width: 13px; height: 13px; }
+.sg-page .sg-fcomp i .sg-ico { width: 13px; height: 13px; stroke-width: 2.2; }
+.sg-page .sg-lcols .sg-lci { display: inline-flex; gap: 2px; justify-content: center; letter-spacing: 0; }
+.sg-page .sg-lcols .sg-lci i { width: 15px; display: grid; place-items: center; cursor: help; }
+.sg-page .sg-lcols .sg-lci .sg-ico { width: 11px; height: 11px; stroke-width: 2.2; }

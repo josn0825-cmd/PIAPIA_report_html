@@ -19,8 +19,13 @@
   var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 계열 머리 · 사이드바 칩
     folder: "M3 7h6l2 2h10v10H3z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
+    cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
+    cP: "M3 14c2.5-6 5.5-6 9 0s6.5 6 9 0", cF: "M4 20L20 4M14 4h6v6",
     sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
+  function cico(c, cls, title) {                               // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자)
+    var k = el("i", cls); if (ICO["c" + c]) k.appendChild(ico("c" + c)); else k.textContent = c; if (title) k.title = title; return k;
+  }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
   function dark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
@@ -174,7 +179,7 @@
     var f = document.createDocumentFragment();
     COMP.forEach(function (c) {
       var cs = cstate(i, c, L), T = L.T[c], lo = num(S.lo[c][i]), e = Math.abs(num(S.e[c][i]));
-      var n = el("div", "n"), cb = el("i", "sg-cb c" + (L.vd[i] ? cs : 0), c); cb.setAttribute("aria-hidden", "true");
+      var n = el("div", "n"), cb = cico(c, "sg-cb c" + (L.vd[i] ? cs : 0)); cb.setAttribute("aria-hidden", "true");
       n.appendChild(cb); n.appendChild(document.createTextNode(CN[c])); n.title = CN[c] + " — " + (CDESC[c] || "") + " · " + VI[cs].lab; f.appendChild(n);
       var wrap = el("div", "mwrap"); wrap.appendChild(meter((lo || 0) / T, (e || 0) / T, cs)); f.appendChild(wrap);
       var cv = cval(c, i), lr = lo / T, er = e / T, v = el("div", "f" + (lr >= .05 ? "" : " est"), lr >= .05 && isFinite(lr) ? "×" + fl(lr, 1) : isFinite(er) && er >= .05 ? "≈×" + fl(er, 1) : "–"); v.title = cv[0] + (cv[1] ? " · " + cv[1] : ""); f.appendChild(v);
@@ -273,7 +278,7 @@
     for (i = 0; i < NM; i++) c[stOf(i)]++;
     host.appendChild(flowNode("data", "데이터", "ITEM " + NM.toLocaleString("en-US"), GA + " 비교군 · " + GB + " 대조군" + (S.pairs != null ? " · 같은 슬롯 짝 " + S.pairs.toLocaleString("en-US") : "")));
     host.appendChild(flowArrow());
-    var comp = el("span", "sg-fcomp"); COMP.forEach(function (k) { var x = el("i", null, k); x.title = CN[k] + " — " + (CDESC[k] || ""); comp.appendChild(x); });
+    var comp = el("span", "sg-fcomp"); COMP.forEach(function (k) { var x = cico(k, null); x.title = CN[k] + " — " + (CDESC[k] || ""); comp.appendChild(x); });
     var sel = flowNode("screen", "선별 · " + LV[st.lv].label + " ×" + LV[st.lv].x, comp, basisTip(st.lv)); host.appendChild(sel);
     host.appendChild(flowArrow());
     host.appendChild(flowNode("rec", "추천", nRec.toLocaleString("en-US"), "강한 차이 + 차이 있음 — 누르면 추천 목록", function () { st.vf = "rec"; st.q = ""; $("#sg-f-q").value = ""; changed(); }));
@@ -314,7 +319,7 @@
   }
   function cells(i, L) {                                        // 지표 5칸(L S T P F) — 칸 색 = 그 지표 판정(0–4), 글자 = 지표 머리글자
     var w = el("span", "sg-cells"); w.setAttribute("aria-hidden", "true");
-    COMP.forEach(function (c) { var d = L.vd[i] ? cstate(i, c, L) : 0, k = el("i", "c" + d, c); k.title = CN[c] + " · " + VI[d].lab; w.appendChild(k); });
+    COMP.forEach(function (c) { var d = L.vd[i] ? cstate(i, c, L) : 0, k = cico(c, "c" + d); k.title = CN[c] + " · " + VI[d].lab; w.appendChild(k); });
     return w;
   }
   function drawList() {
@@ -400,7 +405,7 @@
       [[1, "×1"], [STRONG, "×" + STRONG], [YMAX, "×" + YMAX]].forEach(function (t) { var x = el("span", null, t[1]); x.style.left = t[0] / YMAX * 100 + "%"; sc.appendChild(x); });
       ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div"));
       var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
-      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(el("i", "sg-cb c" + cstate(i, c, J), c)); k.appendChild(document.createTextNode(CN[c])); wy.appendChild(k); });
+      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J))); k.appendChild(document.createTextNode(CN[c])); wy.appendChild(k); });
     }
     drawTable(i, v);
     a1Show(i);
@@ -671,6 +676,7 @@
     var q = $("#sg-f-q"); q.value = st.q;
     var qt = 0; q.addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { st.q = q.value.trim().toLowerCase(); changed(); }, 150); });
     $("#sg-tk2-lab").textContent = "강함 " + STRONG + "배";
+    var lci = $("#sg-lci"); if (lci) COMP.forEach(function (c) { lci.appendChild(cico(c, null, CN[c])); });   // 목록 머리: 지표 아이콘 5개
     tip = el("div", "sg-tip"); tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
     document.addEventListener("scroll", tipHide, true);         // 본문이 움직이면 도움말 상자 닫기
     $("#sg-list").addEventListener("keydown", function (ev) {
