@@ -568,3 +568,6 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-rst .sres i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
 .sg-rst .sres .check i { background: var(--warn); } .sg-rst .sres .pass i { background: var(--ok); }
 .sg-page .sg-endcard > .sg-ico { color: var(--accent); }
+/* 판정 카드 [자세히]: 선별 기준 한 줄(민감도 버튼 도움말에서 옮겨 옴) */
+.sg-page .sg-basis { margin: 4px 0 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-page .sg-basis b { color: var(--fg); font-weight: 600; }

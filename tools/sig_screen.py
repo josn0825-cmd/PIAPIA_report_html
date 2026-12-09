@@ -227,7 +227,7 @@ def sig(x, n=5):
 
 # ---------------------------------------------------------------- 리포트용 결과(data/sig.js, schema sig-1)
 LEVELS = (("strict", "엄격", 1.6), ("std", "표준", 1.0), ("loose", "민감", 0.6))   # 민감도 단계: id · 이름 · 실무 기준 배수
-LEVEL0 = "std"                                                                    # 기본 단계(= 기본 CHECK 기준)
+LEVEL0 = "std"                                                                    # 기본 단계(= 화면 · 기본 CHECK 기준, --level0 로 바꿈)
 CODE = {"불가": 0, "없음": 1, "경계": 2, "유의": 3, "강함": 4}                     # 판정 숫자(클수록 강함)
 CNT_KEYS = ("na", "none", "border", "sig", "strong")                             # 숫자 0–4 의 개수 이름
 
@@ -330,13 +330,17 @@ def default_check(data_dir, keys):
 
 
 def main():
+    global LEVEL0
     ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 '분석 by PIAPIA' 시트용)")
     ap.add_argument("data"); ap.add_argument("--truth", help="생성 샘플의 정답표(truth.csv) — 혼동표를 출력")
     ap.add_argument("--window", type=int, default=0, help="패턴 평활 창(홀수). 기본 = 타일 크기")
+    ap.add_argument("--level0", choices=[lid for lid, _, _ in LEVELS], default=LEVEL0,
+                    help="리포트가 쓰는 선별 기준(화면 추천 · 기본 CHECK): " + " · ".join(f"{lid} = {lab} ×{x:g}" for lid, lab, x in LEVELS) + f" (기본 {LEVEL0})")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--default-check", action="store_true", help="표준 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
+    g.add_argument("--default-check", action="store_true", help="기본 단계(--level0) 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
     g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
     a = ap.parse_args()
+    LEVEL0 = a.level0
     warnings.simplefilter("ignore", RuntimeWarning)             # 전부 결측인 ITEM 의 평균 등 — 결과는 NaN 으로 처리된다
     t0 = time.time(); F = DataFolder(a.data); M = F.M
     if len(M["partitions"]) != 1 or len(M["groups"]) != 2:
@@ -360,7 +364,7 @@ def main():
     levels = [(lid, label, x, judge(R, x)) for lid, label, x in LEVELS]
     J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]; keys = [m["key"] for m in M["metrics"]]
     print(f"\rITEM {len(keys)}개 · 그룹당 {gs}/{rows - gs}행 · 같은 슬롯 짝 {len(ia)}개 · 평활 창 {h}×{h} · {time.time() - t0:.1f}s")
-    print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + "   적용 기준(표준): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
+    print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + f"   적용 기준({LEVEL0}): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
     for lid, label, x, Jl in levels:
         print(f"판정({label} ×{x:g}): " + " · ".join(f"{s} {int((Jl['verdict'] == s).sum())}" for s in ("강함", "유의", "경계", "없음", "불가")))
     factor = (M["factors"][0].get("name") or M["factors"][0].get("key") or "구분인자 1") if M.get("factors") else None

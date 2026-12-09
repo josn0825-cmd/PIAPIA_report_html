@@ -278,7 +278,7 @@
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
      필수 목록(must.js)이 없으면 2 = 분석(전체 ITEM), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
-    var o = [{ id: "rec", lab: "추천", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 추천 = 강한 차이 + 차이 있음 (민감도 " + LV[st.lv].label + ")" },
+    var o = [{ id: "rec", lab: "추천", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 추천 = 강한 차이 + 차이 있음" },
       { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "전체 ITEM — 분석 시트" }];
     if (MUST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
@@ -501,6 +501,9 @@
     table(["그룹", "값 개수", "중앙값", "σ(강건)"], [[GA + " 비교군", String(S.nA[i]), fmt(S.medA[i]), fmt(S.sA[i])], [GB + " 대조군", String(S.nB[i]), fmt(S.medB[i]), fmt(S.sB[i])],
       ["같은 슬롯 짝", String(S.nP[i]), "", "공통 σ " + fmt(S.sw[i])]]);
     if (!v) return;
+    var lv = LV[L0], bs = el("p", "sg-basis");                  // 선별 기준(지표별) — 민감도 버튼을 없애며 도움말에서 옮겨 옴
+    bs.appendChild(el("b", null, "선별 기준 ")); bs.appendChild(document.createTextNode(COMP.map(function (c) { var raised = S.T0 && S.T0[c] != null && lv.T[c] > S.T0[c] * lv.x * (1 + 1e-6); return CN[c] + " " + unit(c, lv.T[c], 2) + (raised ? "*" : ""); }).join(" · ")));
+    bs.title = "기준을 넘으면 차이 있음, " + STRONG + "배를 넘으면 강한 차이 · * = 평소 변동 상한이 실무 기준보다 커서 그 값이 기준"; host.appendChild(bs);
     table(["지표", "추정 크기", "최소", "최대", "기준", "기준 대비(최소)", "판정"], COMP.map(function (c) {
       var lo = num(S.lo[c][i]); return [CN[c], unit(c, Math.abs(num(S.e[c][i]))), unit(c, lo), unit(c, num(S.hi[c][i])), unit(c, J.T[c]), times(lo / J.T[c]), VI[cstate(i, c, J)].lab];
     }));
@@ -689,7 +692,7 @@
   }
   function restore() {
     var o = {}; try { o = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { }
-    st.lv = LV[o.lv] ? o.lv : L0;
+    st.lv = L0;                                                 // 선별 기준 = 데이터의 기본 단계 하나(화면에서 고르지 않음 — 2026-12-09)
     st.vf = VF.indexOf(o.vf) >= 0 ? o.vf : "rec";
     st.cf = o.cf && HAS.call(CI, o.cf) ? o.cf : "";
     st.q = typeof o.q === "string" ? o.q.slice(0, 200).toLowerCase() : "";
@@ -759,7 +762,8 @@
     });
     seg($("#sg-f-v"), [["rec", "추천", "강한 차이 + 차이 있음"], ["4", "강함", VI[4].lab], ["3", "유의", VI[3].lab], ["2", "경계", VI[2].lab], ["1", "없음", VI[1].lab], ["0", "불가", VI[0].lab], ["all", "전체", "모든 ITEM"]],
       function () { return st.q ? "" : st.vf; }, function (v) { st.vf = v; st.q = ""; $("#sg-f-q").value = ""; });
-    (function () {                                               // 한 줄 배치: 민감도 | 판정 알약 | 사유(작은 메뉴) | 검색
+    var lvf = $("#sg-f-lv"); if (lvf && lvf.parentNode) lvf.parentNode.hidden = true;   // 민감도 버튼 숨김(기준 = 판정 카드 [자세히] 표)
+    (function () {                                               // 한 줄 배치: 판정 알약 | 사유(작은 메뉴) | 검색
       var fr = $(".sg-filters"), kp = $("#sg-kpis"), cfl = $("#sg-f-c").parentNode, q0 = $(".sg-fq");
       if (fr && kp && q0) fr.insertBefore(kp, q0);
       cfl.hidden = true;
