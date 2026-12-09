@@ -23,6 +23,9 @@ class DocumentParts:
     loader_tail: str
     pages_css: str = ""                # pages.js 가 있을 때만(없으면 빈 문자열 → 기존과 같은 html)
     pages_js: str = ""
+    sig_css: str = ""                  # sig.js 가 있을 때만(없으면 빈 문자열 → 기존과 같은 html)
+    sig_js: str = ""
+    sig_head: str = ""                 # sig.js 동기 읽기 태그(로더 머리 다음) — sig.js 가 있을 때만
 
     def with_(self, **changes) -> "DocumentParts":
         return replace(self, **changes)
@@ -42,12 +45,13 @@ class HtmlComposer:
     END = "\n</body>\n</html>\n"
 
     def __init__(self, assets, loader: LoaderStrategy, filler: SlotFiller, decorators: Sequence[DocumentDecorator] = (),
-                 pages_renderer=None):
-        """assets = get(name) -> str 를 가진 틀 묶음(AssetBundle). pages_renderer = body(body, model) -> str."""
+                 pages_renderer=None, sig_renderer=None):
+        """assets = get(name) -> str 를 가진 틀 묶음(AssetBundle). pages_renderer = body(body, model) -> str.
+        sig_renderer = body(body, template) -> str (시트 "분석 by PIAPIA" 넣기)."""
         self.assets, self.loader, self.filler, self.decorators = assets, loader, filler, tuple(decorators)
-        self.pages_renderer = pages_renderer
+        self.pages_renderer, self.sig_renderer = pages_renderer, sig_renderer
 
-    def parts(self, meta, plan: LoadPlan, pages=None) -> DocumentParts:
+    def parts(self, meta, plan: LoadPlan, pages=None, sig=None) -> DocumentParts:
         values = {"id": meta.report_id, "title": meta.title, "product": meta.product, "created": meta.created_label}
         a = self.assets
         body = self.filler.fill(a.get("body.html"), values)
@@ -56,18 +60,29 @@ class HtmlComposer:
             body = self.pages_renderer.body(body, pages)
             pages_css = a.get("dynpages.css")
             pages_js = "window.PG_SRC = " + json.dumps(pages.script_src).replace("</", "<\\/") + ";\n" + a.get("dynpages.js")
+        sig_css = sig_js = sig_head = ""
+        if sig is not None:                                     # 순서를 정한 뒤(pages) 넣는다 — 위치 기준 = 분석 시트
+            body = self.sig_renderer.body(body, a.get("sigscreen.html"))
+            sig_css = a.get("sigscreen.css")
+            sig_head = LoaderStrategy.tags([sig.script_src]) + "\n"   # sig.js 동기 읽기(manifest 처럼, 대시보드보다 먼저)
+            sig_js = a.get("sigscreen.js")
         p = DocumentParts(head=self.filler.fill(a.get("head.html"), values), css=a.get("app.css"),
                           body=body, loader_head=self.loader.head(plan),
                           shell=a.get("shell.js"), dash=a.get("widedash.js"), tables=a.get("tables.js"),
-                          start=self.START, loader_tail=self.loader.tail(plan), pages_css=pages_css, pages_js=pages_js)
+                          start=self.START, loader_tail=self.loader.tail(plan), pages_css=pages_css, pages_js=pages_js,
+                          sig_css=sig_css, sig_js=sig_js, sig_head=sig_head)
         for d in self.decorators:
             p = d.apply(p)
         return p
 
-    def compose(self, meta, plan: LoadPlan, pages=None) -> str:
-        """pages = 검증된 PagesModel 또는 None(기존 5페이지 html 과 바이트 단위로 같음)."""
-        p = self.parts(meta, plan, pages)
-        return (p.head + "<style>\n" + p.css + p.pages_css + "</style>\n</head>\n" + p.body + p.loader_head +
-                "<script>\n" + p.shell + "</script>\n<script>\n" + p.dash + "</script>\n<script>\n" + p.tables + "</script>\n" +
+    def compose(self, meta, plan: LoadPlan, pages=None, sig=None) -> str:
+        """pages = 검증된 PagesModel 또는 None, sig = 검증된 SigModel 또는 None.
+        둘 다 None 이면 원래 모듈이 같은 틀 파일로 만든 5페이지 html 과 바이트 단위로 같음(INTEGRATION.md §8).
+        sig 가 있으면 sig.js 동기 태그(로더 머리 다음)와 sigscreen.js(셸 다음 · 대시보드 앞 — 대시보드가 만들어질 때 RK.sig 가 있게)."""
+        p = self.parts(meta, plan, pages, sig)
+        return (p.head + "<style>\n" + p.css + p.pages_css + p.sig_css + "</style>\n</head>\n" + p.body + p.loader_head + p.sig_head +
+                "<script>\n" + p.shell + "</script>\n" +
+                ("<script>\n" + p.sig_js + "</script>\n" if p.sig_js else "") +
+                "<script>\n" + p.dash + "</script>\n<script>\n" + p.tables + "</script>\n" +
                 ("<script>\n" + p.pages_js + "</script>\n" if p.pages_js else "") +
                 p.start + p.loader_tail + self.END)

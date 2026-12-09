@@ -22,19 +22,19 @@
         <li>
           <button type="button" class="rk-navbtn" data-page="sec-analysis" aria-controls="sec-analysis rk-opts-analysis" aria-expanded="false" data-opts="rk-opts-analysis" title="분석"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl">분석</span><span class="dot" aria-hidden="true"></span><span class="chev" aria-hidden="true">▶</span></button>
           <div class="rk-opts" id="rk-opts-analysis" role="group" aria-label="분석 옵션" hidden>
-            <label>항목 검색<input type="search" id="dq" placeholder="partition 또는 metric 이름…"></label>
+            <label>항목 검색<input type="search" id="dq" placeholder="검색"></label>
             <label>partition<select id="dpart"></select></label>
-            <label>구분인자 (S02 x축)<select id="dfac"></select></label>
+            <label title="S02 산점의 x축">구분인자<select id="dfac"></select></label>
             <label>맵 표시<select id="dmode">
-              <option value="raw">원값</option><option value="tile">타일 중앙값 (tile 컬럼 기준)</option></select></label>
+              <option value="raw">원값</option><option value="tile">타일 중앙값</option></select></label>
             <label>맵 색 스케일<select id="dscale">
-              <option value="clamp">고정 도메인(p1–p99 클램프)</option><option value="quantile">분위 등급(10단계)</option><option value="z">표준화 z(발산)</option></select></label>
-            <label class="opt-chk"><input type="checkbox" id="ddmap"> diff map (gA − gB)</label>
-            <label class="opt-chk"><input type="checkbox" id="ddplot"> diff plot (gA − gB)</label>
+              <option value="clamp">고정 p1–p99</option><option value="quantile">분위 10단계</option><option value="z">표준화 z</option></select></label>
+            <label class="opt-chk"><input type="checkbox" id="ddmap"> diff map</label>
+            <label class="opt-chk"><input type="checkbox" id="ddplot"> diff plot</label>
             <label>정렬<select id="dsort">
               <option value="pm">partition → metric</option><option value="mp">metric → partition</option>
-              <option value="drank">diff rank (패턴 차 큰 metric 순)</option><option value="status">상태순 (PENDING → CHECK → PASS)</option>
-            </select><span class="dsort-auto" id="dsort-auto" hidden>간략 모드: diff 순(패턴차 큰 순) 자동 — 전수로 돌아가면 위 정렬</span></label>
+              <option value="drank">diff rank</option><option value="status">상태순</option>
+            </select><span class="dsort-auto" id="dsort-auto" hidden>간략: diff 순 자동</span></label>
           </div>
         </li>
         <li>
@@ -74,8 +74,8 @@
         <h2 id="h-ana" class="sr-only">분석 대시보드</h2>
         <div class="split" id="split">
           <section class="pane" aria-label="서머리">
-            <div class="pane-head"><span class="tag">A</span>카드 서머리 (partition × metric)<span class="sub" id="a-count" style="color:var(--muted);font-weight:400;font-size:12px"></span><span class="vstat" role="status"></span></div>
-            <div class="pane-body" id="a-body"><div class="vlist va-list" id="a-list" role="list"></div><p class="vempty" hidden>표시할 카드가 없습니다.</p></div>
+            <div class="pane-head"><span class="tag">A</span>카드 서머리<span class="sub" id="a-count" style="color:var(--muted);font-weight:400;font-size:12px"></span><span class="vstat" role="status"></span></div>
+            <div class="pane-body" id="a-body"><div class="vlist va-list" id="a-list" role="list"></div><p class="vempty" hidden>카드 없음</p></div>
           </section>
           <div class="gutter" id="gutter" role="separator" aria-orientation="vertical" aria-label="패널 너비 조절" tabindex="0"></div>
           <section class="pane" aria-label="개별 차트">
@@ -91,8 +91,8 @@
         <h2 id="ck-h-ana" class="sr-only">Check + 대시보드 (CHECK 항목만)</h2>
         <div class="split" id="ck-split">
           <section class="pane" aria-label="서머리">
-            <div class="pane-head"><span class="tag">A</span>CHECK metric 카드<span class="sub" id="ck-a-count" style="color:var(--muted);font-weight:400;font-size:12px"></span><span class="vstat" role="status"></span></div>
-            <div class="pane-body" id="ck-a-body"><div class="vlist va-list" id="ck-a-list" role="list"></div><p class="vempty" hidden>표시할 카드가 없습니다 (CHECK 판정 metric 없음).</p></div>
+            <div class="pane-head"><span class="tag">A</span>CHECK 카드<span class="sub" id="ck-a-count" style="color:var(--muted);font-weight:400;font-size:12px"></span><span class="vstat" role="status"></span></div>
+            <div class="pane-body" id="ck-a-body"><div class="vlist va-list" id="ck-a-list" role="list"></div><p class="vempty" hidden>CHECK 카드 없음</p></div>
           </section>
           <div class="gutter" id="ck-gutter" role="separator" aria-orientation="vertical" aria-label="패널 너비 조절" tabindex="0"></div>
           <section class="pane" aria-label="개별 차트">
@@ -107,8 +107,8 @@
         <h2 id="ps-h-ana" class="sr-only">Pass + 대시보드 (PASS 항목만)</h2>
         <div class="split" id="ps-split">
           <section class="pane" aria-label="서머리">
-            <div class="pane-head"><span class="tag">A</span>PASS metric 카드<span class="sub" id="ps-a-count" style="color:var(--muted);font-weight:400;font-size:12px"></span><span class="vstat" role="status"></span></div>
-            <div class="pane-body" id="ps-a-body"><div class="vlist va-list" id="ps-a-list" role="list"></div><p class="vempty" hidden>표시할 카드가 없습니다 (PASS 판정 metric 없음).</p></div>
+            <div class="pane-head"><span class="tag">A</span>PASS 카드<span class="sub" id="ps-a-count" style="color:var(--muted);font-weight:400;font-size:12px"></span><span class="vstat" role="status"></span></div>
+            <div class="pane-body" id="ps-a-body"><div class="vlist va-list" id="ps-a-list" role="list"></div><p class="vempty" hidden>PASS 카드 없음</p></div>
           </section>
           <div class="gutter" id="ps-gutter" role="separator" aria-orientation="vertical" aria-label="패널 너비 조절" tabindex="0"></div>
           <section class="pane" aria-label="개별 차트">
@@ -122,7 +122,7 @@
       <div class="ph"><h2 id="h-tb">tables</h2>
         <span class="tb-tools"><span id="tb-summary"></span>
           <button type="button" class="tb-flip" id="tb-flip" aria-pressed="false" title="값의 열 배치를 좌우로 뒤집기 (열 머리글도 함께 이동)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7L3 12l5 5M16 7l5 5-5 5"/></svg>좌우반전 <b class="st">OFF</b></button>
-          <span class="tb-legend"><i class="ok"></i>양호 <i class="hi"></i>경고(▲ 상한 초과 · ▼ 하한 미만) <i class="na"></i>결측</span></span></div>
+          <span class="tb-legend"><i class="ok"></i>양호 <i class="hi"></i><span title="▲ 상한 초과 · ▼ 하한 미만">경고 ▲▼</span> <i class="na"></i>결측</span></span></div>
       <div class="rk-blocks tb-blocks" id="tb-blocks"></div>
     </section>
   </main>

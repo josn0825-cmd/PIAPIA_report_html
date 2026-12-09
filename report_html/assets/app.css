@@ -221,6 +221,7 @@ thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
 .pane-head { padding: 0 8px; min-height: 38px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; gap: 8px; align-items: center; min-width: 0; }
 .pane-head .tag { font-size: 11px; color: var(--accent-fg); background: var(--accent); border-radius: var(--radius-xs); padding: 0 6px; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; scrollbar-width: thin; overscroll-behavior: contain; }
+@media screen { .pane-body { contain: strict; } }   /* 스크롤 패널마다 레이아웃을 따로 계산 — 한 패널 안의 변화가 옆 패널(큰 트리)까지 다시 계산하지 않게. 인쇄는 내용 높이를 써야 하므로 화면에서만 */
 .gutter { background: var(--line); cursor: col-resize; } .gutter:hover { background: var(--accent); }
 .a-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; }
 .b-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px; }
@@ -435,6 +436,7 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .wcard .minis5 { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .wcard .minis5 figure { flex: 1 1 0; min-height: 0; }
 .wcard .minis5 figcaption { font-size: 10px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wcard .minis5 .dtag { font-size: 9px; line-height: 13px; padding: 0 4px; margin-right: 4px; }   /* A 카드 DIFF 맵 제목(gA 제목과 같은 높이) */
 .wcard .minis5 .pcol canvas { border: 1px solid var(--line); border-radius: var(--radius-xs); }
 /* 간략 분석(트리 요약) — A 패널 보기 전환 · 도구 줄 · 트리 행 · 대표 카드 · B 경로 */
 .amode { margin-left: auto; display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--radius-xs); overflow: hidden; }
@@ -494,6 +496,7 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .trow .tp span { flex: 1 1 0; min-width: 1px; background: var(--muted); opacity: .4; border-radius: 1px 1px 0 0; }
 .trow .tp span.hi { background: var(--c1); opacity: 1; }
 .dsort-auto { display: block; margin-top: 3px; font-size: 10.5px; line-height: 1.35; color: var(--c1); font-weight: 600; }
+.dsort-auto[hidden] { display: none; }   /* 전수 모드에서는 안 보임 */
 #dsort:disabled { opacity: .5; }
 .trow canvas.tdiff { width: 70px; height: 28px; display: block; }   /* 상위 10% ITEM 평균 diff 부호 막대 (가운데 = gB 기준선) */
 .tbody.onep .trow { grid-template-columns: 16px minmax(0, 1fr) 60px 74px 44px 30px 70px; }   /* ITEM 모드: partition 막대 열 없음 */
