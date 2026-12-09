@@ -17,7 +17,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var HAS = Object.prototype.hasOwnProperty;
   var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 계열 머리 · 사이드바 칩
-    folder: "M3 7h6l2 2h10v10H3z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+    folder: "M3 7h6l2 2h10v10H3z", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
     cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
     cP: "M3 14c2.5-6 5.5-6 9 0s6.5 6 9 0", cF: "M4 20L20 4M14 4h6v6",
@@ -306,14 +306,20 @@
     o.forEach(function (g, n) { g.num = n + 1; g.done = g.ck + g.ps; g.left = g.n - g.done; g.fin = !g.res && g.left === 0; });   // 1 추천 = 처음부터 기본 CHECK → 진행 · 완료 없이 결과만
     o.tot = tot; return o;
   }
-  function curStage(where) { return where === "sig" ? 0 : MUST && st.sc === "rest" ? 2 : 1; }
+  function curStage(where) { return where === "sum" ? -1 : where === "sig" ? 0 : MUST && st.sc === "rest" ? 2 : 1; }
   function fmtN(n) { return n.toLocaleString("en-US"); }
   function drawRail(host, where) {
     if (!host) return; host.textContent = "";
     var G = stages(), cur = curStage(where), nx = cur + 1 < G.length ? cur + 1 : -1;
+    if (where === "sum") {                                      // 요약 = 0단계(지금) → 1 PIAPIA 제안이 다음(2026-12-10)
+      var z = el("div", "sg-rst on sg-r0"); z.dataset.stage = "sum"; z.setAttribute("aria-current", "step");
+      z.appendChild(el("span", "num", "0")); var zi = ico("grid"); zi.classList.add("si"); z.appendChild(zi);
+      z.appendChild(el("span", "sl", "요약")); z.appendChild(el("span", "sn", "전체 훑어보기"));
+      z.title = "0 요약 — 핵심 지표와 이미지로 전체를 훑어보는 단계"; host.appendChild(z);
+    }
     G.forEach(function (g, n) {
-      if (n) { var ln = el("span", "sg-rln" + (G[n - 1].fin ? " dn" : "")); ln.setAttribute("aria-hidden", "true"); host.appendChild(ln); }
-      var on = n === cur, isNx = n === nx, hot = isNx && G[cur].fin;
+      if (n || where === "sum") { var ln = el("span", "sg-rln" + (n && G[n - 1].fin ? " dn" : "")); ln.setAttribute("aria-hidden", "true"); host.appendChild(ln); }
+      var on = n === cur, isNx = n === nx, hot = isNx && cur >= 0 && G[cur].fin;
       var b = el(on ? "div" : "button", "sg-rst" + (on ? " on" : "") + (g.fin && !on ? " dn" : "") + (isNx ? " nx" + (hot ? " hot" : "") : ""));
       b.dataset.stage = g.id;
       var nm = el("span", "num"); if (g.fin && !on && !isNx) nm.appendChild(ico("check")); else nm.textContent = String(g.num); b.appendChild(nm);
@@ -356,7 +362,7 @@
     });
     host.appendChild(bx);
   }
-  function drawFlow() { drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
+  function drawFlow() { drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
   function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USERPIA 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
   function anPill() {                                           // 사이드바 USERPIA 분석 알약 = 지금 단계 남은 일(2026-12-09)
     var t = $('.rk-navbtn[data-page="sec-analysis"] .rk-npill'); if (!t) return; var r = anPillVal();
@@ -845,6 +851,17 @@
       var r = el("div", "sg-flow sg-rail"); r.id = "sg-rail-an"; r.setAttribute("role", "group"); r.setAttribute("aria-label", "단계: 1 제안 → 2 " + (MUST ? "필수 분석 → 3 그 외" : "분석")); bar.appendChild(r);
       var a = el("div", "sg-arrive"); a.id = "sg-arrive"; a.setAttribute("role", "status"); a.hidden = true; bar.appendChild(a);
       an.insertBefore(bar, dr);
+    })();
+    (function () {                                               // 요약 시트 머리: 0단계 안내 + 같은 단계 줄(2026-12-10)
+      var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
+      var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
+      var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
+      cap.appendChild(el("span", null, "핵심 지표와 이미지로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("b", null, "① PIAPIA 제안"));
+      cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
+      bar.appendChild(cap);
+      var r = el("div", "sg-flow sg-rail"); r.id = "sg-rail-sum"; r.setAttribute("role", "group"); r.setAttribute("aria-label", "단계: 0 요약 → 1 제안 → 2 " + (MUST ? "필수 분석 → 3 그 외" : "분석")); bar.appendChild(r);
+      sm.insertBefore(bar, bl);
     })();
     $("#sg-flow").classList.add("sg-rail");
     RK.viewScope = scopeOk; rescope(); RK.analysisPill = anPillVal;

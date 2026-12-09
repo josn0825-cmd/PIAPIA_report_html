@@ -133,7 +133,7 @@
   PageNav.sideMore = function () {
     var tools = $(".rk-side-tools"); if (!tools || $(".rk-more", tools.parentNode)) return;
     var wrap = document.createElement("div"); wrap.className = "rk-more";
-    wrap.innerHTML = '<button type="button" class="rk-btn rk-morebtn" aria-haspopup="true" aria-expanded="false" title="더보기 — 전체 펼치기 · 접기, 상태, 진단"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg><span class="lbl">더보기</span></button><div class="rk-morepop" hidden></div>';
+    wrap.innerHTML = '<button type="button" class="rk-btn rk-morebtn" aria-haspopup="true" aria-expanded="false" title="더보기 — 전체 펼치기 · 접기"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg><span class="lbl">더보기</span></button><div class="rk-morepop" hidden></div>';
     tools.appendChild(wrap);
     var pop = $(".rk-morepop", wrap), btn = $(".rk-morebtn", wrap);
     ["expand", "collapse"].forEach(function (g) { var b = $('.rk-btn[data-global="' + g + '"]', tools); if (b) pop.appendChild(b); });
