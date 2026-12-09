@@ -1146,7 +1146,7 @@
     var hlOn = dm === "hl" || dm === "hlg" || exAsHl;
     var hlFace = exAsHl ? "hl" : hlOn ? dm : (this.hlLast || "hl"), exFace = exOn ? dm : (this.exLast || "ex1");
     box.innerHTML = '<span class="dmode" role="group" aria-label="드래그 박스">' + this.iconBtn("none", 'role="radio" aria-checked="' + (dm === "none") + '"' + (dis ? " disabled" : ""), null, "nonebtn") +
-      this.split("hl", "hlm", hlFace, hlOn, this.openGrp === "hl", dis, "강조") + this.split("ex", "ex", exFace, exOn, this.openGrp === "ex", dis || !plot, "제외") + "</span>" +
+      this.split("hl", "hlm", hlFace, hlOn, this.openGrp === "hl", dis, "강조") + this.split("ex", "ex", exFace, exOn, this.openGrp === "ex", dis || !plot, "제외").replace('class="exwrap sbtn sb-ex', 'class="exwrap sbtn sb-ex' + (dstate.tab === "grids" ? " gone" : "")) + "</span>" +   // 그리드 탭: 제외 없음 → 안 보임(자리는 남겨 다른 버튼이 움직이지 않게)
       '<span class="tsep" aria-hidden="true"></span>' +
       '<button type="button" class="selreset"' + (nSel && !dis ? "" : " disabled") + ' title="강조 모두 해제' + (selection.hasGlobal() ? " (모든 ITEM 강조 포함)" : "") + '">선택 해제</button>' +
       '<button type="button" class="exreset"' + (nEx && plot ? "" : " disabled") + ' title="' + (plot ? "제외 모두 되돌리기" : "산점 · ecdf 탭에서 씀") + '">제외 초기화<span class="n">' + (nEx ? nEx : "") + "</span></button>" +
