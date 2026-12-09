@@ -913,7 +913,7 @@
       el._sgv = el.querySelector(".sgv"); el._sgb = el.querySelector(".sgb");
     }
     el._nm.innerHTML = tpl.head(k, p, isA);
-    if (el._sgv) { var sgf = SIG.lineEl(k, SL); if (SIG.cells) sgf.insertBefore(SIG.cells(k, SL), sgf.firstChild); el._sgv.replaceChildren(sgf); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
+    if (el._sgv) { var sgf = SIG.lineEl(k, SL); if (SIG.cells) sgf.insertBefore(SIG.cells(k, SL), sgf.firstChild); var sgs = SIG.star && SIG.star(k, SL); if (sgs) sgf.insertBefore(sgs, sgf.firstChild); el._sgv.replaceChildren(sgf); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
     if (el._sgb) el._sgb.replaceChildren(SIG.panelEl(k, SL));   // ⑥ 판정 탭
     if (el._sel) el._sel.innerHTML = tpl.selInfo(k, p);
     if (el._mtr) el._mtr.innerHTML = tpl.mtrA(k);
@@ -1045,7 +1045,7 @@
   ];
   ViewRegistry.filterOf = function (spec, status) {
     if (spec.only) return function (k) { return status.of(k) === spec.only; };
-    if (spec.hides) return function (k) { return status.of(k) !== spec.hides; };
+    if (spec.hides) return function (k) { return status.of(k) !== spec.hides && (!RK.viewScope || RK.viewScope(k)); };   // RK.viewScope = 분석 by PIAPIA 의 보기 범위(필수 · 미검토, 없으면 그대로)
     return null;
   };
   ViewRegistry.prototype.get = function (page) { return this.m[page] || null; };
@@ -2310,7 +2310,8 @@
       treeAudit: function () { var V = views.shown() || views.cur, t = V.el("a-tree"), root = brief.tree.root;   // 테스트용: 보이는 트리 행 노드 + 뿌리의 집계 캐시 = 새 계산
         var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
         return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
-      showKeys: function () { help.open(); },                                            // 셸 사이드바 "단축키" 버튼
+      showKeys: function () { help.open(); },
+      rescope: function () { views.rebuildShown(true); },                                // 분석 시트 보기 범위(RK.viewScope)가 바뀜                                            // 셸 사이드바 "단축키" 버튼
       /* 선별 결과 시트(sigscreen.js)용: 검토 판정 읽기 · 판정(같은 저장 · 기록 · 알림) · 되돌리기 · 키 해석 · ITEM 원값 */
       statusOf: function (k) { return status.of(k); },
       judge: function (k, s) { if (!(k >= 0 && k < NM) || !StatusStore.RANK.hasOwnProperty(s)) return false;

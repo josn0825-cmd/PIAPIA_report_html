@@ -36,6 +36,7 @@ LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
 PAGE_ID, ANCHOR_ID = "sec-sig", "sec-analysis"                    # 새 시트 · 그 바로 뒤에 올 시트(분석)
+MUST_FILE, MUST_NAME, MUST_SCHEMA = "must.js", "SG_MUST", "must-1"   # 필수 ITEM 목록(선택) — 분석 시트의 기본 보기 범위
 FIX = "데이터를 다시 만든 뒤 선별 도구(tools/sig_screen.py)를 다시 돌리거나, 선별 결과를 넣지 않으려면 sig.js 를 지우세요"
 
 
@@ -56,6 +57,7 @@ def _int(v) -> bool:
 class SigModel:
     script_src: str                    # html 기준 sig.js 상대 경로(로더 머리의 동기 <script src>)
     n: int                             # ITEM 수
+    must_src: Optional[str] = None     # html 기준 must.js 상대 경로(필수 ITEM 목록, 있을 때만 — sig.js 다음 동기 <script src>)
 
 
 @dataclass
@@ -102,10 +104,37 @@ class SigAnalyzer:
             elif self._schema(c, doc):
                 self._match(c, doc, manifest)
                 self._values(c, doc)
+        must = self._must(c, Path(data_root) / MUST_FILE, manifest) if not c.issues else None
         rep.issues, rep.warnings = c.issues, c.warnings
         if not c.issues:
-            rep.model = SigModel(self._rel(path, Path(out_dir)), doc["n"])
+            rep.model = SigModel(self._rel(path, Path(out_dir)), doc["n"], self._rel(must, Path(out_dir)) if must else None)
         return rep
+
+    def _must(self, c, path: Path, manifest):
+        """must.js(필수 ITEM 목록) — 없으면 None. 형식이 틀리면 오류, 리포트에 없는 ITEM · 빈 목록은 경고."""
+        if not path.is_file():
+            return None
+        where, c.where = c.where, str(path)
+        try:
+            doc = self.reader.read(path, MUST_NAME)
+        except (ValueError, OSError) as e:
+            c.err("sig-must", f"must.js 를 읽을 수 없음: {e} - 형식은 window.{MUST_NAME} = {{\"schema\": \"{MUST_SCHEMA}\", \"keys\": [\"ITEM\", …]}};")
+            doc = None
+        if doc is not None and (not isinstance(doc, dict) or doc.get("schema") != MUST_SCHEMA
+                                or not isinstance(doc.get("keys"), list) or not all(isinstance(k, str) for k in doc["keys"])):
+            c.err("sig-must", f"must.js 는 {{\"schema\": \"{MUST_SCHEMA}\", \"keys\": [ITEM 이름 문자열 …]}} 이어야 함")
+            doc = None
+        if doc is not None:
+            keys = doc["keys"]
+            if not keys:
+                c.warn("sig-must-empty", "필수 ITEM 목록이 비어 있음 - 분석 시트는 전체 ITEM 을 보여 줌")
+            if isinstance(manifest, dict) and isinstance(manifest.get("metrics"), list):
+                known = {str(m.get("key")) for m in manifest["metrics"] if isinstance(m, dict)}
+                miss = [k for k in keys if k not in known]
+                if miss:
+                    c.warn("sig-must-unknown", f"리포트에 없는 ITEM {len(miss)}개 무시됨 (예: {', '.join(miss[:3])})")
+        c.where = where
+        return path if doc is not None else None
 
     @staticmethod
     def _rel(path: Path, out_dir: Path) -> str:

@@ -21,7 +21,7 @@
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
     cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
     cP: "M3 14c2.5-6 5.5-6 9 0s6.5 6 9 0", cF: "M4 20L20 4M14 4h6v6",
-    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", flag: "M5 21V4M5 4h11l-2 4 2 4H5", out: "M7 17L17 7M9 7h8v8" };
+    sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", pin: "M9 3h6l-1 7 3 3H7l3-3zM12 13v8", flag: "M5 21V4M5 4h11l-2 4 2 4H5", out: "M7 17L17 7M9 7h8v8" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
   function cico(c, cls, title) {                               // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자)
     var k = el("i", cls); if (ICO["c" + c]) k.appendChild(ico("c" + c)); else k.textContent = c; if (title) k.title = title; return k;
@@ -49,6 +49,7 @@
   var M = null, S = null, NM = 0, NC = 5, KEYS = [], KEYL = [], COMP = [], CI = {}, CN = CNAME, STRONG = 2.5, MIN_N = 30, GA = "gA", GB = "gB";
   var LV = {}, LVIDS = [], L0 = "", CACHE = {}, DWIN = 7;
   var FAMI = null, FAMN = null, FAMTOT = null;
+  var MUST = null, NMUST = 0;                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
 
   /* ================= 수 · 글자 ================= */
   function num(x) { return x == null ? NaN : x; }
@@ -80,6 +81,12 @@
     if (S.fam && S.fam.names && S.fam.idx) { FAMN = S.fam.names.map(String); FAMI = S.fam.idx; }
     else { FAMN = KEYS.slice(); FAMI = KEYS.map(function (_, i) { return i; }); }
     FAMTOT = FAMN.map(function () { return 0; }); FAMI.forEach(function (f) { FAMTOT[f]++; });
+    var MU = window.SG_MUST;                                    // { schema: "must-1", keys: [ITEM 이름 …] } — 리포트에 없는 이름은 무시
+    if (MU && MU.schema === "must-1" && Array.isArray(MU.keys)) {
+      var at = {}; KEYS.forEach(function (k, n) { at[k] = n; }); MUST = new Uint8Array(NM);
+      MU.keys.forEach(function (k) { var n = at[String(k)]; if (n != null && !MUST[n]) { MUST[n] = 1; NMUST++; } });
+      if (!NMUST) MUST = null;
+    }
     level(L0);                                                  // 대시보드가 바로 쓰는 표준 단계만 미리(나머지는 시트가 고를 때)
     return null;
   }
@@ -201,14 +208,19 @@
   else RK.sig = {
     n: NM, keys: KEYS, comp: COMP, cn: CN, L0: L0, ids: LVIDS, lv: LV, level: level, VI: VI, times: times,
     why: whyText, badgeText: badgeText, lineEl: lineEl, cells: cells, lineText: lineText, says: says, meters: meters, panelEl: panelEl,
-    dsmooth: dsmooth, dbin: dbin, dwin: DWIN                   // 차이 맵(분석 시트 B DIFF 맵도 이것으로 그림)
+    dsmooth: dsmooth, dbin: dbin, dwin: DWIN,                  // 차이 맵(분석 시트 B DIFF 맵도 이것으로 그림)
+    star: star, must: function (i) { return !!(MUST && MUST[i]); }   // 분석 시트 카드: ★ = PIAPIA 추천 · 필수 여부
   };
 
   /* ================= 시트 상태 ================= */
   var J = null, SHOWN = [];
-  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, keep: false };
+  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, keep: false, sc: "must", rf: "todo" };   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
   var ready = false, tip = null, pend = false;
   function isRec(i) { return J.vd[i] >= 3; }
+  function star(i, L) {                                         // ★ = PIAPIA 추천(강한 차이 + 차이 있음) — 분석 시트 카드 · 목록에서 같은 표시
+    if (!((L || J || level(L0)).vd[i] >= 3)) return null;
+    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "PIAPIA 추천"; return k;
+  }
 
   /* ================= 검토 판정(대시보드 StatusStore.of — 대시보드가 없으면 같은 규칙으로 직접) ================= */
   function stOf(i) {
@@ -262,46 +274,98 @@
     return s + "\n기본 단계(대시보드 기준) · 리포트 기본 CHECK " + (nDef ? "= 추천 " + nRec.toLocaleString("en-US") + "개 중 " + nDef.toLocaleString("en-US") + "개 (엔지니어가 바꾼 판정이 우선)" : "없음");
   }
 
-  /* ================= 연동 흐름 줄: 데이터 → 선별(지표 5개 · 민감도) → 추천 → 검토(PENDING · CHECK · PASS) → 시트(Check + · Pass +) ================= */
-  function flowArrow() { var a = el("span", "sg-farr"); a.setAttribute("aria-hidden", "true"); return a; }
-  var FICO = { data: "db", screen: "sieve", rec: "star", review: "user", sheets: "sheet" };
-  function flowNode(cls, lab, val, title, act) {
-    var n = el(act ? "button" : "div", "sg-fnode " + cls); if (act) { n.type = "button"; n.addEventListener("click", act); }
-    if (title) n.title = title;
-    var fi = el("span", "fi"); fi.appendChild(ico(FICO[cls])); n.appendChild(fi);
-    var t = el("span", "fl"); t.appendChild(el("span", "fk", lab)); if (val != null) t.appendChild(typeof val === "string" ? el("b", null, val) : val); n.appendChild(t);
-    return n;
+  /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(분석 by PIAPIA) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
+     같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
+     필수 목록(must.js)이 없으면 2 = 분석(전체 ITEM), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
+  function stages() {
+    var o = [{ id: "rec", lab: "추천 검토", ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 추천 = 강한 차이 + 차이 있음 (민감도 " + LV[st.lv].label + ")" },
+      { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "전체 ITEM — 분석 시트" }];
+    if (MUST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
+    var tot = { check: 0, pass: 0 };
+    for (var i = 0; i < NM; i++) {
+      var s = stOf(i); if (s !== "pending") tot[s]++;
+      var hit = [J.vd[i] >= 3, MUST ? !!MUST[i] : true, MUST ? !MUST[i] : false];
+      for (var n = 0; n < o.length; n++) if (hit[n]) { o[n].n++; if (s === "check") o[n].ck++; else if (s === "pass") o[n].ps++; }
+    }
+    o.forEach(function (g, n) { g.num = n + 1; g.done = g.ck + g.ps; g.left = g.n - g.done; g.fin = g.left === 0; });
+    o.tot = tot; return o;
   }
-  function drawFlow() {
-    var host = $("#sg-flow"); if (!host) return; host.textContent = "";
-    var nRec = J.cnt[3] + J.cnt[4], c = { pending: 0, check: 0, pass: 0 }, i;
-    for (i = 0; i < NM; i++) c[stOf(i)]++;
-    host.appendChild(flowNode("data", "데이터", "ITEM " + NM.toLocaleString("en-US"), GA + " 비교군 · " + GB + " 대조군" + (S.pairs != null ? " · 같은 슬롯 짝 " + S.pairs.toLocaleString("en-US") : "")));
-    host.appendChild(flowArrow());
-    var comp = el("span", "sg-fcomp"); COMP.forEach(function (k) { var x = cico(k, null); x.title = CN[k] + " — " + (CDESC[k] || ""); comp.appendChild(x); });
-    var sel = flowNode("screen", "선별 · " + LV[st.lv].label + " ×" + LV[st.lv].x, comp, basisTip(st.lv)); host.appendChild(sel);
-    host.appendChild(flowArrow());
-    host.appendChild(flowNode("rec", "추천", nRec.toLocaleString("en-US"), "강한 차이 + 차이 있음 — 누르면 추천 목록", function () { st.vf = "rec"; st.q = ""; $("#sg-f-q").value = ""; changed(); }));
-    host.appendChild(flowArrow());
-    // 검토 진행(C): 막대 = CHECK · PASS 비율, 아래 범례 · PENDING
-    var done = c.check + c.pass, pr = el("div", "sg-fprog"); pr.setAttribute("role", "group");
-    pr.title = "검토 판정 — 판정 카드의 버튼 · 단축키 1 · 2 · 3, 분석 시트와 같은 기록";
-    var hd = el("div", "ph"); hd.appendChild(ico("user")); hd.appendChild(el("span", "fk", "검토")); hd.appendChild(el("b", null, done.toLocaleString("en-US") + " / " + NM.toLocaleString("en-US"))); pr.appendChild(hd);
-    var bar = el("div", "pb"); bar.setAttribute("role", "img"); bar.setAttribute("aria-label", "검토 진행 CHECK " + c.check + " · PASS " + c.pass + " · PENDING " + c.pending);
-    [["check", c.check], ["pass", c.pass]].forEach(function (q) { var k = el("i", q[0]); k.style.width = (NM ? q[1] / NM * 100 : 0) + "%"; bar.appendChild(k); }); pr.appendChild(bar);
-    var lg = el("div", "pl");
-    [["check", "CHECK", c.check], ["pass", "PASS", c.pass], ["pending", "PENDING", c.pending]].forEach(function (q) { var x = el("span", q[0]); x.title = q[1] + " " + q[2] + "개"; x.appendChild(el("i")); x.appendChild(document.createTextNode(q[2].toLocaleString("en-US"))); lg.appendChild(x); });   // 좁은 칸: 색 + 개수(이름은 도움말)
-    pr.appendChild(lg); host.appendChild(pr);
-    // 시트 이동 버튼(C): 테두리 버튼 — 판정 색 아이콘 · 시트 이름 · ↗ (개수는 진행 막대에)
-    var bx = el("span", "sg-fgo");
+  function curStage(where) { return where === "sig" ? 0 : MUST && st.sc === "rest" ? 2 : 1; }
+  function fmtN(n) { return n.toLocaleString("en-US"); }
+  function drawRail(host, where) {
+    if (!host) return; host.textContent = "";
+    var G = stages(), cur = curStage(where), nx = cur + 1 < G.length ? cur + 1 : -1;
+    G.forEach(function (g, n) {
+      if (n) { var ln = el("span", "sg-rln" + (G[n - 1].fin ? " dn" : "")); ln.setAttribute("aria-hidden", "true"); host.appendChild(ln); }
+      var on = n === cur, isNx = n === nx, hot = isNx && G[cur].fin;
+      var b = el(on ? "div" : "button", "sg-rst" + (on ? " on" : "") + (g.fin && !on ? " dn" : "") + (isNx ? " nx" + (hot ? " hot" : "") : ""));
+      b.dataset.stage = g.id;
+      var nm = el("span", "num"); if (g.fin && !on && !isNx) nm.appendChild(ico("check")); else nm.textContent = String(g.num); b.appendChild(nm);
+      var ic = ico(g.ico); ic.classList.add("si"); b.appendChild(ic);
+      var lab = hot ? g.lab + " 시작 · " + fmtN(g.left) + " 남음" : g.lab;
+      b.appendChild(el("span", "sl", lab));
+      if (!hot) b.appendChild(el("span", "sn", fmtN(g.done) + "/" + fmtN(g.n)));
+      if (on) {
+        var bar = el("span", "sbar"); bar.setAttribute("aria-hidden", "true");
+        [["check", g.ck], ["pass", g.ps]].forEach(function (q) { var k = el("i", q[0]); k.style.width = (g.n ? q[1] / g.n * 100 : 0) + "%"; bar.appendChild(k); });
+        b.appendChild(bar);
+      }
+      if (isNx) { var ar = el("span", "sa", "→"); ar.setAttribute("aria-hidden", "true"); b.appendChild(ar); }
+      b.title = g.num + " " + g.lab + " — " + g.tip + "\n판정 " + fmtN(g.done) + " / " + fmtN(g.n) + " (CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + ")" + (on ? "" : "\n누르면 이 단계로");
+      if (!on) { b.type = "button"; b.setAttribute("aria-label", b.title); b.addEventListener("click", function () { goStage(g.id, where); }); }
+      else b.setAttribute("aria-current", "step");
+      host.appendChild(b);
+    });
+    if (where === "an") {                                       // 분석 시트: 미검토만 · 전체(PASS 는 원래대로 Pass + 시트에)
+      var sg = el("span", "sg-seg sg-rf"); sg.setAttribute("role", "group"); sg.setAttribute("aria-label", "판정 거르기");
+      var gc = G[cur];
+      [["todo", "미검토 " + fmtN(gc.left), "판정하지 않은 ITEM 만"], ["all", "전체", "CHECK 포함 (PASS 는 Pass + 시트)"]].forEach(function (o) {
+        var x = el("button", null, o[1]); x.type = "button"; x.title = o[2]; x.setAttribute("aria-pressed", String(st.rf === o[0]));
+        x.addEventListener("click", function () { if (st.rf === o[0]) return; st.rf = o[0]; save(); rescope(); drawRails(); var ar = $("#sg-arrive"); if (ar) ar.hidden = true; });
+        sg.appendChild(x);
+      });
+      host.appendChild(sg);
+    }
+    var bx = el("span", "sg-fgo");                              // 참고: 판정 끝난 ITEM 의 시트
     [["sec-check", "Check +", "check", "flag"], ["sec-pass", "Pass +", "pass", "check"]].forEach(function (p) {
       var b = el("button", "sg-fgob " + p[2]); b.type = "button";
       b.appendChild(ico(p[3])); b.appendChild(el("span", null, p[1])); b.appendChild(ico("out"));
-      b.title = p[1] + " 시트로 이동 (" + c[p[2]] + "개)"; b.setAttribute("aria-label", b.title);
+      b.title = p[1] + " 시트로 이동 (" + fmtN(G.tot[p[2]]) + "개) — 참고"; b.setAttribute("aria-label", b.title);
       b.addEventListener("click", function () { var nb = $('.rk-navbtn[data-page="' + p[0] + '"]'); if (nb) nb.click(); });
       bx.appendChild(b);
     });
     host.appendChild(bx);
+  }
+  function drawFlow() { drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); }
+  function drawRails() { drawFlow(); }
+  function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
+    if (MUST && (st.sc === "rest" ? MUST[k] : !MUST[k])) return false;
+    return st.rf !== "todo" || stOf(k) === "pending";
+  }
+  function rescope() { if (RK.dash && RK.dash.rescope) RK.dash.rescope(); }
+  function goStage(id, from) {
+    if (id === "rec") {
+      st.vf = "rec"; st.q = ""; var q = $("#sg-f-q"); if (q) q.value = ""; changed();
+      var nb = $('.rk-navbtn[data-page="sec-sig"]'); if (nb) nb.click(); return;
+    }
+    st.sc = id === "rest" ? "rest" : "must"; save(); rescope(); drawRails();
+    var na = $('.rk-navbtn[data-page="sec-analysis"]'); if (na) na.click();
+    if (from === "sig") arrive(); else { var ar = $("#sg-arrive"); if (ar) ar.hidden = true; }
+  }
+  function arrive() {                                           // 분석 by PIAPIA → 분석: 한 줄 안내(8초 · ✕)
+    var a = $("#sg-arrive"); if (!a) return;
+    var G = stages(), g = G[curStage("an")];
+    a.textContent = ""; a.appendChild(ico("out"));
+    a.appendChild(el("span", null, "PIAPIA 추천에서 넘어왔습니다 · " + (g.id === "all" ? "" : g.lab.replace(" 분석", "") + " ") + (st.rf === "todo" ? "미검토 " + fmtN(g.left) + "개부터" : fmtN(g.n - g.ps) + "개를") + " 보여 드려요"));
+    var x = el("button", "x", "✕"); x.type = "button"; x.title = "닫기"; x.setAttribute("aria-label", "안내 닫기"); x.addEventListener("click", function () { a.hidden = true; }); a.appendChild(x);
+    a.hidden = false; clearTimeout(arrive.tm); arrive.tm = setTimeout(function () { a.hidden = true; }, 8000);
+  }
+  function endCard() {                                          // 추천 목록 끝: ★ 를 다 판정했으면 다음 단계 안내
+    var G = stages(); if (!G[0].fin || !G[0].n) return null;
+    var g = G[1], c = el("div", "sg-endcard"); c.appendChild(ico("check"));
+    var t = el("div", "t"); t.appendChild(el("b", null, "PIAPIA 추천 검토 끝")); t.appendChild(el("span", null, MUST ? "이제 추천받지 않은 필수 ITEM 을 직접 봅니다" : "이제 추천받지 않은 ITEM 을 분석 시트에서 직접 봅니다")); c.appendChild(t);
+    var b = el("button", "go", (MUST ? "필수 " : "미검토 ") + fmtN(g.left) + "개 보기 →"); b.type = "button"; b.addEventListener("click", function () { goStage(g.id, "sig"); }); c.appendChild(b);
+    return c;
   }
 
   /* ================= 도움말 상자 ================= */
@@ -356,6 +420,7 @@
         }
       });
       foldState(nOpen);
+      var ec = endCard(); if (ec) host.appendChild(ec);
     } else {
       ids.sort(st.sort === "size" ? bySize : byName);
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + (ids.length > LIST_LIM ? " · 앞 " + LIST_LIM : "") + cf;
@@ -616,7 +681,7 @@
   }
   function changed() { J = level(st.lv); refresh(); save(); }
   function save() {
-    try { localStorage.setItem(SKEY, JSON.stringify({ lv: st.lv, vf: st.vf, cf: st.cf, q: st.q, sort: st.sort, sel: st.sel >= 0 ? KEYS[st.sel] : "" })); } catch (e) { }
+    try { localStorage.setItem(SKEY, JSON.stringify({ lv: st.lv, vf: st.vf, cf: st.cf, q: st.q, sort: st.sort, sel: st.sel >= 0 ? KEYS[st.sel] : "", sc: st.sc, rf: st.rf })); } catch (e) { }
   }
   function restore() {
     var o = {}; try { o = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { }
@@ -625,6 +690,7 @@
     st.cf = o.cf && HAS.call(CI, o.cf) ? o.cf : "";
     st.q = typeof o.q === "string" ? o.q.slice(0, 200).toLowerCase() : "";
     st.sort = o.sort === "name" ? "name" : "size";
+    st.sc = o.sc === "rest" ? "rest" : "must"; st.rf = o.rf === "all" ? "all" : "todo";
     var k = typeof o.sel === "string" ? KEYS.indexOf(o.sel) : -1; st.sel = k; st.keep = k >= 0;
   }
   function refreshStatus() {                                    // 검토 판정만 다시(대시보드 · 판정 버튼에서 바꾼 뒤)
@@ -675,6 +741,7 @@
     var m = $("#sg-msg"); if (m) { m.textContent = msg; m.hidden = false; }
     var b = $("#sg-blocks"); if (b) b.hidden = true;
     var fw = $("#sg-flow"); if (fw) fw.hidden = true;
+    RK.viewScope = null;
     var t = $("#sg-meta"); if (t) t.textContent = "";
     if (window.console) console.warn("[sigscreen] " + msg);
   }
@@ -725,6 +792,15 @@
     new MutationObserver(function () { a1Draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     RK.onSave(function () { if (!pend) { pend = true; requestAnimationFrame(function () { pend = false; refreshStatus(); }); } });
 
+    (function () {                                               // 분석 시트 머리: 같은 단계 줄 + 도착 안내. 뷰 필터 = 보기 범위
+      var an = $("#sec-analysis"), dr = $("#dash-root"); if (!an || !dr || $("#sg-anbar")) return;
+      var bar = el("div", "sg-anbar"); bar.id = "sg-anbar";
+      var r = el("div", "sg-flow sg-rail"); r.id = "sg-rail-an"; r.setAttribute("role", "group"); r.setAttribute("aria-label", "단계: 1 추천 검토 → 2 " + (MUST ? "필수 분석 → 3 그 외" : "분석")); bar.appendChild(r);
+      var a = el("div", "sg-arrive"); a.id = "sg-arrive"; a.setAttribute("role", "status"); a.hidden = true; bar.appendChild(a);
+      an.insertBefore(bar, dr);
+    })();
+    $("#sg-flow").classList.add("sg-rail");
+    RK.viewScope = scopeOk; rescope();
     var J0 = level(L0), badge = $(".rk-navbtn .sg-ckn"); if (badge) badge.textContent = String(J0.cnt[3] + J0.cnt[4]);
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = ""; meta.classList.add("sg-mpills");

@@ -64,7 +64,7 @@ class HtmlComposer:
         if sig is not None:                                     # 순서를 정한 뒤(pages) 넣는다 — 위치 기준 = 분석 시트
             body = self.sig_renderer.body(body, a.get("sigscreen.html"))
             sig_css = a.get("sigscreen.css")
-            sig_head = LoaderStrategy.tags([sig.script_src]) + "\n"   # sig.js 동기 읽기(manifest 처럼, 대시보드보다 먼저)
+            sig_head = LoaderStrategy.tags([sig.script_src] + ([sig.must_src] if getattr(sig, "must_src", None) else [])) + "\n"   # sig.js 동기 읽기(manifest 처럼, 대시보드보다 먼저)
             sig_js = a.get("sigscreen.js")
         p = DocumentParts(head=self.filler.fill(a.get("head.html"), values), css=a.get("app.css"),
                           body=body, loader_head=self.loader.head(plan),

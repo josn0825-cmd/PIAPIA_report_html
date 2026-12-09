@@ -503,3 +503,61 @@
 .sg-page .sg-fgob .sg-ico:first-child { color: var(--warn); } .sg-page .sg-fgob.pass .sg-ico:first-child { color: var(--ok); }
 .sg-page .sg-fgob .sg-ico:last-child { width: 13px; height: 13px; color: var(--muted); }
 .sg-page .sg-fprog .pl { gap: 8px; }
+
+/* ===== 2026-12-09 단계 줄(두 시트 공통): 1 추천 검토 → 2 필수 분석 → 3 그 외 | 참고 Check + · Pass +
+   분석 by PIAPIA(#sg-flow) · 분석 시트(#sg-anbar) 머리에 같은 모양 — 지금 단계만 펼침, 다음 단계 칸 = 그 자리 버튼 ===== */
+.sg-anbar { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.sg-rail, .sg-page .sg-flow.sg-rail { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md, 12px); }
+.sg-page .sg-flow.sg-rail { margin: 2px 0 12px; }
+.sg-rail[hidden] { display: none; }
+.sg-rln { flex: 1 1 16px; min-width: 12px; max-width: 64px; height: 0; border-top: 1.5px solid var(--line); }
+.sg-rln.dn { border-top-color: var(--muted); }
+.sg-rst { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px 0 7px; border-radius: 999px; border: 1px solid transparent; background: none; font: inherit; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+button.sg-rst { cursor: pointer; }
+button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
+.sg-rst .num { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; border: 1px solid var(--line); flex: none; }
+.sg-rst .num .sg-ico { width: 13px; height: 13px; }
+.sg-rst .si { width: 15px; height: 15px; flex: none; }
+.sg-rst .sn { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 400; }
+.sg-rst .sa { font-weight: 600; }
+.sg-rst .sbar { display: flex; width: 80px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.sg-rst .sbar .check { background: var(--warn); }
+.sg-rst .sbar .pass { background: var(--ok); }
+.sg-rst.on { color: var(--fg); font-weight: 600; background: var(--accent-soft); padding-right: 14px; }
+.sg-rst.on .num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sg-rst.on .si { color: var(--accent); }
+.sg-rst.dn .num { background: var(--muted); border-color: var(--muted); color: var(--card); }
+.sg-rst.nx { border-color: var(--accent); color: var(--fg); }
+.sg-rst.nx .num { border-color: var(--accent); color: var(--accent); }
+.sg-rst.nx .si, .sg-rst.nx .sa { color: var(--accent); }
+.sg-rst.nx.hot { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 1px 3px rgba(40, 30, 20, .18); }
+.sg-rst.nx.hot .num { background: #fff; border-color: #fff; color: var(--accent); }
+.sg-rst.nx.hot .si, .sg-rst.nx.hot .sa { color: #fff; }
+.sg-rst.nx.hot:hover { background: var(--accent); filter: brightness(1.06); }
+.sg-rail .sg-rf { flex: none; margin-left: 8px; }
+.sg-rail .sg-fgo { margin-left: auto; display: inline-flex; gap: 6px; padding-left: 12px; border-left: 1px dashed var(--line); flex: none; }
+/* 분석 시트(.sg-page 밖)에도 같은 판정 거르기 · 시트 이동 버튼 모양 */
+.sg-anbar .sg-seg { display: inline-flex; border-radius: 10px; background: var(--bg-hover, var(--panel)); padding: 2px; gap: 2px; }
+.sg-anbar .sg-seg button { font: inherit; font-size: 12px; color: var(--muted); border: 0; border-radius: 8px; background: transparent; padding: 5px 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.sg-anbar .sg-seg button:hover { background: color-mix(in srgb, var(--card) 70%, transparent); color: var(--fg); }
+.sg-anbar .sg-seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(40, 30, 20, .1); }
+.sg-anbar .sg-fgob { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong, var(--line)); background: var(--card); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.sg-anbar .sg-fgob:hover { background: var(--bg-hover, var(--panel)); }
+.sg-anbar .sg-fgob .sg-ico { width: 15px; height: 15px; }
+.sg-anbar .sg-fgob .sg-ico:first-child { color: var(--warn); } .sg-anbar .sg-fgob.pass .sg-ico:first-child { color: var(--ok); }
+.sg-anbar .sg-fgob .sg-ico:last-child { width: 13px; height: 13px; color: var(--muted); }
+/* 도착 안내(분석 by PIAPIA → 분석) */
+.sg-arrive { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }
+.sg-arrive[hidden] { display: none; }
+.sg-arrive .sg-ico { width: 15px; height: 15px; color: var(--accent); flex: none; }
+.sg-arrive .x { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; }
+/* ★ = PIAPIA 추천(분석 시트 카드 판정 줄) */
+.sg-star { display: inline-flex; align-items: center; color: var(--accent); margin-right: 2px; }
+.sg-star .sg-ico { width: 13px; height: 13px; fill: currentColor; }
+/* 추천 목록 끝: 다음 단계 안내 카드 */
+.sg-page .sg-endcard { display: flex; align-items: center; gap: 12px; margin: 10px 4px 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.sg-page .sg-endcard > .sg-ico { width: 22px; height: 22px; color: var(--ok); flex: none; }
+.sg-page .sg-endcard .t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
+.sg-page .sg-endcard .t span { color: var(--muted); font-size: 12px; }
+.sg-page .sg-endcard .go { border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+.sg-page .sg-endcard .go:hover { filter: brightness(1.06); }
