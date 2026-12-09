@@ -628,3 +628,6 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .bh2 .pctl .sbmenu .sbi[aria-checked="true"] { background: var(--accent-soft); font-weight: 700; }
 .bh2 .pctl .sbmenu .sbi[aria-checked="true"] svg { color: var(--accent); }
 .bh2 .pctl .sbtn.gone { visibility: hidden; }   /* 그리드 탭 제외 버튼: 안 보이되 자리는 그대로 */
+/* 2026-12-09 카드 그림 복사(클립보드): 성공 = 잠깐 ✓(초록), 실패 = 파일로 저장(주황) */
+.wcard button.dl.done { color: var(--ok); border-color: var(--ok); }
+.wcard button.dl.fail { color: var(--warn); border-color: var(--warn); }

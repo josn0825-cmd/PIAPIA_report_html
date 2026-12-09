@@ -850,7 +850,8 @@
 
   /* ================= 카드 HTML ================= */
   function CardTemplate(order, deps) { this.deps = deps; this.order = order; }
-  CardTemplate.DL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  CardTemplate.DL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';   // 2026-12-09: 다운로드 → 클립보드 복사(겹친 사각형)
+  CardTemplate.OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
   CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
   CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
     [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
@@ -866,7 +867,7 @@
       self.tags(k, p, isA) +
       (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="B 패널 판정 탭에서 이 ITEM 보기">판정</button>' : "") +   // 선별 결과: A → B 판정 카드
       (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
-      '<button type="button" class="dl" tabindex="-1" aria-label="이미지 다운로드" title="이미지 다운로드 (PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
+      '<button type="button" class="dl" tabindex="-1" aria-label="그림 복사" title="그림 복사 (클립보드, PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
     if (!F || !data.bun[bundleOf(k)]) return "";
     var h = "", t = dstate.tab;
@@ -1181,7 +1182,7 @@
     this.cur = null; this.st.set(o.k, s);
   };
 
-  /* ================= 다운로드(PNG): 카드의 캔버스를 2배로 다시 그려 합성 ================= */
+  /* ================= 그림 복사(PNG → 클립보드, 안 되면 파일): 카드의 캔버스를 2배로 다시 그려 합성 ================= */
   function CardDownloader(draw, deps) { this.deps = deps; this.draw = draw; }          // draw(cv) = 캔버스 즉시 그리기(cv._dpr 배율)
   CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data, theme = this.deps.theme;
     var draw = this.draw;
@@ -1202,7 +1203,16 @@
     });
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
     var code = +el.dataset.code, name = (pLab(code % NP, "_") + M.metrics[(code / NP) | 0].key + "_" + (el.dataset.pane === "a" ? "A" : "B_" + dstate.tab)).replace(/[\\/:*?"<>|\s]+/g, "_") + ".png";
-    out.toBlob(function (b) { var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); }, "image/png");
+    var btn = el.querySelector("button.dl");                    // 2026-12-09: 클립보드에 PNG 복사(사용자 결정 — 모듈에 직접). 안 되는 환경이면 파일로 저장
+    function mark(ok) { if (!btn) return; btn.classList.add(ok ? "done" : "fail"); btn.innerHTML = ok ? CardTemplate.OK : CardTemplate.DL; btn.title = ok ? "복사됨" : "복사하지 못해 파일로 저장함";
+      setTimeout(function () { btn.classList.remove("done", "fail"); btn.innerHTML = CardTemplate.DL; btn.title = "그림 복사 (클립보드, PNG) · 선택한 카드에서 D 키"; }, 1600); }
+    function save(b) { var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); }
+    out.toBlob(function (b) {
+      var cb = navigator.clipboard, CI = window.ClipboardItem;
+      if (!b) return mark(false);
+      if (!cb || !cb.write || !CI) { save(b); return mark(false); }
+      cb.write([new CI({ "image/png": b })]).then(function () { mark(true); }, function () { save(b); mark(false); });
+    }, "image/png");
   };
 
   /* ================= 브러시(드래그) — B 큰 차트에서 박스를 끌어 강조(선택) · 제외 ================= */
@@ -1418,7 +1428,7 @@
   ShortcutHelp.ROWS = [
     ["카드 · 리스트 이동", [[["←", "→", "↑", "↓"], "이동"], [["Home", "End"], "처음 · 끝"], [["PageUp", "PageDown"], "여러 줄 이동"], [["Enter"], "B 짝 카드로"], [["Space"], "판정 선택기"]]],
     ["판정 (판정 후 자동으로 다음 카드)", [[["1"], "PENDING"], [["2", "C"], "CHECK"], [["3", "P"], "PASS"], [["Z", "Ctrl+Z"], "되돌리기"]]],
-    ["기타", [[["D"], "그림 저장"], [["Esc"], "단계 해제"], [["["], "사이드바 접기"], [["?"], "이 도움말"]]]
+    ["기타", [[["D"], "그림 복사(클립보드)"], [["Esc"], "단계 해제"], [["["], "사이드바 접기"], [["?"], "이 도움말"]]]
   ];
   ShortcutHelp.prototype.isOpen = function () { return !this.el.hidden; };
   ShortcutHelp.prototype.open = function () { if (this.isOpen()) return; this.prev = document.activeElement; this.el.hidden = false; this.el.querySelector("[data-close]").focus(); };
