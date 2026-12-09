@@ -913,7 +913,7 @@
       el._sgv = el.querySelector(".sgv"); el._sgb = el.querySelector(".sgb");
     }
     el._nm.innerHTML = tpl.head(k, p, isA);
-    if (el._sgv) { el._sgv.replaceChildren(SIG.lineEl(k, SL)); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
+    if (el._sgv) { var sgf = SIG.lineEl(k, SL); if (SIG.cells) sgf.insertBefore(SIG.cells(k, SL), sgf.firstChild); el._sgv.replaceChildren(sgf); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
     if (el._sgb) el._sgb.replaceChildren(SIG.panelEl(k, SL));   // ⑥ 판정 탭
     if (el._sel) el._sel.innerHTML = tpl.selInfo(k, p);
     if (el._mtr) el._mtr.innerHTML = tpl.mtrA(k);

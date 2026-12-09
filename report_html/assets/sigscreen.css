@@ -200,3 +200,82 @@
 .wcard .sgdsc > span:not(.sgdleg) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wcard .sgdsc .sgdleg { display: flex; flex: 0 1 112px; min-width: 42px; }
 .wcard .sgdsc .sgdleg i { flex: 1 1 0; width: auto; height: 8px; }
+
+/* ===== 2026-12-09 화면 개선(senpia 스타일): 글 대신 모양으로 — 흐름 줄 · 지표 칸 · 판정 알약 · 민감도 막대 · 행선지 칩 ===== */
+/* 연동 흐름 줄: 데이터 → 선별 → 추천 → 검토 → 시트 */
+.sg-page .sg-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; margin: 2px 0 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md, 12px); }
+.sg-page .sg-flow[hidden] { display: none; }
+.sg-page .sg-fnode { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-sm); font: inherit; color: inherit; background: none; border: 0; text-align: left; }
+.sg-page button.sg-fnode { cursor: pointer; }
+.sg-page button.sg-fnode:hover { background: var(--accent-soft); }
+.sg-page .sg-fnode .fl { display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+.sg-page .sg-fnode .fk { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sg-page .sg-fnode b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.sg-page .sg-fnode.rec { background: var(--accent-soft); }
+.sg-page .sg-fnode.rec .fk, .sg-page .sg-fnode.rec b { color: var(--accent); }
+.sg-page .sg-fnode.rec b { font-size: 20px; }
+.sg-page .sg-farr { flex: none; width: 30px; height: 12px; position: relative; }
+.sg-page .sg-farr::before { content: ""; position: absolute; left: 3px; right: 7px; top: 5px; border-top: 2px solid var(--border-strong, var(--line)); }
+.sg-page .sg-farr::after { content: ""; position: absolute; right: 3px; top: 2px; border: 4px solid transparent; border-left: 6px solid var(--border-strong, var(--line)); border-right: 0; }
+.sg-page .sg-fcomp, .sg-page .sg-frev, .sg-page .sg-fsheets { display: inline-flex; gap: 3px; align-items: center; }
+.sg-page .sg-fcomp i { font-style: normal; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; background: var(--bg-hover, var(--panel)); color: var(--muted); font-size: 11px; font-weight: 700; cursor: help; }
+.sg-page .sg-frev .badge { min-width: 26px; text-align: center; }
+.sg-page .sg-fsheet { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 3px 9px; cursor: pointer; }
+.sg-page .sg-fsheet:hover { border-color: var(--accent); }
+.sg-page .sg-fsheet i { width: 9px; height: 9px; border-radius: 3px; background: var(--warn); }
+.sg-page .sg-fsheet.pass i { background: var(--ok); }
+
+/* 보기 조건: 알약 묶음(옅은 바탕 안에서 고른 것만 떠오름) */
+.sg-page .sg-seg { border: 0; border-radius: 10px; background: var(--bg-hover, var(--panel)); padding: 2px; gap: 2px; }
+.sg-page .sg-seg button { border: 0; border-radius: 8px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px; }
+.sg-page .sg-seg button:hover { background: color-mix(in srgb, var(--card) 70%, transparent); }
+.sg-page .sg-seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(40, 30, 20, .1); }
+.sg-page .sg-lvic { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.sg-page .sg-lvic i { width: 3px; border-radius: 1px; background: var(--line); }
+.sg-page .sg-lvic i.on { background: var(--muted); }
+.sg-page .sg-seg button[aria-pressed="true"] .sg-lvic i.on { background: var(--accent); }
+
+/* 판정별 개수: 알약(색 점 · 이름 · 개수 · 비율), 추천은 강조 */
+.sg-page .sg-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-page .sg-tile { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; min-height: 38px; }
+.sg-page .sg-tile .lab { font-size: 12px; color: var(--fg); }
+.sg-page .sg-tile .val, .sg-page .sg-tile.hero .val { font-size: 16px; line-height: 1; }
+.sg-page .sg-tile .pct { font-size: 11px; }
+.sg-page .sg-tile.hero { background: var(--accent-soft); border-color: var(--accent-border, var(--accent)); }
+.sg-page .sg-tile.hero .lab, .sg-page .sg-tile.hero .val { color: var(--accent); }
+.sg-page .sg-tile.hero .val { font-size: 20px; }
+
+/* 목록 행: 이름 아래 지표 5칸 + 사유 */
+.sg-page .sg-row { padding: 6px 6px; min-height: 44px; }
+.sg-page .sg-row .sub { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; }
+.sg-page .sg-row .sub .why { min-width: 0; }
+.sg-cells { display: inline-flex; gap: 2px; flex: none; }
+.sg-cells i { font-style: normal; width: 15px; height: 15px; display: grid; place-items: center; border-radius: 4px; font-size: 9px; font-weight: 700; line-height: 1; }
+.sg-cells i.c0 { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.sg-cells i.c1 { background: color-mix(in srgb, var(--sg-v1) 22%, transparent); color: var(--muted); }
+.sg-cells i.c2 { background: color-mix(in srgb, var(--sg-v2) 38%, transparent); color: var(--fg); }
+.sg-cells i.c3 { background: var(--sg-v3); color: #fff; }
+.sg-cells i.c4 { background: var(--sg-v4); color: #fff; }
+[data-theme="dark"] .sg-cells i.c3, [data-theme="dark"] .sg-cells i.c4 { color: #1f1e1d; }
+
+/* 판정 카드: 판정 버튼(단축키 표시) · 행선지 칩 */
+.sg-page .sg-judge { gap: 6px; }
+.sg-page .sg-judge .badge { opacity: 1; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; font-size: 12px; letter-spacing: .02em;
+  background: var(--panel); color: var(--muted); border: 1px solid var(--line); }
+.sg-page .sg-judge .badge:hover { border-color: var(--accent); box-shadow: none; filter: none; }
+.sg-page .sg-judge .badge.check[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #fff; }
+.sg-page .sg-judge .badge.pass[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+.sg-page .sg-judge .badge.pending[aria-pressed="true"] { background: var(--bg-active, var(--card)); border: 1px dashed var(--muted); color: var(--fg); }
+.sg-page .sg-judge .badge[disabled] { opacity: .4; }
+.sg-page .sg-judge kbd { font: 600 10px var(--font-mono); padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.rk-shell .sg-page .sg-go.rk-btn { margin-left: auto; height: 36px; padding: 0 12px; gap: 8px; border-radius: 10px; background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.rk-shell .sg-page .sg-go.rk-btn:hover:not([disabled]) { filter: brightness(1.15); }
+.sg-page .sg-go .ico { stroke: currentColor; }
+.sg-page .sg-go-to { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 16%, transparent); font-size: 12px; }
+.sg-page .sg-go-to i { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+.sg-page .sg-go-to.pass i { background: var(--ok); }
+
+/* 분석 · Check + · Pass + 카드의 판정 한 줄 앞: 지표 5칸(목록과 같은 모양, 조금 작게) */
+.wcard .sgv { display: flex; align-items: center; gap: 0; }
+.wcard .sgv .sg-cells { margin-right: 6px; }
+.wcard .sgv .sg-cells i { width: 13px; height: 13px; font-size: 8px; border-radius: 3px; }

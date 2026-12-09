@@ -516,3 +516,9 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .crumb .sep { color: var(--muted); }
 .crumb .info { color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
 .crumb .clr { margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 0 8px; font-weight: 400; background: var(--panel); }
+/* 사이드바: Check + · Pass + = 분석에서 판정해 옮겨 가는 시트 → 갈래(└) 모양으로 들여 씀. 분석 바로 아래 이어지면 선이 위로 이어짐 · 좁은 화면(rail) 제외 */
+.rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-check"], .rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-pass"] { padding-left: 30px; }
+.rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-check"]::before, .rk-shell:not([data-side="rail"]) .rk-navbtn[data-page="sec-pass"]::before {
+  content: ""; position: absolute; left: 18px; top: 6px; width: 8px; height: calc(50% - 6px); border-left: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong); border-bottom-left-radius: 6px; pointer-events: none; }
+.rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-analysis"]) + li > .rk-navbtn[data-page="sec-check"]::before,
+.rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-check"]) + li > .rk-navbtn[data-page="sec-pass"]::before { top: -4px; height: calc(50% + 4px); }

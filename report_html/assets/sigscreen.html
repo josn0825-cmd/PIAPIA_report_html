@@ -4,6 +4,7 @@
 <section class="rk-page sg-page" id="sec-sig" data-title="분석 by PIAPIA" aria-labelledby="sg-h" hidden>
       <div class="ph"><h2 id="sg-h">분석 by PIAPIA<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg></h2><p class="sg-meta" id="sg-meta">불러오는 중…</p></div>
       <p class="sg-msg" id="sg-msg" role="status" hidden></p>
+      <div class="sg-flow" id="sg-flow" role="group" aria-label="연동 흐름: 데이터 → 선별 → 추천 → 검토 → 시트"></div>
       <div class="rk-blocks" id="sg-blocks">
         <section class="rk-block sg-blk" data-title="선별 개요"><h3 class="sg-bh">선별 개요</h3><div class="body">
           <div class="sg-filters" role="group" aria-label="보기 조건 (아래 모두에 적용)">
@@ -31,7 +32,7 @@
               <div class="sg-dist" id="sg-dist"></div>
               <p class="sg-a1-msg" id="sg-a1-msg" role="status"></p>
             </div>
-            <div class="sg-actions"><span class="sg-judge" id="sg-judge" role="group" aria-label="검토 판정 — 단축키 1 PENDING · 2 CHECK · 3 PASS · Z 되돌리기"><button type="button" class="badge pending" data-sgpick="pending" aria-pressed="false" aria-keyshortcuts="1" title="PENDING (단축키 1)">PENDING</button><button type="button" class="badge check" data-sgpick="check" aria-pressed="false" aria-keyshortcuts="2" title="CHECK (단축키 2 · C)">CHECK</button><button type="button" class="badge pass" data-sgpick="pass" aria-pressed="false" aria-keyshortcuts="3" title="PASS (단축키 3 · P)">PASS</button></span><button type="button" class="rk-btn sg-go" id="sg-go" disabled><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span>분석에서 보기</span></button></div>
+            <div class="sg-actions"><span class="sg-judge" id="sg-judge" role="group" aria-label="검토 판정 — 단축키 1 PENDING · 2 CHECK · 3 PASS · Z 되돌리기"><button type="button" class="badge pending" data-sgpick="pending" aria-pressed="false" aria-keyshortcuts="1" title="PENDING (단축키 1)"><kbd>1</kbd>PENDING</button><button type="button" class="badge check" data-sgpick="check" aria-pressed="false" aria-keyshortcuts="2" title="CHECK (단축키 2 · C)"><kbd>2</kbd>CHECK</button><button type="button" class="badge pass" data-sgpick="pass" aria-pressed="false" aria-keyshortcuts="3" title="PASS (단축키 3 · P)"><kbd>3</kbd>PASS</button></span><button type="button" class="rk-btn sg-go" id="sg-go" disabled><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span class="sg-go-to" id="sg-go-to"><i></i><b>분석</b></span></button></div>
             <details class="sg-num"><summary>수치 보기</summary><div id="sg-d-table"></div></details>
           </div>
         </div></details>
