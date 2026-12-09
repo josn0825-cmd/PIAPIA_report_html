@@ -374,7 +374,11 @@
     var picks = $$("#sg-judge [data-sgpick]");
     if (st.sel < 0) { picks.forEach(function (b) { b.disabled = true; b.setAttribute("aria-pressed", "false"); }); return; }
     var s = stOf(st.sel); host.appendChild(stChip(s));
-    picks.forEach(function (b) { b.disabled = false; b.setAttribute("aria-pressed", String(b.dataset.sgpick === s)); });
+    picks.forEach(function (b) {                                  // 글자 = 상태 이름 그대로, 고른 것 = 색 채움 + ✓ · 도움말로 구분
+      var on = b.dataset.sgpick === s, nk = { pending: 1, check: 2, pass: 3 }[b.dataset.sgpick];
+      b.disabled = false; b.setAttribute("aria-pressed", String(on));
+      b.title = on ? "현재 판정: " + STLAB[s] : STLAB[b.dataset.sgpick] + " 로 판정 (" + nk + ")";
+    });
     var D = DEST[s] || DEST.pending, go = $("#sg-go");
     go.title = D.lab + " 시트에서 이 ITEM 보기"; go.classList.remove("go-check", "go-pass", "go-an"); go.classList.add(D.cls);
     var gi = $("#sg-go-ic"); if (gi) { gi.textContent = ""; gi.appendChild(ico(D.ico)); }
@@ -543,7 +547,7 @@
   }
   function a1Dist() {
     var o = A1, host = $("#sg-dist"); host.textContent = ""; var w = host.clientWidth; if (!o || !w) return;
-    var h = 120, L = 34, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
+    var dm = $("#sg-a1-d"), h = Math.max(110, Math.round((dm && dm.clientHeight) || 120)), L = 34, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;   // 높이 = diff 맵 높이(4칸 같은 크기)
     var fA = Array.prototype.map.call(o.hA.cnt, function (c) { return o.nA ? c / o.nA : 0; }), fB = Array.prototype.map.call(o.hB.cnt, function (c) { return o.nB ? c / o.nB : 0; }), ym = 1e-9;
     for (var j = 0; j < A1BINS; j++) ym = Math.max(ym, fA[j], fB[j]);
     var step = [.005, .01, .02, .05, .1, .2, .5].filter(function (s) { return ym / s <= 4; })[0] || 1; ym = Math.ceil(ym / step) * step;
@@ -553,7 +557,8 @@
       s.appendChild(svg("line", { x1: L, x2: L + pw, y1: Y(t), y2: Y(t), class: t ? "gl" : "ax" }));
       var tx = svg("text", { x: L - 4, y: Y(t) + 3, "text-anchor": "end", class: "tk" }); tx.textContent = Math.round(t * 1000) / 10 + "%"; s.appendChild(tx);
     }
-    for (var k = 0; k < 5; k++) { var xv = o.lo + (o.hi - o.lo) * (k + .5) / 5, tx2 = svg("text", { x: X(xv), y: h - 5, "text-anchor": "middle", class: "tk" }); tx2.textContent = fmt(xv, 3); s.appendChild(tx2); }
+    var KX = w < 260 ? 3 : 5;
+    for (var k = 0; k < KX; k++) { var xv = o.lo + (o.hi - o.lo) * (k + .5) / KX, tx2 = svg("text", { x: X(xv), y: h - 5, "text-anchor": "middle", class: "tk" }); tx2.textContent = fmt(xv, 3); s.appendChild(tx2); }
     var bw = Math.max(1, pw / A1BINS - 1);                       // 겹친 막대: gB 먼저(뒤) · gA 위(반투명)
     [[fB, "bb"], [fA, "ba"]].forEach(function (q) { for (var j = 0; j < A1BINS; j++) if (q[0][j] > 0) s.appendChild(svg("rect", { x: (L + j / A1BINS * pw + .5).toFixed(1), y: Y(q[0][j]).toFixed(1), width: bw.toFixed(1), height: (Y(0) - Y(q[0][j])).toFixed(1), class: q[1] })); });
     [[num(S.medA[o.i]), "ma"], [num(S.medB[o.i]), "mb"]].forEach(function (m) {

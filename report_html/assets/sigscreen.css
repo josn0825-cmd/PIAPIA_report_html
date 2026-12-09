@@ -449,3 +449,20 @@
 .sg-toast button { font: inherit; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 0; cursor: pointer; background: color-mix(in srgb, var(--bg) 18%, transparent); color: inherit; }
 .sg-toast button:hover { background: color-mix(in srgb, var(--bg) 30%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .sg-toast:not([hidden]) { animation: sgToast .18s ease-out; } @keyframes sgToast { from { transform: translateY(8px); opacity: 0; } } }
+
+/* ===== 2026-12-09 4차 ===== */
+/* 1) 목록 검토 열 · 흐름 줄 검토 칸: 알약 크기 하나로(색만 상태별) */
+.sg-page .sg-row .st .badge, .sg-page .sg-row .st .badge.none { display: inline-grid; place-items: center; box-sizing: border-box; width: 58px; height: 20px; padding: 0; border: 0; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; line-height: 1; }
+.sg-page .sg-frev .badge { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 34px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 1; }
+/* 2) 판정 버튼: 고른 것 앞에 ✓ */
+.sg-page .sg-judge .badge[aria-pressed="true"]::before { content: "✓"; font-weight: 700; margin-right: -2px; }
+/* 3) 판정 카드: gA · gB · diff · 분포 4칸 같은 크기 */
+.sg-page .sg-a1-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.sg-page .sg-a1-row .sg-maps { display: contents; }
+.sg-page .sg-a1-side { margin: 0; min-width: 0; display: block; }
+.sg-page .sg-dcap { font-size: 11px; color: var(--muted); white-space: nowrap; margin-bottom: 2px; }
+.sg-page .sg-dcap::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: linear-gradient(90deg, var(--sg-ga) 50%, var(--sg-gb) 50%); }
+.sg-page .sg-a1-side .sg-dist { min-height: 0; }
+.sg-page .sg-a1-side .sg-dist svg { height: auto; }
+.sg-page .sg-a1-side .sg-dist-k { font-size: 10px; margin-top: 6px; }
+@media (max-width: 1100px) { .sg-page .sg-a1-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
