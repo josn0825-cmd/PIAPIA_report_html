@@ -1072,7 +1072,7 @@
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
   TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "S01 산점", tip: "x = slot_x" }, { id: "sc2", label: "S02 산점", tip: "x = 구분인자 값" }, { id: "ec3", label: "S03 ecdf", tip: "누적 분포" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
-  TabBar.MODE_LBL = { tile: "타일 중앙값" };
+  TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
     return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = PIAPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
@@ -1465,6 +1465,7 @@
     if (dstate.sort === "status" || (ONEP && dstate.sort === "mp")) fix.sort = "pm";
     Object.keys(fix).forEach(function (k) { if (dstate[k] !== fix[k]) store.quiet(k, fix[k]); });
     $("#dscale").value = "clamp"; $("#ddmap").checked = true; $("#ddplot").checked = true; $("#dsort").value = dstate.sort;
+    var ot = $('#dmode option[value="tile"]'); if (ot) ot.textContent = "Tile 중앙값";
   };
   function OptsDock(V, deps) { this.V = V; this.deps = deps; var store = deps.store, self = this;
     var a = this.a = document.createElement("span"); a.className = "odock odock-a";
@@ -1480,7 +1481,7 @@
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
     b.innerHTML = (FAC.length > 1 ? '<span class="oseg" data-tab="sc2" role="group" aria-label="구분인자 (S02 x축)" title="S02 산점의 x축 (A 카드 S02 미니도 같음)">' +
         FAC.map(function (f) { return '<button type="button" data-fac="' + esc(f.name) + '">' + esc(f.name) + "</button>"; }).join("") + "</span>" : "") +
-      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 타일 슬롯들의 중앙값">타일 중앙값</button></span>' : "");
+      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
     var L = V.el("d-legend"); L.parentNode.insertBefore(b, L.nextSibling);
     b.addEventListener("click", function (e) { var x = e.target.closest("button"); if (!x) return;
       if (x.dataset.fac) { $("#dfac").value = x.dataset.fac; store.set({ fac: x.dataset.fac }); } else if (x.dataset.mode) { $("#dmode").value = x.dataset.mode; store.set({ mode: x.dataset.mode }); }
