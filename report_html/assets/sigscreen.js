@@ -372,7 +372,10 @@
     var host = $("#sec-summary .rk-blocks"); if (!host) return;
     var c = $("#sg-next", host);
     if (!c) { c = el("div", "sg-nextcard"); c.id = "sg-next"; host.appendChild(c);
-      c.addEventListener("click", function (e) { if (e.target.closest("button")) goStage("rec", "sum"); }); }
+      c.addEventListener("click", function (e) { if (e.target.closest("button")) goStage("rec", "sum"); });
+      new MutationObserver(function () { if (c.parentNode === host && host.lastElementChild !== c) host.appendChild(c); }).observe(host, { childList: true });   // 나중에 붙는 요약 블록이 있어도 늘 맨 아래(2026-12-10)
+    }
+    if (host.lastElementChild !== c) host.appendChild(c);
     var G = stages(), g = G[0], cnt = J.cnt;
     c.innerHTML = ""; var t = el("div", "t");
     t.appendChild(el("span", "k", "다음 단계")); var b = el("b"); b.appendChild(el("span", "num", "1")); b.appendChild(document.createTextNode(" PIAPIA 제안")); t.appendChild(b);
