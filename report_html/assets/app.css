@@ -666,3 +666,17 @@ button.badge[data-st]:focus-visible { outline: none; box-shadow: 0 0 0 2px var(-
 .lrow .lmn b { color: var(--warn); font-weight: 700; }
 .lrow .lmn i { font-style: normal; color: var(--muted); font-size: 11px; }
 .lrow .lmn.z, .lrow .lmn.z b { color: var(--muted); font-weight: 400; }
+
+/* 2026-12-09 사이드바 아래 정리: [⚙ 더보기] 팝업(전체 펼치기 · 접기, sig.js 상태, 폭 진단) · "현재:" 줄 숨김 */
+.rk-sidemore .rk-crumbs { display: none; }
+.rk-more { position: relative; display: contents; }
+.rk-more .rk-morepop { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 80; width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.rk-more .rk-morepop[hidden] { display: none; }
+.rk-more .rk-morepop .rk-btn { width: 100%; justify-content: flex-start; gap: 8px; }
+.rk-more .rk-morepop .rk-btn .lbl { display: inline !important; }
+.rk-more .rk-morepop .rk-diag { margin: 0; }
+.rk-side-tools { position: relative; }
+/* 사이드바 USERPIA 분석 알약 = 남은 일 */
+.rk-navbtn .rk-npill.todo { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.aview .asub[hidden] { display: none; }
+.rk-shell .rk-side-tools .rk-more .rk-morepop .rk-btn .lbl { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: inline; font-size: 12.5px; }

@@ -206,7 +206,14 @@
   }
   function panelEl(i, L) {                                      // ⑥ B 판정 탭 카드 본문: ① 줄은 카드가 따로 — 문장(최대 2) + 막대
     var f = document.createDocumentFragment(), ul = el("ul", "sgb-says");
-    says(i, L).slice(0, 2).forEach(function (s) { ul.appendChild(el("li", s.cls || null, s.text)); }); f.appendChild(ul);
+    var SS = says(i, L), v = L.vd[i];                            // 2026-12-09: 경계 · 차이 없음 = 카드마다 같은 문장 → 한 줄 요약, 긴 문장은 도움말
+    if ((v === 1 || v === 2) && SS.length) {
+      var li = el("li", "main short"); li.title = SS.map(function (s) { return s.text; }).join("\n");
+      if (v === 2 && L.est[i] > 0) { li.appendChild(el("span", "k", "가장 가까운 지표 ")); li.appendChild(el("b", null, CN[L.why[i]])); li.appendChild(document.createTextNode(" ≈×" + fl(L.est[i], 1))); }
+      else li.appendChild(document.createTextNode(v === 1 ? "다섯 지표 모두 기준 안쪽" : "기준 근처"));
+      ul.appendChild(li);
+    } else SS.slice(0, 2).forEach(function (s) { ul.appendChild(el("li", s.cls || null, s.text)); });
+    f.appendChild(ul);
     if (L.vd[i]) { var ml = el("div", "sgb-m"); ml.appendChild(meters(i, L)); f.appendChild(ml); }
     return f;
   }
@@ -349,7 +356,24 @@
     });
     host.appendChild(bx);
   }
-  function drawFlow() { drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); }
+  function drawFlow() { drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
+  function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USERPIA 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
+  function anPill() {                                           // 사이드바 USERPIA 분석 알약 = 지금 단계 남은 일(2026-12-09)
+    var t = $('.rk-navbtn[data-page="sec-analysis"] .rk-npill'); if (!t) return; var r = anPillVal();
+    t.textContent = r[0]; t.title = r[1]; t.classList.toggle("todo", r[2]);
+  }
+  function nextCard() {                                         // 요약(0단계) 맨 아래: 다음 = 1 PIAPIA 제안(2026-12-09)
+    var host = $("#sec-summary .rk-blocks"); if (!host) return;
+    var c = $("#sg-next", host);
+    if (!c) { c = el("div", "sg-nextcard"); c.id = "sg-next"; host.appendChild(c);
+      c.addEventListener("click", function (e) { if (e.target.closest("button")) goStage("rec", "sum"); }); }
+    var G = stages(), g = G[0], cnt = J.cnt;
+    c.innerHTML = ""; var t = el("div", "t");
+    t.appendChild(el("span", "k", "다음 단계")); var b = el("b"); b.appendChild(el("span", "num", "1")); b.appendChild(document.createTextNode(" PIAPIA 제안")); t.appendChild(b);
+    t.appendChild(el("span", "d", "제안 " + fmtN(g.n) + "개 · 강한 차이 " + fmtN(cnt[4]) + " · 차이 있음 " + fmtN(cnt[3]) + " — 자동 선별 결과를 먼저 확인"));
+    c.appendChild(t);
+    var go = el("button", "go", "PIAPIA 제안 보기 →"); go.type = "button"; c.appendChild(go);
+  }
   function drawRails() { drawFlow(); }
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
     if (MUST && (st.sc === "rest" ? MUST[k] : !MUST[k])) return false;
@@ -823,7 +847,7 @@
       an.insertBefore(bar, dr);
     })();
     $("#sg-flow").classList.add("sg-rail");
-    RK.viewScope = scopeOk; rescope();
+    RK.viewScope = scopeOk; rescope(); RK.analysisPill = anPillVal;
     var J0 = level(L0), badge = $(".rk-navbtn .sg-ckn"); if (badge) badge.textContent = String(J0.cnt[3] + J0.cnt[4]);
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = ""; meta.classList.add("sg-mpills");
@@ -847,7 +871,7 @@
     c.title = ok ? "선별 결과(sig.js) — 지금 데이터와 짝 맞음 · 누르면 PIAPIA 제안" : msg;
     c.setAttribute("aria-label", c.title);
     c.addEventListener("click", function () { var b = $('.rk-navbtn[data-page="sec-sig"]'); if (b) b.click(); });
-    var anchor = document.getElementById("rk-diag"); side.insertBefore(c, anchor || null);
+    var anchor = document.getElementById("rk-diag"); (anchor && anchor.parentNode || side).insertBefore(c, anchor || null);   // 폭 진단이 [⚙ 더보기] 안으로 옮겨졌으면 그 옆
   }
   var start = RK.start;
   function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: PIAPIA 제안 → USERPIA 분석(사내 body.html 은 그대로 "분석")

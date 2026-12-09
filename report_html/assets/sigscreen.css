@@ -580,3 +580,19 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 /* 판정 아이콘 = 신호 막대 SVG(2026-12-09) — 글자 크기에 맞춰 같은 상자 */
 .sg-ic { display: inline-flex; align-items: center; justify-content: center; width: 1.15em; height: 1em; vertical-align: -0.12em; font-weight: 400; }
 .sg-ic svg.sg-vbar { width: 1.1em; height: 1.1em; display: block; }
+/* A 카드 근거 보기 = 신호 막대 아이콘(2026-12-09) */
+.wcard .nm .sgj { display: inline-flex; align-items: center; justify-content: center; width: 22px; padding: 0; color: var(--muted); }
+.wcard .nm .sgj .sg-vbar { width: 14px; height: 14px; }
+/* B 판정 탭: 경계 · 없음 = 한 줄 요약 */
+.sgb-says li.short { font-weight: 400; color: var(--fg); }
+.sgb-says li.short .k { color: var(--muted); }
+.sgb-says li.short b { font-weight: 700; }
+/* 요약 맨 아래 '다음' 카드 */
+.sg-nextcard { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--card); }
+.sg-nextcard .t { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.sg-nextcard .k { font-size: 11px; color: var(--muted); }
+.sg-nextcard b { font-size: 15px; display: inline-flex; align-items: center; gap: 4px; }
+.sg-nextcard .num { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.sg-nextcard .d { font-size: 12px; color: var(--muted); }
+.sg-nextcard .go { border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
+.sg-nextcard .go:hover { filter: brightness(1.06); }

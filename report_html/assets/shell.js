@@ -120,12 +120,27 @@
       if (sp && m) sp.textContent = "report · " + m[1] + "." + m[2];
       br.title = [txt("h1"), txt(".rk-sub"), meta].filter(Boolean).join("\n"); br.removeAttribute("aria-hidden");
     }
+    PageNav.sideMore();
     var dg = $("#rk-diag"), h = dg && dg.firstElementChild;
     if (h && !dg.classList.contains("rk-fold")) {
       dg.classList.add("rk-fold"); h.setAttribute("role", "button"); h.tabIndex = 0; h.title = "눌러서 펼치기 · 접기";
       var tg = function () { dg.classList.toggle("open"); };
       h.addEventListener("click", tg); h.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tg(); } });
     }
+  };
+  /* 사이드바 아래 정리(2026-12-09): 단축키 · 테마만 남기고 [⋯ 더보기] 안에 전체 펼치기 · 접기, sig.js 상태, 폭 진단. "현재:" 줄은 숨김(시트 제목과 같음).
+     요소는 옮기기만(id · data-global · 리스너 그대로) */
+  PageNav.sideMore = function () {
+    var tools = $(".rk-side-tools"); if (!tools || $(".rk-more", tools.parentNode)) return;
+    var wrap = document.createElement("div"); wrap.className = "rk-more";
+    wrap.innerHTML = '<button type="button" class="rk-btn rk-morebtn" aria-haspopup="true" aria-expanded="false" title="더보기 — 전체 펼치기 · 접기, 상태, 진단"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></svg><span class="lbl">더보기</span></button><div class="rk-morepop" hidden></div>';
+    tools.appendChild(wrap);
+    var pop = $(".rk-morepop", wrap), btn = $(".rk-morebtn", wrap);
+    ["expand", "collapse"].forEach(function (g) { var b = $('.rk-btn[data-global="' + g + '"]', tools); if (b) pop.appendChild(b); });
+    var dg = $("#rk-diag"); if (dg) pop.appendChild(dg);
+    document.documentElement.classList.add("rk-sidemore");
+    btn.addEventListener("click", function (e) { e.stopPropagation(); var o = pop.hidden; pop.hidden = !o; btn.setAttribute("aria-expanded", String(o)); });
+    document.addEventListener("click", function (e) { if (!pop.hidden && !wrap.contains(e.target)) { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); } });
   };
   PageNav.prototype.bind = function () {
     var self = this, app = this.app, state = app.state;
@@ -320,7 +335,8 @@
   };
   StatsPanel.pills = function (cnt) {                           // 메뉴 개수 알약(2026-12-09): 분석 = 전체 ITEM, Check + · Pass + = 0 도 표시(배지 칸이 없으면 만듦)
     var an = $('.rk-navbtn[data-page="sec-analysis"]');
-    if (an) { var t = $(".rk-npill", an) || an.insertBefore(Object.assign(document.createElement("span"), { className: "rk-npill" }), $(".chev", an)); t.textContent = D().total.toLocaleString(); }
+    if (an) { var t = $(".rk-npill", an) || an.insertBefore(Object.assign(document.createElement("span"), { className: "rk-npill" }), $(".chev", an)); var hk = window.RK && RK.analysisPill && RK.analysisPill();   // 2026-12-09: 선별 결과가 있으면 남은 일(지금 단계 미검토) — 없으면 전체 ITEM
+      t.textContent = hk ? hk[0] : D().total.toLocaleString(); t.title = hk ? hk[1] : ""; t.classList.toggle("todo", !!(hk && hk[2])); }
     StatsPanel.BADGES.forEach(function (b) {
       var btn = $('.rk-navbtn[data-page="' + b.page + '"]'); if (!btn) return;
       var el = $(".ckn", btn) || btn.insertBefore(Object.assign(document.createElement("span"), { className: "ckn" }), $(".chev", btn));

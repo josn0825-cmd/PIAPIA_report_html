@@ -865,11 +865,11 @@
   CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
   CardTemplate.prototype.head = function (k, p, isA) { var status = this.deps.status; var self = this; // .nm 안쪽 HTML(카드 틀은 재사용)
     var st = status.of(k), mm = M.metrics[k], mode = self.order.sortMode(), rk = mode === "dscore" ? self.order.rank(k * NP + p) : mode === "drank" ? self.order.rankOf[k] : 0;
-    return (rk ? '<span class="rank"' + (SIG ? ' title="유의차 순위' + (mode === "dscore" ? " (간략 모드 자동 정렬)" : "") + " · " + SIG.VI[SL.vd[k]].lab + " · 기준 대비 " + SIG.times(SL.best[k], 2) + '"' : mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
+    return (rk ? '<span class="rank"' + (SIG ? ' title="유의차 순위' + (mode === "dscore" ? " (묶음 보기 자동 정렬)" : "") + " · " + SIG.VI[SL.vd[k]].lab + " · 기준 대비 " + SIG.times(SL.best[k], 2) + '"' : mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
       (ONEP ? '<b class="ik" title="' + esc(mm.key) + '">' + esc(mm.key) + "</b>" : "<b>" + esc(M.partitions[p].id) + "</b><span class=\"mk\">" + esc(mm.key) + "</span>") +   // ITEM 모드: 머리 = ITEM 이름
       '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button>" +   // A·B 카드 모두 판정 변경 가능
       self.tags(k, p, isA) +
-      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="B 패널 판정 탭에서 이 ITEM 보기">판정</button>' : "") +   // 선별 결과: A → B 판정 카드
+      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="PIAPIA 근거 보기 (B 패널 판정 탭)" aria-label="PIAPIA 근거 보기">' + SIG.VI[4].ic + "</button>" : "") +   // 2026-12-09: 글자 '판정' → 신호 막대 아이콘(판정 버튼과 헷갈림)   // 선별 결과: A → B 판정 카드
       (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
       '<button type="button" class="dl" tabindex="-1" aria-label="그림 복사" title="그림 복사 (클립보드, PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
@@ -1404,7 +1404,7 @@
   JudgeShortcut.isUndo = function (e) { return e.code === "KeyZ" && !e.shiftKey && !e.altKey; };   // Z · Ctrl+Z · Cmd+Z
   JudgeShortcut.MSG = {
     stay: function (name, s) { return name + ": " + StatusStore.LABEL[s] + " · Z 되돌리기"; },
-    move: function (name, s) { return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : " → 분석으로 이동") + " · Z 되돌리기"; },
+    move: function (name, s) { return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : s === "check" ? " → Check + 로 이동" : " → " + (($("#sec-analysis") || {}).dataset || {}).title + "으로 이동") + " · Z 되돌리기"; },
     undo: function (name, s) { return "되돌림: " + name + " → " + StatusStore.LABEL[s]; }
   };
   JudgeShortcut.prototype.handle = function (e, el) { var status = this.deps.status, history = this.deps.history, cursor = this.deps.cursor, toast = this.deps.toast, views = this.deps.views;
@@ -1538,7 +1538,7 @@
   OptsDock.prototype.sync = function () { var d = this.deps.store.data, br = d.amode === "brief", fac = FAC.length ? FAC[0].name : "";
     for (var i = 0; i < FAC.length; i++) if (FAC[i].name === d.fac) fac = d.fac;
     if (this.q !== document.activeElement && this.q.value !== (d.q || "")) this.q.value = d.q || "";
-    this.sort.value = d.sort; this.sort.disabled = br; this.sort.title = br ? "간략 보기: 차이 큰 순 자동" : "카드 정렬";
+    this.sort.value = d.sort; this.sort.disabled = br; this.sort.title = br ? "묶음 보기: 차이 큰 순 자동" : "카드 정렬";
     if (this.part) this.part.value = d.part;
     $$(".oseg", this.b).forEach(function (s) { s.hidden = s.dataset.tab !== d.tab; });
     var fs = this.b.querySelector(".ofac select"); if (fs) fs.value = fac;
@@ -2152,22 +2152,25 @@
     this.V = V; this.deps = deps; var head = V.el("a-count").parentNode, self = this;
     var w = this.el = document.createElement("span"); w.className = "aview";
     w.innerHTML = '<span class="amode" role="radiogroup" aria-label="A 패널 보기">' +
-      '<button type="button" role="radio" data-amode="full" title="전수 — 모든 ITEM (서머리카드 · 리스트)">전수</button>' +
-      '<button type="button" role="radio" data-amode="brief" title="간략 — ITEM 이름 트리로 요약, 고른 노드의 ITEM 만 (트리 · 서머리카드)">간략</button></span>' +
+      '<button type="button" role="radio" data-amode="full" title="전체 — 모든 ITEM 하나씩 (카드 · 목록)">전체</button>' +
+      '<button type="button" role="radio" data-amode="brief" title="묶음 — ITEM 이름의 갈래로 묶어 보기, 고른 묶음의 ITEM 만 (트리 · 카드)">묶음</button></span>' +
       '<span class="amode asub" role="radiogroup" aria-label="하위 보기"></span>';
     head.insertBefore(w, head.querySelector(".vstat")); this.sub = w.querySelector(".asub");
+    for (var tn = head.firstChild; tn; tn = tn.nextSibling) if (tn.nodeType === 3 && tn.nodeValue.trim() === "카드 서머리") { tn.nodeValue = "ITEM"; break; }   // 2026-12-09 쉬운 말: 카드 서머리 → ITEM
     w.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b) return;
       if (b.dataset.amode) self.setMode(b.dataset.amode); else if (b.dataset.sub) self.setSub(b.dataset.sub);
     });
   }
   AViewBar.SUBS = {
-    full: [["cards", "서머리카드", "모든 ITEM 의 서머리 카드"], ["list", "리스트", "모든 ITEM 목록 + 고급 검색(AND , & · OR @ |) · 행을 누르면 B 가 그 ITEM 으로 이동"]],
-    brief: [["tree", "트리", "ITEM 이름 트리 요약 — 노드를 누르면 그 노드의 ITEM 만(A 서머리카드 · B)"], ["cards", "서머리카드", "트리에서 고른 노드의 ITEM 서머리 카드(노드 없으면 전체) · " + (SIG ? "유의차" : "패턴차") + " 큰 순"]]
+    full: [["cards", "카드", "모든 ITEM 의 카드"], ["list", "목록", "모든 ITEM 목록 · 행을 누르면 B 가 그 ITEM 으로 이동"]],
+    brief: [["tree", "트리", "ITEM 이름 갈래 트리 — 묶음을 누르면 그 묶음의 ITEM 만(A 카드 · B)"], ["cards", "카드", "트리에서 고른 묶음의 ITEM 카드(묶음 없으면 전체) · " + (SIG ? "유의차" : "패턴차") + " 큰 순"]]
   };
   AViewBar.prototype.subKey = function () { var dstate = this.deps.store.data; return dstate.amode === "brief" ? "bsub" : "fsub"; };
+  AViewBar.prototype.flat = function () { var t = this.deps.brief && this.deps.brief.tree;      // 묶을 갈래가 없음(모든 ITEM 이 단독) → 트리 보기 숨김(2026-12-09)
+    return !!t && t.root.children.every(function (c) { return c.path === ItemTree.SOLO_PATH; }); };
   AViewBar.prototype.shows = function () { var dstate = this.deps.store.data;                    // 보일 본문: "cards" | "tree" | "list"
-    return dstate.amode === "brief" ? (dstate.bsub === "tree" ? "tree" : "cards") : (dstate.fsub === "list" ? "list" : "cards");
+    return dstate.amode === "brief" ? (dstate.bsub === "tree" && !this.flat() ? "tree" : "cards") : (dstate.fsub === "list" ? "list" : "cards");
   };
   AViewBar.prototype.setMode = function (m) { var store = this.deps.store;                // 전수 ↔ 간략: 노드 필터·정렬이 바뀌므로 목록 다시
     store.set({ amode: m });
@@ -2176,9 +2179,11 @@
     var p = {}; p[this.subKey()] = s; store.set(p);
   };
   AViewBar.prototype.apply = function () { var dstate = this.deps.store.data;
-    var V = this.V, s = this.shows(), cur = dstate[this.subKey()];
+    var V = this.V, s = this.shows(), cur = dstate[this.subKey()], flat = this.flat();
+    if (flat && dstate.amode === "brief") cur = "cards";
     $$(".amode:not(.asub) button", this.el).forEach(function (x) { x.setAttribute("aria-checked", String(x.dataset.amode === dstate.amode)); });
-    this.sub.innerHTML = AViewBar.SUBS[dstate.amode].map(function (t) { return '<button type="button" role="radio" data-sub="' + t[0] + '" aria-checked="' + (t[0] === cur) + '" title="' + t[2] + '">' + t[1] + "</button>"; }).join("");
+    this.sub.innerHTML = AViewBar.SUBS[dstate.amode].filter(function (t) { return !(flat && t[0] === "tree"); }).map(function (t) { return '<button type="button" role="radio" data-sub="' + t[0] + '" aria-checked="' + (t[0] === cur) + '" title="' + t[2] + '">' + t[1] + "</button>"; }).join("");
+    this.sub.hidden = this.sub.children.length < 2;            // 고를 것이 하나뿐이면(묶음 · 갈래 없음) 하위 전환 숨김
     V.T.aBody.hidden = s !== "cards"; V.T.body.hidden = s !== "tree"; V.L.el.hidden = s !== "list";
     V.T.applyMode(); V.T.renderCrumb();
     if (s === "list") V.L.render();
