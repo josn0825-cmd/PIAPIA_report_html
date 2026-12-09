@@ -551,3 +551,11 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .rk-diag.rk-fold.open > :first-child::after { content: " ▾"; }
 .rk-diag.rk-fold:not(.open) #diag-out { display: none; }
 
+
+/* 2026-12-09 B 그리드: gA · gB 맵 아래 색 범위 한 줄(두 맵 공통, 색 스케일 옵션 따라 p1~p99 · ±3σ · 분위) — 그림 높이는 그대로 두고 아래 한 줄 */
+.wcard .gpair.gsr { grid-template-rows: minmax(0, 1fr) auto; }
+.wcard .gpair.gsr > figure { grid-row: 1; }
+.wcard .gsrng { grid-row: 2; grid-column: 1 / span 2; display: flex; align-items: center; justify-content: center; gap: 6px; height: 14px; margin-top: -4px; font-size: 10px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 0; }
+.wcard .gsrng > span:not(.gsleg) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wcard .gsrng .gsleg { display: flex; flex: 0 1 220px; min-width: 48px; }
+.wcard .gsrng .gsleg i { flex: 1 1 0; height: 8px; }

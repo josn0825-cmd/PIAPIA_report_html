@@ -885,13 +885,19 @@
   CardTemplate.prototype.bodyB = function (k, p) { var dstate = this.deps.store.data; var self = this; // diff map / diff plot 은 사이드바 옵션(기본 ON)
     var t = dstate.tab;
     if (t === "sig") return '<div class="sgb"></div>';          // 판정 탭: 본문은 CardFiller 가 SIG.panelEl 로 채움
-    if (t === "grids") return '<div class="gpair' + (dstate.dmap ? " g3" + (SIG ? " sgd" : "") : "") + '"><figure><figcaption>' + GR[0] + "</figcaption>" + CardTemplate.cv("grid", k, p, 0, true) + "</figure><figure><figcaption>" + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 1, true) + "</figure>" +
+    if (t === "grids") return '<div class="gpair gsr' + (dstate.dmap ? " g3" + (SIG ? " sgd" : "") : "") + '"><figure><figcaption>' + GR[0] + "</figcaption>" + CardTemplate.cv("grid", k, p, 0, true) + "</figure><figure><figcaption>" + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 1, true) + "</figure>" + '<div class="gsrng"></div>' +
       (dstate.dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, true) + "</figure>" + CardTemplate.SGDSC : "") + "</div>";
     var kind = t === "ec3" ? "ec" : "sc", main = CardTemplate.cv(kind, k, p, undefined, true, t);
     if (!(dstate.dplot && kind === "sc")) return '<div class="chart">' + main + "</div>";
     return '<div class="spair"><figure><figcaption>' + GR[0] + " · " + GR[1] + "</figcaption>" + main + '</figure><figure class="diff"><figcaption title="기준 = 대조군 ' + esc(GR[REF]) + '">' + CardTemplate.DTAG + "중심 맞춤 비교" +
       '<span class="dleg" title="아래 띠: 구간별 gA − gB(중심 맞춤 후). 회색 = gB 1σ 안(정상), 주홍 = gB 1σ 밖, ◆ = 산포(σ 비) 차">띠: <i class="sw"></i>1σ 밖 · ◆ 산포</span>' +
       '<span class="dz">' + self.dzCap(k, t) + "</span></figcaption>" + CardTemplate.cv("sd", k, p, undefined, true, t) + "</figure></div>"; };
+  /* B 그리드 gA · gB 맵 아래 색 범위(지금 색 스케일 옵션 기준, 두 맵 공통): 고정 = p1 ~ p99 원값 · z = ±3σ · 분위 = 10단계 → [안쪽 HTML, 도움말] */
+  CardTemplate.prototype.rangeB = function (k) { var dstate = this.deps.store.data, m = M.metrics[k], sc = dstate.scale, cols = Palette.SEQ, l, r, tip;
+    if (sc === "z") { var sd = m.std || 1; cols = Palette.DIV; l = "−3σ " + fmt(m.mean - 3 * sd); r = fmt(m.mean + 3 * sd) + " +3σ"; tip = "색 = z 점수 −3σ ~ +3σ (metric 평균 " + fmt(m.mean) + " · σ " + fmt(sd) + ")"; }
+    else if (sc === "quantile") { l = "하위"; r = "상위"; tip = "색 = 분위 10단계 (그 metric 전체 슬롯 기준)"; }
+    else { l = "p1 " + fmt(m.dlo); r = fmt(m.dhi) + " p99"; tip = "색 = " + GR[0] + " · " + GR[1] + " 공통 범위 원값 p1 ~ p99 (밖은 끝 색)"; }
+    return ['<span>' + esc(l) + '</span><span class="gsleg" aria-hidden="true">' + cols.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("") + "</span><span>" + esc(r) + "</span>", tip]; };
   CardTemplate.prototype.selInfo = function (k, p) { var data = this.deps.data, selection = this.deps.selection;
     var self = this;
     var S = selection.of(k, p); if (!S) return "";
@@ -918,6 +924,7 @@
     if (el._sel) el._sel.innerHTML = tpl.selInfo(k, p);
     if (el._mtr) el._mtr.innerHTML = tpl.mtrA(k);
     $$(".dz", el).forEach(function (z) { z.textContent = tpl.dzCap(k, dstate.tab); });
+    $$(".gsrng", el).forEach(function (z) { var g = tpl.rangeB(k); z.innerHTML = g[0]; z.title = g[1]; });   // gA · gB 색 범위
     $$(".fcap", el).forEach(function (z) { z.textContent = "(" + FAC[frameIndex.facIdx()].name + ")"; });
     el._cv.forEach(function (c) { c.dataset.mk = k; c.dataset.p = p; if (!isA && c.dataset.tab !== undefined) c.dataset.tab = dstate.tab; c.dataset.dirty = "1"; });   // A 미니 산점은 탭 고정
     el.setAttribute("aria-label", pLab(p, " ") + M.metrics[k].key);
@@ -1159,12 +1166,12 @@
     var R = el.getBoundingClientRect(), S = 2, out = document.createElement("canvas"); out.width = Math.ceil(R.width) * S; out.height = Math.ceil(R.height) * S;
     var g = out.getContext("2d"); g.scale(S, S); g.fillStyle = theme.css("--card"); g.fillRect(0, 0, R.width, R.height);
     cvs.forEach(function (c) { var r = c.getBoundingClientRect(); g.drawImage(c, r.left - R.left, r.top - R.top, r.width, r.height); });
-    $$(".nm, figcaption, .mtr, .badge, .ftag, .xtag, .selinfo, .rank, .dtag, .dz, .sgdsc", el).forEach(function (t) {
+    $$(".nm, figcaption, .mtr, .badge, .ftag, .xtag, .selinfo, .rank, .dtag, .dz, .sgdsc, .gsrng", el).forEach(function (t) {
       var cs = getComputedStyle(t);
       if (/badge|ftag|xtag|rank|dtag/.test(t.className)) { var r = t.getBoundingClientRect(); g.fillStyle = cs.backgroundColor; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); }
       g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; g.fillStyle = cs.color; g.textBaseline = "middle";
       Array.prototype.forEach.call(t.childNodes, function (n) { if (n.nodeType !== 3 || !n.textContent.trim()) return; var rg = document.createRange(); rg.selectNodeContents(n); var q = rg.getBoundingClientRect(); g.fillText(n.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
-      if (t.classList.contains("sgdsc")) $$("span, i", t).forEach(function (s) { var q = s.getBoundingClientRect(), c2 = getComputedStyle(s);   // DIFF 색 눈금: 칸 색 · 글
+      if (t.classList.contains("sgdsc") || t.classList.contains("gsrng")) $$("span, i", t).forEach(function (s) { var q = s.getBoundingClientRect(), c2 = getComputedStyle(s);   // DIFF 색 눈금: 칸 색 · 글
         if (s.tagName === "I") { g.fillStyle = c2.backgroundColor; g.fillRect(q.left - R.left, q.top - R.top, q.width, q.height); }
         else if (!s.children.length) { g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(s.textContent, q.left - R.left, q.top - R.top + q.height / 2); } });
       $$("b, span.mk, span.fcap", t).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
