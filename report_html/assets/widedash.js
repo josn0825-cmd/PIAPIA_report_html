@@ -1,0 +1,2357 @@
+/* widedash.js — 대규모(metric 수천 개) 분석 대시보드. 카드 = partition × metric(예: 16 × 2,188 = 35,008장), A·B 가상 스크롤.
+   데이터: #mx-manifest(목차·스칼라 통계만) + frame 청크(슬롯 공통 열 + 구분인자별 S02 x) + metric 묶음 청크(필요할 때만 로드, LRU).
+   행 = 슬롯(partition·group·slot_x·slot_y). 구분인자 반복 행은 빌드에서 1행으로 합쳐짐(평가항목 값 동일).
+   청크 위치: 파일(<script src>) 또는 HTML 인라인(<script type="application/octet-stream" id="mxc-…">).
+   셸 계약(window.RK)은 최종 가이드 4.2 와 같다. shell.js 다음, RK.start() 앞에 로드. */
+(function () {
+  "use strict";
+  var RK = window.RK, $ = RK.$, $$ = RK.$$;
+  var M = window.MX_MANIFEST || JSON.parse($("#mx-manifest").textContent), C = M.chunks;   // 외부 data/manifest.js 우선, 없으면 내장
+  var NP = M.partitions.length, NM = M.metrics.length, NULL16 = 65535, GR = M.groups;
+  /* ITEM 모드: partition 이 1개 = 모든 ITEM 이 같은 슬롯 좌표계(사내 구조: 사내 partition 1개 = 평가 ITEM 1개 → 여기선 metric 이 ITEM).
+     카드 = ITEM. partition 표시(카드 머리 · 필터 · 정렬 · 간략 막대 · 산점 문구)는 숨김. partition 이 여러 개면 기존 동작 그대로 */
+  var ONEP = NP === 1;
+  /* 선별 결과(sig.js → sigscreen.js 가 시작 전에 만든 RK.sig, ITEM 모드만): 있으면 패턴차 대신 유의차(판정 · 순서)를 쓴다. 없으면 모두 지금 식.
+     SL = 표준 단계 결과(vd 판정 0–4 · best · est · ord · pos · rank) */
+  var SIG = ONEP && RK.sig && RK.sig.n === NM ? RK.sig : null, SL = SIG ? SIG.level(SIG.L0) : null;
+  var SG_CHIP = '<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg>';   // PIAPIA 아이콘(칩, 변마다 다리 3개, 가운데 R · G · B 세 줄) — 트리의 추천 수 앞
+  function sigIc(v) { return '<span class="sg-ic" style="color:var(' + SIG.VI[v].v + ')" aria-hidden="true">' + SIG.VI[v].ic + "</span>"; }
+  function pLab(p, sep) { return ONEP ? "" : M.partitions[p].id + (sep || ""); }   // 문구용 partition 이름(ITEM 모드면 빈 문자열)
+  var esc = RK.esc;
+  function fmt(v) { return v === null || v === undefined || isNaN(v) ? "—" : (Math.abs(v) >= 1000 ? v.toFixed(0) : String(+(+v).toPrecision(4))); }
+
+  /* ================= 이벤트 · 상태 저장소 =================
+     상태를 바꾸는 곳은 저장소 메서드뿐. 저장소는 "바뀌었다"만 알리고(Emitter), 화면 갱신은 Refresher(갱신 표)가 맡는다 */
+  function Emitter() { this.h = {}; this.tags = {}; }          // tags = 이벤트별 리스너 꼬리표(등록 순서 계측 · debug().listeners)
+  Emitter.prototype.on = function (type, fn, tag) { (this.h[type] = this.h[type] || []).push(fn); (this.tags[type] = this.tags[type] || []).push(tag || "?"); return this; };
+  Emitter.prototype.emit = function (type, ev) { var a = this.h[type]; if (a) for (var i = 0; i < a.length; i++) a[i](ev || {}); };   // 등록 순서대로 동기 실행
+
+  /* 대시보드 저장 상태(localStorage "rk-wdash:<id>"). 읽기 = data(별칭 dstate), 쓰기 = set(patch) → 바뀐 키만 저장 + "change" { keys } 알림 */
+  function DashStore(key, bus) { this.key = key; this.bus = bus; this.data = DashStore.defaults(); this.load(); }
+  DashStore.KEY = "rk-wdash:" + ((document.querySelector('meta[name="rk-report-id"]') || {}).content || "sample");   // 리포트별 저장 키
+  DashStore.defaults = function () {
+    return { tab: "grids", sort: "pm", q: "", part: "", fac: "", st: {}, af: false, exS: {}, exG: [], aWidth: "", scale: "clamp", mode: "raw", dmap: true, dplot: true,
+      amode: "full", fsub: "cards", bsub: "tree", node: "", topen: [], tchk: false, tfold: false, tclu: false, tsort: "score", tq: "" };   // A 보기: 전수/간략 · 전수 하위(서머리카드/리스트) · 간략 하위(트리/서머리카드) · 선택 노드 · 펼친 노드 · 칩 · 정렬 · 검색
+  };
+  DashStore.ONE_OF = { sort: ["pm", "mp", "drank", "status"], tab: ["grids", "sc1", "sc2", "ec3"].concat(SIG ? ["sig"] : []), scale: ["clamp", "quantile", "z"], mode: ["raw", "tile"],
+    amode: ["full", "brief"], fsub: ["cards", "list"], bsub: ["tree", "cards"], tsort: ["score", "name"] };   // 허용값 밖 → 기본값
+  DashStore.TYPES = { dmap: "boolean", dplot: "boolean", tchk: "boolean", tfold: "boolean", tclu: "boolean", node: "string", tq: "string" };   // 타입이 다르면 기본값
+  DashStore.prototype.load = function () { try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key) || "{}")); } catch (e) { } this.validate(); };
+  DashStore.prototype.validate = function () {
+    var d = this.data, def = DashStore.defaults();
+    Object.keys(DashStore.ONE_OF).forEach(function (k) { if (DashStore.ONE_OF[k].indexOf(d[k]) < 0) d[k] = def[k]; });
+    Object.keys(DashStore.TYPES).forEach(function (k) { if (typeof d[k] !== DashStore.TYPES[k]) d[k] = def[k]; });
+    if (!d.st || typeof d.st !== "object") d.st = {};
+    if (!d.exS || typeof d.exS !== "object" || Array.isArray(d.exS)) d.exS = {};
+    if (!Array.isArray(d.exG)) d.exG = [];
+    if (!Array.isArray(d.topen)) d.topen = [];
+  };
+  DashStore.prototype.forItemMode = function () { this.data.part = ""; if (this.data.sort === "mp") this.data.sort = "pm"; };   // ITEM 모드: partition 필터 · metric→partition 정렬 없음
+  DashStore.prototype.dropMissingNode = function (tree) { if (this.data.node && !tree.get(this.data.node)) this.data.node = ""; };   // 재빌드로 없어진 노드
+  DashStore.prototype.set = function (patch) {
+    var keys = {}, n = 0;
+    for (var k in patch) if (this.data[k] !== patch[k]) { this.data[k] = patch[k]; keys[k] = true; n++; }
+    if (n) { this.save(); this.bus.emit("change", { keys: keys }); }
+    return n > 0;
+  };
+  DashStore.prototype.quiet = function (k, v) { this.data[k] = v; };   // 저장·알림 없이(드래그 중 너비 — 끝날 때 save)
+  DashStore.prototype.save = function () { RK.save(); RK.syncOpts(); };   // 셸 저장(모든 모듈 상태) + 옵션 표시 점
+
+  /* 판정(metric 단위): 저장값(dstate.st) 우선, 없으면 빌드 초기값(M.status0), 그 외 pending. ver = 판정 버전(간략 집계 캐시는 StatusVersions 가 노드 · 뷰 소속 단위로 따로 셈). 변경 알림 = "status" { k, prev, next }
+     set 은 같은 판정이면 저장 · 알림 없이 false, 바뀌면 true */
+  function StatusStore(store, bus) { this.s = store; this.bus = bus; this.S0 = M.status0 || {}; this.ver = 0; }
+  StatusStore.LABEL = { pending: "PENDING", check: "CHECK", pass: "PASS" };
+  StatusStore.RANK = { pending: 0, check: 1, pass: 2 };
+  StatusStore.prototype.of = function (k) { var key = M.metrics[k].key, st = this.s.data.st, s = st.hasOwnProperty(key) ? st[key] : this.S0[key]; return StatusStore.RANK.hasOwnProperty(s) ? s : "pending"; };
+  StatusStore.prototype.set = function (k, s) {
+    var key = M.metrics[k].key, st = this.s.data.st, prev = this.of(k); if (prev === s) return false;
+    if (s === (this.S0[key] || "pending")) delete st[key]; else st[key] = s;   // 빌드 초기값과 같으면 저장 안 함
+    this.ver++; this.s.save(); this.bus.emit("status", { k: k, prev: prev, next: s }); return true;
+  };
+  StatusStore.prototype.counts = function () { var c = { pass: 0, check: 0, pending: 0 }; for (var k = 0; k < NM; k++) c[this.of(k)]++; return c; };
+
+
+  /* ================= 색 ================= */
+  /* 팔레트: SEQ = 원값 맵(고정 도메인·분위 등급) 쿨-웜(Moreland): 낮음 파랑 → 가운데 밝은 회색 → 높음 빨강 · DIV = 발산(0 중심): diff map · z 스케일.
+     색 LUT: 팔레트별 256단계 [r,g,b] 를 한 번 만들어 공유(슬롯마다 배열을 만들지 않음 → GC 부담 없음). 점마다 읽을 때는 루프 밖에서 lut() 로 꺼내 lutAt() */
+  function hex(c) { if (c.charAt(0) === "#") return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; var m = c.match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]]; }
+  function rampOf(P, t) { t = Math.max(0, Math.min(1, t)); var n = P.length - 1, f = t * n, i = Math.min(n - 1, Math.floor(f)), k = f - i, a = P[i], b = P[i + 1]; return [a[0] + (b[0] - a[0]) * k | 0, a[1] + (b[1] - a[1]) * k | 0, a[2] + (b[2] - a[2]) * k | 0]; }
+  function lutAt(L, t) { return L[t > 0 ? (t < 1 ? Math.round(t * 255) : 255) : 0]; }   // LUT 에서 t(0~1) 색
+  function Palette() { this.seq = Palette.SEQ.map(hex); this.div = Palette.DIV.map(hex); this.luts = new Map(); }
+  Palette.SEQ = ["#3b4cc0", "#5977e3", "#7b9ff9", "#9ebeff", "#c0d4f5", "#dddcdc", "#f2cbb7", "#f7ac8e", "#ee8468", "#d65244", "#b40426"];
+  Palette.DIV = ["#5e3c99", "#8e7cc3", "#cdc5e4", "#f7f7f7", "#fdd49e", "#fdae61", "#e66101"];
+  Palette.prototype.lut = function (P) { var L = this.luts.get(P); if (!L) { L = []; for (var i = 0; i < 256; i++) L.push(rampOf(P, i / 255)); this.luts.set(P, L); } return L; };
+  /* 테마 색 캐시: getComputedStyle 은 테마가 바뀔 때만(카드마다 부르면 문서 전체 스타일 재계산을 강제함). ver = 이미지 캐시 키의 테마 버전 */
+  function ThemeColors() { this.probe = document.createElement("i"); this.probe.style.display = "none"; document.body.appendChild(this.probe); this.col = {}; this.hexc = {}; this.ver = 0; this.theme = null; }
+  ThemeColors.prototype.css = function (n) { var c = this.col[n]; if (c === undefined) { this.probe.style.color = "var(" + n + ")"; c = this.col[n] = getComputedStyle(this.probe).color; } return c; };
+  ThemeColors.prototype.hex = function (n) { return this.hexc[n] || (this.hexc[n] = hex(this.css(n))); };
+  ThemeColors.prototype.sync = function () { var t = document.documentElement.dataset.theme || ""; if (t !== this.theme) { this.theme = t; this.col = {}; this.hexc = {}; this.ver++; } };
+  // 작은 LRU: Map 의 삽입 순서 = 오래된 순. maxN(개수) 또는 maxBytes(바이트) 넘으면 오래된 것부터 버림
+  function Lru(maxN, maxBytes) { this.m = new Map(); this.maxN = maxN || 1e9; this.maxB = maxBytes || 1e15; this.bytes = 0; }
+  Lru.prototype.get = function (k) { var e = this.m.get(k); if (e === undefined) return undefined; this.m.delete(k); this.m.set(k, e); return e.v; };
+  Lru.prototype.set = function (k, v, b) {
+    var old = this.m.get(k); if (old) { this.bytes -= old.b; this.m.delete(k); }
+    this.m.set(k, { v: v, b: b || 0 }); this.bytes += b || 0;
+    while (this.m.size > this.maxN || this.bytes > this.maxB) { var f = this.m.keys().next().value, e = this.m.get(f); this.bytes -= e.b; this.m.delete(f); }
+    return v;
+  };
+  Lru.prototype.clear = function () { this.m.clear(); this.bytes = 0; };
+  Lru.prototype.has = function (k) { return this.m.has(k); };                              // 순서를 바꾸지 않는 확인
+
+  /* ================= 청크 로드: MX.chunk(id, b64) — file:// 에서 <script src> 로 ================= */
+  /* 일괄 로드(사내 방식): 페이지가 부트스트랩으로 window.MX = { _raw: {이미 받은 청크}, _pending: {받는 중인 청크 id: 1} } 를 먼저 만들 수 있다.
+     _pending 청크는 페이지의 로더가 <script src> 로 넣으므로 여기서 다시 요청하지 않고 도착(MX.chunk)을 기다린다. */
+  var MXG = window.MX = window.MX || {}, waiters = {}, raw = MXG._raw || (MXG._raw = {}), PEND = MXG._pending || null, PEND_N = PEND ? Object.keys(PEND).length : 0;
+  /* 청크 로더: 내장(inline) · 미리 받은 것(MX._raw) · 받는 중(MX._pending, 페이지 로더가 넣음) · <script src>(필요할 때). base64 → gzip 해제 → 형식별 배열.
+     MX.chunk(id, b64) 콜백은 생성 때 등록(외부 청크 스크립트가 부름). 받는 중 청크가 모두 오면 onAll() */
+  function ChunkLoader(C, mxg, waiters, raw, pend, pendN) {
+    var self = this; this.C = C; this.waiters = waiters; this.raw = raw; this.pend = pend; this.pendN = pendN; this.onAll = function () { };
+    mxg.chunk = function (id, b64) {
+      raw[id] = b64; (waiters[id] || []).forEach(function (f) { f(); }); delete waiters[id];
+      if (pend && pend[id]) { delete pend[id]; var left = Object.keys(pend).length; self.status(left ? "데이터 수신 " + (pendN - left) + "/" + pendN : ""); if (!left) { performance.mark("data-end"); self.onAll(); } }
+    };
+    if (pendN) setTimeout(function () { if (Object.keys(pend).length) self.status("데이터 수신 " + (pendN - Object.keys(pend).length) + "/" + pendN); }, 0);
+  }
+  // 조각 디코드: base64 를 1M 글자(4의 배수) 조각으로 나눠 조각마다 한 작업(setTimeout)씩 해독 → gzip 스트림에 흘려 넣음.
+  // 묶음 하나(수 MB)를 한 번에 풀 때 생기던 50~90ms 멈춤을 수 ms 단위로 쪼갬(그 사이 화면 그리기·스크롤 처리)
+  ChunkLoader.SEG = 1 << 20;
+  ChunkLoader.CTOR = { uint8: Uint8Array, uint16: Uint16Array, int16: Int16Array, uint32: Uint32Array };
+  ChunkLoader.prototype.status = function (t) { $$(".vstat").forEach(function (s) { if (!s.classList.contains("bad")) s.textContent = t; }); };
+  ChunkLoader.prototype.error = function (e) { $$(".vstat").forEach(function (s) { s.textContent = "⚠ " + e.message; s.classList.add("bad"); }); };
+  ChunkLoader.prototype.inflate = function (b64) {
+    var pos = 0, SEG = ChunkLoader.SEG;
+    var rs = new ReadableStream({ pull: function (ctl) {
+      return new Promise(function (res) { setTimeout(function () {
+        if (pos >= b64.length) { ctl.close(); return res(); }
+        var s = atob(b64.slice(pos, pos + SEG)), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        pos += SEG; ctl.enqueue(u); res();
+      }, 0); });
+    } });
+    return new Response(rs.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  };
+  ChunkLoader.prototype.load = function (id) {
+    var self = this, C = this.C, raw = this.raw, waiters = this.waiters, PEND = this.pend;
+    return new Promise(function (res, rej) {
+      var c = C[id]; if (!c) return rej(new Error("매니페스트에 청크 없음: " + id));
+      var done = function () { var b = raw[id]; delete raw[id]; self.inflate(b).then(function (buf) {     // base64 문자열은 디코드 후 바로 버림(메모리)
+        var a = {}; Object.keys(c.buffers).forEach(function (k) { var d = c.buffers[k]; a[k] = new ChunkLoader.CTOR[d[0]](buf, d[1], d[2]); }); res(a); }, rej); };
+      if (raw[id]) return done();
+      if (c.inline) { var el = document.getElementById(c.inline); if (!el) return rej(new Error("인라인 데이터 없음: " + c.inline)); raw[id] = el.textContent.trim(); return done(); }   // 소용량: HTML 안
+      (waiters[id] = waiters[id] || []).push(done);
+      if (PEND && PEND[id]) return;                          // 일괄 로드 중: 페이지 로더가 이미 넣음 → 도착하면 MX.chunk 가 done 호출
+      var sc = document.createElement("script"); sc.src = c.src;
+      sc.onerror = function () { rej(new Error("데이터 파일을 찾을 수 없음: " + c.src + " (HTML 과 assets 폴더를 함께 두세요)")); };
+      sc.onload = function () { sc.remove(); };
+      document.head.appendChild(sc);
+    });
+  };
+
+  /* 데이터 저장소: frame(F: p g sx sy f0 f1 …, 구분인자별 S02 x) + metric 묶음(bun) · 로드 중(pend) · LRU.
+     모든 청크가 페이지에 있으면(인라인 · 미리 받음 · 받는 중) = 일괄 로드(ALL) → 묶음을 버리지 않음(버리면 수 MB 스크립트를 다시 읽어야 함). 레이지 로드일 때만 묶음 캐시 12개.
+     화면 카드의 묶음은 버리지 않음 — isPinned(b) 는 화면을 아는 쪽이 주입. 묶음이 오면 bus "bundle" */
+  function DataStore(loader, bus) {
+    var self = this, raw = loader.raw, PEND = loader.pend;
+    this.loader = loader; this.bus = bus; this.F = null; this.ready = null; this.onFrame = function () { };
+    this.ALL = Object.keys(C).every(function (id) { return !!(raw[id] || C[id].inline || (PEND && PEND[id])); });
+    this.bun = {}; this.pend = {}; this.lru = []; this.lruMax = this.ALL ? Infinity : 12; this.nb = Math.ceil(NM / M.bundleSize); this.preT = 0;
+    this.isPinned = function () { return false; };
+    loader.onAll = function () { self.preload(); };
+  }
+  DataStore.bid = function (b) { return "b" + ("000" + b).slice(-4); };
+  /* 선디코드: 일괄 로드면 데이터 도착 + frame 준비 후, 남은 묶음을 한 개씩(사이에 쉼) 미리 풀어 둔다 → 스크롤 중 디코드 멈춤 없음.
+     화면에 필요한 묶음은 metric() 이 먼저 요청하므로 순서와 무관하게 먼저 풀림 */
+  DataStore.prototype.preload = function () {
+    var self = this, BUN = this.bun, BUNP = this.pend, NB = this.nb, PEND = this.loader.pend;
+    if (!this.ALL || this.preT || !this.F || (PEND && Object.keys(PEND).length)) return; this.preT = 1;
+    var b = 0;
+    (function next() {
+      while (b < NB && BUN[b]) b++;
+      var n = 0; for (var i = 0; i < NB; i++) if (BUN[i]) n++;
+      if (b >= NB) { self.loader.status(""); performance.mark("decode-end"); return; }
+      self.loader.status("데이터 준비 " + n + "/" + NB);
+      self.metric(b * M.bundleSize); var pr = BUNP[b];
+      (pr || Promise.resolve()).then(function () { setTimeout(next, 0); }, function () { });
+    })();
+  };
+  DataStore.prototype.metric = function (k) {                // 있으면 Uint16Array, 없으면 null + 로드 시작(완료되면 그 metric 카드 다시 그림)
+    var self = this, b = bundleOf(k), BUN = this.bun, BUNP = this.pend, LRU = this.lru;
+    if (BUN[b]) { var i = LRU.indexOf(b); if (i >= 0) LRU.splice(i, 1); LRU.push(b); return BUN[b]["m" + k]; }
+    if (!BUNP[b]) BUNP[b] = this.loader.load(DataStore.bid(b)).then(function (a) {
+      BUN[b] = a; delete BUNP[b]; LRU.push(b);
+      for (var n = LRU.length; LRU.length > self.lruMax && n > 0; n--) { var old = LRU.shift(); if (!self.isPinned(old)) delete BUN[old]; else LRU.push(old); }   // 한 바퀴만 돎: 남은 묶음이 전부 화면 고정이면 상한 초과를 허용(고정 묶음을 돌려 넣기만 하면 끝나지 않으므로)
+      self.bus.emit("bundle", { b: b });                                // 그 묶음 카드 다시 그림 · 간략 점수·맵 갱신(Refresher)
+    }, function (e) { delete BUNP[b]; self.loader.error(e); });
+    return null;
+  };
+  DataStore.prototype.loadFrame = function () {              // frame 1번 로드 → onFrame(짝 표) → dash-ready → 300ms 뒤 선디코드(첫 화면을 먼저 그림)
+    var self = this;
+    if (!this.ready) this.ready = this.loader.load("frame").then(function (a) { self.F = a; self.onFrame(); document.documentElement.classList.add("dash-ready"); performance.mark("frame-ready"); setTimeout(function () { self.preload(); }, 300); }, function (e) { self.loader.error(e); });
+    return this.ready;
+  };
+  function bundleOf(k) { return Math.floor(k / M.bundleSize); }
+  function deq(q, k) { var m = M.metrics[k]; return q === NULL16 ? NaN : m.lo + q / (NULL16 - 1) * (m.hi - m.lo); }
+  var FAC = M.factors;
+
+  /* frame 색인: PAIR[r] = 다른 그룹의 같은 슬롯 행(없으면 -1, frame 로드 후 1번) · 구분인자(저장값 = 구분인자 이름, 재빌드에도 유지) */
+  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.buildPairs(); }; }
+  FrameIndex.prototype.buildPairs = function () {
+    var F = this.data.F, PAIR = this.PAIR = new Int32Array(M.rows).fill(-1);   // 짝 찾기 = partition 격자 정수 인덱스(문자열 키 Map 대신; 행 수만큼 문자열 생성 제거)
+    M.partitions.forEach(function (P) {
+      var W = P.x1 - P.x0 + 1, ix = new Int32Array(W * (P.y1 - P.y0 + 1)).fill(-1), r;
+      for (r = P.r0; r < P.gs; r++) ix[(F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)] = r;
+      for (r = P.gs; r < P.r1; r++) { var a = ix[(F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)]; if (a >= 0) { PAIR[a] = r; PAIR[r] = a; } }
+    });
+  };
+  FrameIndex.prototype.facIdx = function () { var dstate = this.deps.store.data; for (var i = 0; i < FAC.length; i++) if (FAC[i].name === dstate.fac) return i; return 0; };
+  FrameIndex.prototype.x2arr = function () { return this.data.F["f" + this.facIdx()]; };
+  FrameIndex.prototype.x2f = function () { var f = FAC[this.facIdx()]; return function (q) { return q === NULL16 ? NaN : f.lo + q / (NULL16 - 1) * (f.hi - f.lo); }; };   // S02 x 변환(점 루프 밖에서 1번 만듦)
+
+  /* ================= 제외(행 단위) — 단일 = 그 metric 만, 글로벌 = 모든 metric·모든 partition 의 같은 (slot_x, slot_y) =================
+     저장 키: 단일 "P03|gA|x,y"(metric 키별 목록), 글로벌 "x,y". 좌표 문자열이라 재빌드해도 위치 유지. 화면 표시만(빌드 통계·순위는 그대로) */
+  /* 버전: v = 아무 제외 변경마다(노드 단위 집계용) · vg = 글로벌 제외 변경/전체 초기화 · vk[k] = 그 ITEM 의 단일 제외 변경.
+     ITEM 별 캐시·이미지 키는 ver(k) = vg.vk[k] → 단일 제외는 그 ITEM 카드만 다시 그림. 변경 알림 = "exclusion" { k: ITEM | null(글로벌·전체) } */
+  function ExclusionStore(store, frame, bus) { this.s = store; this.fr = frame; this.bus = bus; this.v = 0; this.vg = 0; this.vk = {}; this.cache = new Lru(64); this.zero = null; }   // cache = metric 별 마스크 64개
+  ExclusionStore.prototype.ver = function (k) { return this.vg + "." + (this.vk[k] || 0); };
+  ExclusionStore.prototype.anyVer = function () { return this.v; };
+  ExclusionStore.prototype.rowKey = function (F, r) { return M.partitions[F.p[r]].id + "|" + GR[F.g[r]] + "|" + F.sx[r] + "," + F.sy[r]; };   // 단일 제외 저장 키 "P03|gA|x,y"
+  ExclusionStore.prototype.mask = function (k) {                // Uint8Array(행): 0 표시, 1 단일, 2 글로벌 — 읽기 전용(호출 측에서 고치지 않음)
+    var d = this.s.data, lst = d.exS[M.metrics[k].key];
+    if (!d.exG.length && !(lst && lst.length)) return this.zero || (this.zero = new Uint8Array(M.rows));   // 제외 없음 → 공유 0 배열(metric 마다 행 수만큼 새로 만들지 않음)
+    var key = k + "|" + this.ver(k), hit = this.cache.get(key); if (hit) return hit;
+    var F = this.fr(), one = {}, all = {}, n = M.rows, m = new Uint8Array(n);
+    (lst || []).forEach(function (s) { one[s] = 1; }); d.exG.forEach(function (s) { all[s] = 1; });
+    if (d.exG.length || Object.keys(one).length) for (var r = 0; r < n; r++) { if (all[F.sx[r] + "," + F.sy[r]]) m[r] = 2; else if (one[this.rowKey(F, r)]) m[r] = 1; }
+    return this.cache.set(key, m);
+  };
+  ExclusionStore.prototype.count = function (k, p) { var m = this.mask(k), P = M.partitions[p], c = 0; for (var r = P.r0; r < P.r1; r++) if (m[r]) c++; return c; };
+  ExclusionStore.prototype.total = function () { var d = this.s.data; return Object.keys(d.exS).reduce(function (a, k) { return a + d.exS[k].length; }, 0) + d.exG.length; };
+  ExclusionStore.prototype.hasSingle = function (k) { return !!this.s.data.exS[M.metrics[k].key]; };
+  ExclusionStore.prototype.apply = function (k, mask, global) {  // 드래그한 행(mask)을 제외에 더함(단일 = 그 metric, 글로벌 = 좌표)
+    var d = this.s.data, F = this.fr(), dst = global ? d.exG : (d.exS[M.metrics[k].key] = d.exS[M.metrics[k].key] || []), have = {}, ex = this.mask(k);
+    dst.forEach(function (s) { have[s] = 1; });
+    for (var r = 0; r < mask.length; r++) if (mask[r] && !ex[r]) { var s = global ? F.sx[r] + "," + F.sy[r] : this.rowKey(F, r); if (!have[s]) { dst.push(s); have[s] = 1; } }
+    this.changed(global ? null : k);
+  };
+  ExclusionStore.prototype.reset = function (k) { var d = this.s.data; if (k === null) { d.exS = {}; d.exG = []; } else delete d.exS[M.metrics[k].key]; this.changed(k); };   // null = 전체 초기화
+  ExclusionStore.prototype.changed = function (k) {             // 글로벌은 키가 모두 바뀌니 캐시를 비워 메모리 정리, 단일은 다른 ITEM 캐시를 그대로 둠
+    this.v++; if (k === null) { this.vg++; this.cache.clear(); } else this.vk[k] = (this.vk[k] || 0) + 1;
+    this.s.save(); this.bus.emit("exclusion", { k: k });
+  };
+
+  /* ================= auto-filter(카드 단위) — 중앙값 ± 10σ, σ = P5~P95 안 점들의 표준편차(n−1), 카드 partition 의 점(gA·gB · 제외 반영) 기준 ================= */
+  function prow(p, g) { var P = M.partitions[p]; return g === 0 ? [P.r0, P.gs] : g === 1 ? [P.gs, P.r1] : [P.r0, P.r1]; }   // partition 행 범위(그룹별 / 전체)
+  function AutoFilter(excl, bus) {                          // 카드 단위(partition × metric) 표시 범위. 캐시 = (metric, partition, 제외 버전) 512개
+    var c = this.c = new Lru(512); this.ex = excl;
+    bus.on("exclusion", function (e) { if (e.k === null) c.clear(); }, "AutoFilter");   // 글로벌 제외 · 전체 초기화 → 비움(Refresher 보다 먼저 등록)
+  }
+  AutoFilter.K = 10; AutoFilter.P_LO = .05; AutoFilter.P_HI = .95;   // 중앙값 ± K·σ, σ 는 P_LO~P_HI 안 점들로
+  AutoFilter.prototype.info = function (k, v, p) {
+    var key = k + "|" + p + "|" + this.ex.ver(k), hit = this.c.get(key); if (hit) return hit;
+    var ex = this.ex.mask(k), a = [], R = prow(p);
+    for (var r = R[0]; r < R[1]; r++) if (v[r] !== NULL16 && !ex[r]) a.push(v[r]);
+    var s = Uint16Array.from(a).sort();
+    function q(p) { if (!s.length) return 0; var x = (s.length - 1) * p, i = Math.floor(x); return deq(s[i], k) + (deq(s[Math.min(s.length - 1, i + 1)], k) - deq(s[i], k)) * (x - i); }
+    var med = q(.5), p5 = q(AutoFilter.P_LO), p95 = q(AutoFilter.P_HI), n = 0, mean = 0, m2 = 0, i, y;
+    for (i = 0; i < s.length; i++) { y = deq(s[i], k); if (y >= p5 && y <= p95) { n++; var d = y - mean; mean += d / n; m2 += d * (y - mean); } }   // Welford 한 번 순회
+    var sig = n > 1 ? Math.sqrt(m2 / (n - 1)) : 0, lo = sig > 0 ? med - AutoFilter.K * sig : -Infinity, hi = sig > 0 ? med + AutoFilter.K * sig : Infinity, kmin = Infinity, kmax = -Infinity, rem = 0;
+    for (i = 0; i < s.length; i++) { y = deq(s[i], k); if (y < lo || y > hi) rem++; else { if (y < kmin) kmin = y; if (y > kmax) kmax = y; } }
+    return this.c.set(key, { lo: lo, hi: hi, removed: rem, kmin: kmin, kmax: kmax });
+  };
+
+  /* ================= 선택(브러시) — 단일 = ITEM(metric) 별 행 마스크(그 ITEM 카드만) · 글로벌 = 드래그한 행의 (slot_x, slot_y) 좌표 →
+     모든 ITEM · 모든 partition · gA·gB 두 그룹의 같은 좌표(글로벌 제외와 같은 범위). 좌표 배치가 모든 ITEM 공통이라 행 마스크 하나를 공유.
+     우선순위: 그 ITEM 에 단일 선택이 있으면 단일, 없으면 글로벌. 둘 다 메모리에만(새로고침하면 해제)
+     글로벌 강조를 적용(결과 ≥ 1행)하면 단일 선택은 모두 버림(통일). 글로벌 뒤에 다시 단일 강조한 ITEM 은 단일 우선 ================= */
+  function SelectionStore(frame, bus) { this.fr = frame; this.bus = bus; this.one = {}; this.oneV = {}; this.g = null; this.gV = 0; }   // oneV[k] · gV = 선택 버전(이미지 캐시 키). 변경 알림 = "selection" { k, all }
+  SelectionStore.prototype.of = function (k, p) {              // 그 partition 에 선택 행이 있을 때만 강조(다른 partition 카드는 흐리게 하지 않음)
+    var S = this.one[k]; if (S) return S.parts[p] ? S : null;
+    return this.g && this.g.parts[p] ? this.g : null;
+  };
+  SelectionStore.prototype.ver = function (k) { return (this.oneV[k] || 0) + "g" + this.gV; };
+  SelectionStore.prototype.getOne = function (k) { return this.one[k] || null; };
+  SelectionStore.prototype.hasGlobal = function () { return !!this.g; };
+  SelectionStore.prototype.count = function () { return Object.keys(this.one).length + (this.g ? 1 : 0); };
+  SelectionStore.prototype.put = function (k, v) { if (v) this.one[k] = v; else delete this.one[k]; this.oneV[k] = (this.oneV[k] || 0) + 1; };
+  SelectionStore.prototype.setOne = function (k, v) { this.put(k, v); this.bus.emit("selection", { k: k, all: false }); };
+  SelectionStore.prototype.setGlobal = function (v) { this.g = v; this.gV++; this.bus.emit("selection", { k: null, all: true }); };
+  SelectionStore.prototype.applyGlobal = function (mask, add) {  // 드래그한 행들의 좌표 → 같은 좌표의 모든 행
+    var F = this.fr(), set = new Set(), n = M.rows, m = new Uint8Array(n), r, cnt = 0, parts = {}, G = this.g;
+    for (r = 0; r < n; r++) if (mask[r]) set.add((F.sx[r] + 32768) * 65536 + (F.sy[r] + 32768));
+    for (r = 0; r < n; r++) if (set.has((F.sx[r] + 32768) * 65536 + (F.sy[r] + 32768)) || (add && G && G.mask[r])) { m[r] = 1; cnt++; parts[F.p[r]] = 1; }
+    if (cnt) { var self = this; Object.keys(this.one).forEach(function (k) { self.put(+k, null); }); }   // 글로벌 적용 = 단일 선택 모두 버림(통일). 알림은 아래 1번
+    this.setGlobal(cnt ? { mask: m, n: cnt, parts: parts, global: true } : null);
+  };
+  SelectionStore.prototype.clear = function () {                // 단일 · 글로벌 모두 해제(알림 1번)
+    var self = this; Object.keys(this.one).forEach(function (k) { self.put(+k, null); }); this.g = null; this.gV++;
+    this.bus.emit("selection", { k: null, all: true });
+  };
+
+  /* ================= 맵 값 · 짝(diff) · 타일 · 추세선 — metric 별 LRU 캐시 =================
+     · diff = gA − gB, 짝 = 같은 partition · 같은 (slot_x, slot_y)
+     · 맵 표시: 원값 / 타일 중앙값(같은 partition·그룹·타일 슬롯 중앙값) · 색 스케일: 고정 도메인 / 분위 10등급 / z(발산) */
+  var HAS_T = !!(M.tiles && M.tiles.length);
+  function absQ(arr, p) { var a = []; for (var i = 0; i < arr.length; i++) if (!isNaN(arr[i])) a.push(Math.abs(arr[i])); if (!a.length) return 1; a.sort(function (x, y) { return x - y; }); return a[Math.min(a.length - 1, Math.floor(a.length * p))] || 1; }
+  function ValueModel(deps) { this.deps = deps; this.c = new Lru(96); this.gi = new Lru(64); }   // c = metric 별 값 배열(키에 맵 표시 포함) · gi = (partition, 그룹) → 격자 칸 → 행(타일 경계 · 호버)
+  ValueModel.prototype.raw = function (k, v) { var key = "r" + k, h = this.c.get(key); if (h) return h; var o = new Float32Array(v.length); for (var r = 0; r < v.length; r++) o[r] = deq(v[r], k); return this.c.set(key, o); };
+  ValueModel.prototype.tile = function (k, v) { var data = this.deps.data; var F = data.F;
+    var key = "t" + k, h = this.c.get(key); if (h) return h;
+    var raw = this.raw(k, v), NT = M.tiles.length, n = v.length, NJ = NP * 2 * NT, cnt = new Uint32Array(NJ), off = new Uint32Array(NJ + 1), id = new Int32Array(n), j, r;
+    for (r = 0; r < n; r++) { var t = F.t[r]; if (t === NULL16) { id[r] = -1; continue; } j = (F.p[r] * 2 + F.g[r]) * NT + t; id[r] = j; if (!isNaN(raw[r])) cnt[j]++; }   // ① 묶음(partition, 그룹, 타일)별 개수
+    for (j = 0; j < NJ; j++) off[j + 1] = off[j] + cnt[j];   // ② 시작 위치
+    var buf = new Float32Array(off[NJ]), fill = off.slice(0, NJ), mid = new Float32Array(NJ);
+    for (r = 0; r < n; r++) if (id[r] >= 0 && !isNaN(raw[r])) buf[fill[id[r]]++] = raw[r];   // ③ 값 채움
+    for (j = 0; j < NJ; j++) mid[j] = cnt[j] ? ValueModel.medianOf(buf.subarray(off[j], off[j + 1]).sort()) : NaN;   // ④ 묶음별 중앙값
+    var o = new Float32Array(n); for (r = 0; r < n; r++) o[r] = id[r] < 0 ? NaN : mid[id[r]];   // ⑤ 행 = 자기 묶음 중앙값
+    return this.c.set(key, o);
+  };
+  ValueModel.medianOf = function (s) { var h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };   // 정렬된 배열 → 중앙값(짝수 = 가운데 두 값 평균)
+  ValueModel.prototype.tileN = function (r) { var data = this.deps.data; var F = data.F; if (!HAS_T || F.t[r] === NULL16) return 0; var c = 0, P = M.partitions[F.p[r]]; for (var i = F.g[r] ? P.gs : P.r0; i < (F.g[r] ? P.r1 : P.gs); i++) if (F.t[i] === F.t[r]) c++; return c; };
+  ValueModel.prototype.mode = function (k, v) { var dstate = this.deps.store.data; return dstate.mode === "tile" && HAS_T ? this.tile(k, v) : this.raw(k, v); };
+  ValueModel.prototype.diff = function (k, v) { var data = this.deps.data, dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; var PAIR = frameIndex.PAIR; var F = data.F;                                  // gA 행 자리에 (gA − gB). 맵 표시(원값/타일 중앙값)를 따름
+    var key = "d" + k + dstate.mode, h = this.c.get(key); if (h) return h; var a = this.mode(k, v), o = new Float32Array(v.length).fill(NaN);
+    for (var r = 0; r < v.length; r++) if (F.g[r] === 0 && PAIR[r] >= 0) o[r] = a[r] - a[PAIR[r]];
+    return this.c.set(key, o);
+  };
+  ValueModel.prototype.diffDom = function (k, v) { var dstate = this.deps.store.data; var key = "D" + k + dstate.mode, h = this.c.get(key); return h !== undefined ? h : this.c.set(key, absQ(this.diff(k, v), .98)); };   // 차이 색 범위 ±p98|gA−gB|
+  ValueModel.prototype.qEdges = function (k, v) { var dstate = this.deps.store.data;                                    // 분위 등급 경계(그 metric 의 전체 슬롯 기준)
+    var key = "q" + k + dstate.mode, h = this.c.get(key); if (h) return h; var a = this.mode(k, v), s = [];
+    for (var i = 0; i < a.length; i++) if (!isNaN(a[i])) s.push(a[i]); s.sort(function (x, y) { return x - y; });
+    var e = []; for (var j = 1; j < 10; j++) e.push(s.length ? s[Math.floor(s.length * j / 10)] : 0); return this.c.set(key, e);
+  };
+  ValueModel.prototype.color = function (k, v) { var dstate = this.deps.store.data, palette = this.deps.palette;                                   // 행 → [r,g,b] | null(결측)
+    var m = M.metrics[k], vals = this.mode(k, v), LD = palette.lut(palette.div), LS = palette.lut(palette.seq);
+    if (dstate.scale === "z") return function (r) { var x = vals[r]; return isNaN(x) ? null : lutAt(LD, ((x - m.mean) / (m.std || 1) + 3) / 6); };
+    if (dstate.scale === "quantile") { var ed = this.qEdges(k, v); return function (r) { var x = vals[r]; if (isNaN(x)) return null; var b = 0; while (b < 9 && x >= ed[b]) b++; return lutAt(LS, b / 9); }; }
+    return function (r) { var x = vals[r]; return isNaN(x) ? null : lutAt(LS, (x - m.dlo) / ((m.dhi - m.dlo) || 1)); };
+  };
+  /* 선별 결과가 있으면 B DIFF 맵 = PIAPIA 차이 맵과 같은 그림(SIG.dsmooth 한 곳의 계산: 튀는 값을 자른 뒤 주변 h×h 평균 ÷σ, −1σ ~ +1σ 7단계, 색 변수 --sg-d0…6).
+     값 = 원값(맵 표시 · 색 스케일 옵션은 gA · gB 맵에만). 제외 슬롯은 지금처럼 칸만 비움(평균에는 들어감 — PIAPIA 판정과 같은 값) */
+  ValueModel.prototype.sigZ = function (k, v) { var data = this.deps.data, frameIndex = this.deps.frameIndex; var F = data.F, PAIR = frameIndex.PAIR;   // 행 → 주변 평균 차이(σ), gA 행 자리만
+    var key = "z" + k, h = this.c.get(key); if (h) return h;
+    var y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = deq(v[r], k);
+    var Q = SIG.dsmooth(k, y, F.g, F.sx, F.sy, PAIR), o = new Float64Array(v.length).fill(NaN);
+    for (r = 0; r < v.length; r++) if (F.g[r] === 0 && PAIR[r] >= 0) o[r] = Q.Z[(F.sy[r] - Q.y0) * Q.W + (F.sx[r] - Q.x0)];
+    o.sw = Q.sw; return this.c.set(key, o);   // sw ≤ 0 · 없음 = σ 없음(판정 불가) → 맵 전체 결측
+  };
+  ValueModel.prototype.sigDiffColor = function (k, v) { var theme = this.deps.theme; var z = this.sigZ(k, v), C = [];
+    for (var n = 0; n < 7; n++) C.push(theme.hex("--sg-d" + n));
+    return function (r) { var x = z[r]; return x === x ? C[SIG.dbin(x)] : null; };
+  };
+  ValueModel.prototype.diffColor = function (k, v) { if (SIG) return this.sigDiffColor(k, v); var palette = this.deps.palette; var d = this.diff(k, v), D = this.diffDom(k, v), LD = palette.lut(palette.div); return function (r) { return isNaN(d[r]) ? null : lutAt(LD, (d[r] / D + 1) / 2); }; };
+  ValueModel.prototype.grid = function (p, g) { var data = this.deps.data; var F = data.F;
+    var key = p + "|" + g, h = this.gi.get(key); if (h) return h; var P = M.partitions[p], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, a = new Int32Array(W * H).fill(-1);
+    for (var r = g ? P.gs : P.r0; r < (g ? P.r1 : P.gs); r++) a[(F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)] = r; return this.gi.set(key, { a: a, W: W, H: H });
+  };
+  // 그룹별 추세선(1차 회귀) — 카드 partition 의 결측 아닌 점 기준(제외·필터와 무관: 기존 규칙과 같음). S02 는 고른 구분인자 기준
+  function FitModel(deps) { this.deps = deps; this.c = new Lru(256); }
+  FitModel.prototype.of = function (k, v, s2, p) { var data = this.deps.data, frameIndex = this.deps.frameIndex; var F = data.F;
+    var key = k + "|" + p + "|" + (s2 ? "f" + frameIndex.facIdx() : "x"), h = this.c.get(key); if (h) return h; var X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), S = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], R = prow(p);
+    for (var r = R[0]; r < R[1]; r++) { if (v[r] === NULL16) continue; var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue; var y = deq(v[r], k), a = S[F.g[r]]; a[0]++; a[1] += x; a[2] += y; a[3] += x * x; a[4] += x * y; }
+    return this.c.set(key, S.map(function (a) { var n = a[0], d = n * a[3] - a[1] * a[1]; if (n < 3 || !d) return null; var b = (n * a[4] - a[1] * a[2]) / d; return [b, (a[2] - b * a[1]) / n]; }));
+  };
+
+  /* ================= 그리기 ================= */
+  // 배율 제한: A 미니 카드 1, B 카드 최대 2 (다운로드는 cv._dpr = 2 로 따로)
+  function CanvasKit(deps) { this.deps = deps; this.off = document.createElement("canvas"); }   // off = 그리드 1:1 픽셀 그림판(확대 복사용)
+  CanvasKit.prototype.dpr = function (cv) { return cv._dpr || Math.min(cv.dataset.full === "1" ? 2 : 1, window.devicePixelRatio || 1); };
+  CanvasKit.prototype.measure = function (cv) { if (!cv._W) { cv._W = cv.clientWidth; cv._H = cv.clientHeight; } return cv._W && cv._H; };   // CSS 크기는 카드 생성 시 1번만 읽음
+  /* 썸네일 · 리스트 막대용: 캔버스 픽셀 크기를 (pw, ph) 로 맞추고 빈 그림판을 돌려줌.
+     크기가 같으면 다시 넣지 않음(넣을 때마다 메모리를 새로 잡고 레이아웃이 무효가 됨) — 변환 · 투명도만 기본값으로 돌리고 지움. 그리는 쪽은 색 · 글꼴을 매번 직접 정함 */
+  CanvasKit.fit = function (cv, pw, ph) {
+    var ctx = cv._ctx || (cv._ctx = cv.getContext("2d"));
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, pw, ph); }
+    return ctx;
+  };
+  CanvasKit.prototype.prep = function (cv) {                                        // width/height 는 바뀔 때만(설정할 때마다 캔버스 메모리를 새로 잡고 레이아웃을 무효화)
+    if (!this.measure(cv)) return null;
+    var dpr = this.dpr(cv), W = cv._W, H = cv._H, pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    var ctx = cv._ctx || (cv._ctx = cv.getContext("2d")); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
+    return { ctx: ctx, W: W, H: H, dpr: dpr };
+  };
+  CanvasKit.prototype.msg = function (cv, t) { var theme = this.deps.theme; var o = this.prep(cv); if (!o) return; o.ctx.fillStyle = theme.css("--muted"); o.ctx.font = "11px sans-serif"; o.ctx.fillText(t, 6, 16); };
+  function nice(lo, hi, n) { if (!(hi > lo)) hi = lo + 1; var st = Math.pow(10, Math.floor(Math.log10((hi - lo) / n))), e = (hi - lo) / n / st; st *= e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1; var o = []; for (var t = Math.ceil(lo / st) * st; t <= hi + 1e-9; t += st) o.push(+t.toPrecision(10)); return o; }
+  /* 그룹 역할·표시 — gA = 비교군(강조: 주홍, 위에 그림), gB = 대조군(기준: 회청, 아래에 연하게 · 점선)
+     PlotStyle.GSTY 의 [미니, 큰 카드] 쌍: 점 반경 r · 점 투명도 a · 추세선 두께 lw · 점선 dash */
+  var CMP = 0, REF = 1, DRAW_ORDER = [REF, CMP];
+  function PlotStyle(deps) { this.deps = deps; }                                  // 그룹 색은 테마를 따름 → 인스턴스(theme 주입)
+  PlotStyle.ROLE = ["비교군", "대조군"];
+  PlotStyle.GSTY = [{ col: "--c1", r: [0.9, 2.2], a: [.5, .55], lw: [1.3, 2.2], dash: null },   // r = 타점 반지름 [A 미니, B 큰 차트]
+            { col: "--c3", r: [0.8, 1.6], a: [.45, .5], lw: [1.1, 1.6], dash: [[3, 2], [5, 3]] }];
+  PlotStyle.prototype.col = function (g) { var theme = this.deps.theme; return theme.css(PlotStyle.GSTY[g].col); };
+  PlotStyle.prototype.axes = function (ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy) { var theme = this.deps.theme;
+    ctx.strokeStyle = theme.css("--line"); ctx.fillStyle = theme.css("--muted"); ctx.font = "10px sans-serif"; ctx.lineWidth = 1; ctx.textAlign = "right";
+    nice(ylo, yhi, 4).forEach(function (t) { var y = Math.round(sy(t)) + .5; ctx.beginPath(); ctx.moveTo(pm.l, y); ctx.lineTo(W - pm.r, y); ctx.stroke(); ctx.fillText(t, pm.l - 3, y + 3); });
+    ctx.textAlign = "center"; nice(xlo, xhi, 5).forEach(function (t) { ctx.fillText(t, sx(t), H - 4); });
+  };
+  PlotStyle.prototype.legendItem = function (ctx, x, g, lab) { var style = this, theme = this.deps.theme;                      // 범례 한 칸: 비교군 = 색 사각형, 대조군 = 점선. 반환 = 다음 x
+    ctx.strokeStyle = ctx.fillStyle = style.col(g);
+    if (PlotStyle.GSTY[g].dash) { ctx.lineWidth = 1.6; ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.moveTo(x, 7.5); ctx.lineTo(x + 9, 7.5); ctx.stroke(); ctx.setLineDash([]); }
+    else ctx.fillRect(x + 1, 4, 7, 7);
+    ctx.fillStyle = theme.css("--fg"); ctx.fillText(lab, x + 12, 11); return x + 20 + ctx.measureText(lab).width;
+  };
+  PlotStyle.prototype.legend = function (ctx, pm, fit) { var style = this;
+    var x = pm.l; ctx.textAlign = "left"; ctx.font = "10px sans-serif";
+    [CMP, REF].forEach(function (g) { x = style.legendItem(ctx, x, g, GR[g] + " " + PlotStyle.ROLE[g] + (fit && fit[g] ? " 기울기 " + fmt(fit[g][0]) : "")); });
+  };
+  PlotStyle.prototype.trend = function (ctx, fit, xlo, xhi, sx, sy, pm, W, H, full) { var style = this, theme = this.deps.theme;   // 그룹별 추세선: 대조군(점선·가늘게) 먼저 → 비교군(실선·굵게). 바탕색 테두리로 점 위에서도 보이게
+    var f1 = full ? 1 : 0;
+    ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip();
+    DRAW_ORDER.forEach(function (g) { var f = fit[g], S = PlotStyle.GSTY[g]; if (!f) return;
+      [[theme.css("--panel"), S.lw[f1] + 2, null], [style.col(g), S.lw[f1], S.dash && S.dash[f1]]].forEach(function (st) {
+        ctx.strokeStyle = st[0]; ctx.lineWidth = st[1]; ctx.setLineDash(st[2] || []); ctx.beginPath(); ctx.moveTo(sx(xlo), sy(f[0] * xlo + f[1])); ctx.lineTo(sx(xhi), sy(f[0] * xhi + f[1])); ctx.stroke(); }); });
+    ctx.setLineDash([]); ctx.restore();
+  };
+
+  /* 구간 나누기: S01 의 slot_x 가 N 종 이하면 값마다 1구간, 아니면 N 등분. 기준 띠 · diff plot · 간략 diff 막대가 같은 구간을 씀 */
+  function Binner(deps) { this.deps = deps; }
+  Binner.N = 16;
+  Binner.prototype.of = function (s2) { var frameIndex = this.deps.frameIndex;
+    var N = Binner.N, fc = FAC[frameIndex.facIdx()], xlo = s2 ? fc.lo : M.frame.sxlo, xhi = s2 ? fc.hi : M.frame.sxhi, span = (xhi - xlo) || 1;   // N = 지역 값(bin 은 점마다 불림 — 핫 루프 규칙)
+    var intX = !s2 && M.frame.sxhi - M.frame.sxlo + 1 <= N, nb = intX ? M.frame.sxhi - M.frame.sxlo + 1 : N;
+    return intX ? { nb: nb, xlo: xlo - .5, xhi: xhi + .5, bin: function (x) { return x - M.frame.sxlo; }, e0: function (j) { return M.frame.sxlo + j - .5; }, e1: function (j) { return M.frame.sxlo + j + .5; } }
+      : { nb: nb, xlo: xlo, xhi: xhi, bin: function (x) { return Math.min(N - 1, Math.max(0, Math.floor((x - xlo) / span * N))); },
+          e0: function (j) { return xlo + j * span / N; }, e1: function (j) { return xlo + (j + 1) * span / N; } };
+  };
+  /* 기준 띠: x 구간별 대조군(B) 중앙값 ± 2·강건σ(MAD). 비교군(A) 점이 띠 밖이면 진하게, 안이면 흐리게 → 기준을 벗어난 A 가 바로 보임
+     구간 = diff plot 과 같음(S01 의 slot_x 가 16종 이하면 값마다 1구간). B 점 5개 미만 구간은 띠 없음(판정 불가 → 그 구간 A 는 숨기지 않고 진하게, 비율 계산에서는 제외) */
+  function BandModel(deps) { this.deps = deps; this.c = new Lru(256); }
+  BandModel.K = 2;
+  BandModel.prototype.of = function (k, v, p, s2, af) { var binning = this.deps.binning, data = this.deps.data, frameIndex = this.deps.frameIndex; var F = data.F;
+    var key = k + "|" + p + "|" + (s2 ? "f" + frameIndex.facIdx() : "x") + "|" + (af ? 1 : 0), h = this.c.get(key); if (h) return h;   // 제외 무관 → 키에 제외 버전 없음
+    var BN = binning.of(s2), X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), ys = [], j, R = prow(p, REF);   // 기준 띠 = 제외와 무관하게 대조군 전체(diffModel 기준과 같은 원칙)
+    for (j = 0; j < BN.nb; j++) ys.push([]);
+    for (var r = R[0]; r < R[1]; r++) {
+      if (v[r] === NULL16) continue; var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;
+      var y = deq(v[r], k); if (af && (y < af.lo || y > af.hi)) continue; ys[BN.bin(x)].push(y);
+    }
+    var lo = new Float64Array(BN.nb).fill(NaN), hi = new Float64Array(BN.nb).fill(NaN);
+    for (j = 0; j < BN.nb; j++) if (ys[j].length >= 5) { var mj = med(ys[j]), sj = rsd(ys[j]); lo[j] = mj - BandModel.K * sj; hi[j] = mj + BandModel.K * sj; }
+    return this.c.set(key, { B: BN, lo: lo, hi: hi });
+  };
+
+  function GridRenderer(deps) { this.deps = deps; }
+  GridRenderer.prototype.key = function (cv, d, k, full) { var dstate = this.deps.store.data; return "g|" + k + "|" + d.p + "|" + d.g + "|" + (full ? 1 : 0) + "|" + dstate.scale + "|" + dstate.mode; };   // 색 스케일·맵 표시
+  GridRenderer.prototype.draw = function (cv, o, v) { var data = this.deps.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex, kit = this.deps.kit, selection = this.deps.selection, theme = this.deps.theme, values = this.deps.values; var PAIR = frameIndex.PAIR; var F = data.F;                              // partition p · group g(0 gA, 1 gB, 2 = diff gA−gB) · metric k 격자(슬롯 1개 = 1칸)
+    var k = +cv.dataset.mk, p = +cv.dataset.p, g = +cv.dataset.g, dif = g === 2, ctx = o.ctx, P = M.partitions[p], full = cv.dataset.full === "1";
+    var W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, pad = full ? 8 : 2, s = Math.min((o.W - 2 * pad) / W, (o.H - 2 * pad) / H), ox = (o.W - W * s) / 2, oy = (o.H - H * s) / 2;
+    var r0 = g === 1 ? P.gs : P.r0, r1 = g === 1 ? P.r1 : P.gs, ex = excl.mask(k), sel = selection.of(k, p), nul = theme.hex("--null"), pan = theme.hex("--panel");
+    var col = dif ? values.diffColor(k, v) : values.color(k, v), X = function (r) { return dif && PAIR[r] >= 0 ? ex[r] || ex[PAIR[r]] : ex[r]; };
+    var inSel = function (r) { return sel.mask[r] || (dif && PAIR[r] >= 0 && sel.mask[PAIR[r]]); };
+    var mu = sel ? theme.hex("--muted") : null, gry = sel ? [pan[0] * .8 + mu[0] * .2, pan[1] * .8 + mu[1] * .2, pan[2] * .8 + mu[2] * .2] : null;   // 선택 밖 = 값 색 없는 균일 옅은 회색(제외 = 바탕색과 구분)
+    kit.off.width = W; kit.off.height = H; var oc = kit.off.getContext("2d"), img = oc.createImageData(W, H), d = img.data;
+    for (var r = r0; r < r1; r++) {
+      var xr = X(r), c = xr ? pan : (col(r) || nul), i = ((F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)) * 4;
+      if (sel && !xr && !inSel(r)) c = gry;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
+    oc.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(kit.off, ox, oy, W * s, H * s);
+    if (sel && full && s >= 4) { ctx.strokeStyle = theme.css("--fg"); ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.beginPath();   // 선택 칸 테두리(큰 맵만)
+      for (r = r0; r < r1; r++) if (!X(r) && inSel(r)) ctx.rect(ox + (F.sx[r] - P.x0) * s + .5, oy + (F.sy[r] - P.y0) * s + .5, s - 1, s - 1);
+      ctx.stroke(); ctx.globalAlpha = 1; }
+    if (full && s >= 5) {                                    // 칸 간격(확대 크기일 때만)
+      ctx.strokeStyle = theme.css("--card"); ctx.lineWidth = 1; ctx.beginPath();
+      for (var gx = 0; gx <= W; gx++) { ctx.moveTo(ox + gx * s, oy); ctx.lineTo(ox + gx * s, oy + H * s); }
+      for (var gy = 0; gy <= H; gy++) { ctx.moveTo(ox, oy + gy * s); ctx.lineTo(ox + W * s, oy + gy * s); }
+      ctx.stroke();
+    }
+    if (s >= 3) {                                            // 결측 빗금: 미니 맵에도(쿨-웜 가운데 회색과 결측 색이 헷갈리지 않게)
+      ctx.strokeStyle = theme.css("--hatch"); ctx.lineWidth = 1; ctx.beginPath();
+      for (r = r0; r < r1; r++) if (!X(r) && !col(r)) { var hx = ox + (F.sx[r] - P.x0) * s, hy = oy + (F.sy[r] - P.y0) * s; ctx.moveTo(hx + 1, hy + s - 1); ctx.lineTo(hx + s - 1, hy + 1); }
+      ctx.stroke();
+    }
+    if (full && s >= 4) { ctx.strokeStyle = theme.css("--muted"); ctx.lineWidth = 1; ctx.beginPath();   // 제외 슬롯 ×
+      for (r = r0; r < r1; r++) if (X(r)) { var x = ox + (F.sx[r] - P.x0) * s, y = oy + (F.sy[r] - P.y0) * s; ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + s - 1, y + s - 1); ctx.moveTo(x + s - 1, y + 1); ctx.lineTo(x + 1, y + s - 1); }
+      ctx.stroke(); }
+    if (full && HAS_T && s >= 3) {                           // 타일 경계(오른쪽·아래 이웃과 타일이 다르면 선)
+      var GI = values.grid(p, g === 1 ? 1 : 0); ctx.strokeStyle = theme.css("--fg"); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.beginPath();
+      for (r = r0; r < r1; r++) {
+        var cx = F.sx[r] - P.x0, cy = F.sy[r] - P.y0, rr = cx + 1 < W ? GI.a[cy * W + cx + 1] : -1, rb = cy + 1 < H ? GI.a[(cy + 1) * W + cx] : -1;
+        if (rr >= 0 && F.t[rr] !== F.t[r]) { ctx.moveTo(ox + (cx + 1) * s, oy + cy * s); ctx.lineTo(ox + (cx + 1) * s, oy + (cy + 1) * s); }
+        if (rb >= 0 && F.t[rb] !== F.t[r]) { ctx.moveTo(ox + cx * s, oy + (cy + 1) * s); ctx.lineTo(ox + (cx + 1) * s, oy + (cy + 1) * s); }
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    cv._geo = { ox: ox, oy: oy, s: s, r0: r0, r1: r1, P: P, g: g };
+  };
+
+  function ScatterRenderer(deps) { this.deps = deps; }
+  ScatterRenderer.prototype.key = function (cv, d, k, full) { var dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; return "s|" + d.tab + "|" + k + "|" + d.p + "|" + (d.tab === "sc2" ? frameIndex.facIdx() : "") + "|" + (full ? 1 : 0) + "|" + (dstate.af ? 1 : 0); };
+  ScatterRenderer.prototype.draw = function (cv, o, v) { var autoFilter = this.deps.autoFilter, bands = this.deps.bands, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl, fits = this.deps.fits, frameIndex = this.deps.frameIndex, selection = this.deps.selection, style = this.deps.style, theme = this.deps.theme; var F = data.F;                           // 카드 산점: 카드 partition 의 gA·gB 점만, 범례 = group. y 범위는 metric 공통(partition 간 비교)
+    var k = +cv.dataset.mk, p = +cv.dataset.p, s2 = cv.dataset.tab === "sc2", ctx = o.ctx, W = o.W, H = o.H, m = M.metrics[k], full = cv.dataset.full === "1";
+    var pm = full ? { l: 38, r: 8, t: 28, b: 16 } : { l: 2, r: 2, t: 2, b: 2 };   // 위 2줄: 범례(기울기) · 점 수 정보
+    var fc = FAC[frameIndex.facIdx()], X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), xlo = s2 ? fc.lo : M.frame.sxlo, xhi = s2 ? fc.hi : M.frame.sxhi, ylo = m.dlo, yhi = m.dhi;
+    var ex = excl.mask(k), af = dstate.af ? autoFilter.info(k, v, p) : null;   // A 미니도 같은 숨김 + y 축 맞춤
+    if (af && isFinite(af.kmin)) { var pd = (af.kmax - af.kmin) * .06 || 1; ylo = af.kmin - pd; yhi = af.kmax + pd; }
+    else { var sp = (m.dhi - m.dlo) * .08; ylo -= sp; yhi += sp; }
+    var sx = function (x) { return pm.l + (x - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (y) { return H - pm.b - (y - ylo) / ((yhi - ylo) || 1) * (H - pm.t - pm.b); };
+    if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy);
+    var f1 = full ? 1 : 0, sel = selection.of(k, p), out = 0, mut = theme.css("--muted"), hits = [[], []], BD = bands.of(k, v, p, s2, af), bout = 0, bn = 0;
+    // ⑦ 기준 띠(대조군 중앙값 ± 2σ, x 구간별) — 맨 아래
+    ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = theme.css("--band");
+    for (var j = 0; j < BD.B.nb; j++) if (BD.lo[j] === BD.lo[j]) { var bx0 = sx(BD.B.e0(j)), bx1 = sx(BD.B.e1(j)), by0 = sy(BD.hi[j]); ctx.fillRect(bx0, by0, bx1 - bx0, sy(BD.lo[j]) - by0); }
+    ctx.restore();
+    // ① 대조군 먼저(작게·연하게) → 비교군 위(띠 안 = 흐리게, 띠 밖 = 진하게)
+    DRAW_ORDER.forEach(function (g) {
+      var S = PlotStyle.GSTY[g], rad = S.r[f1], strong = [], cmp = g === CMP;
+      ctx.fillStyle = sel ? mut : style.col(g); ctx.globalAlpha = sel ? .12 : cmp ? (full ? .16 : .14) : S.a[f1];
+      for (var R = prow(p, g), r = R[0]; r < R[1]; r++) {
+        if (v[r] === NULL16 || ex[r]) continue;
+        var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;          // S02: 고른 구분인자에 그 슬롯 행이 없으면 점 없음
+        var y = deq(v[r], k); if (af && (y < af.lo || y > af.hi)) continue;
+        var yr = y; if (y < ylo || y > yhi) { out++; y = Math.max(ylo, Math.min(yhi, y)); }
+        var X = sx(x), Y = sy(y);
+        if (sel && sel.mask[r]) { hits[g].push(X, Y); continue; }
+        if (cmp) { var bj = BD.B.bin(x), lo = BD.lo[bj]; if (lo === lo) bn++;      // 띠 없는 구간(대조군 점 부족)의 비교군 점은 진하게, 비율 계산에선 제외
+          if (lo !== lo || yr < lo || yr > BD.hi[bj]) { if (lo === lo) bout++; strong.push(X, Y); continue; } }
+        ctx.fillRect(X - rad, Y - rad, 2 * rad, 2 * rad);
+      }
+      if (strong.length) { ctx.globalAlpha = sel ? .12 : full ? .8 : .75; for (var i = 0; i < strong.length; i += 2) ctx.fillRect(strong[i] - rad, strong[i + 1] - rad, 2 * rad, 2 * rad); }
+    });
+    ctx.globalAlpha = .9;
+    DRAW_ORDER.forEach(function (g) { var H2 = hits[g], rad = PlotStyle.GSTY[g].r[f1]; ctx.fillStyle = style.col(g); for (var h = 0; h < H2.length; h += 2) ctx.fillRect(H2[h] - rad, H2[h + 1] - rad, 2 * rad, 2 * rad); });
+    ctx.globalAlpha = 1;
+    var fit = fits.of(k, v, s2, p); style.trend(ctx, fit, xlo, xhi, sx, sy, pm, W, H, full);
+    if (full) { style.legend(ctx, pm, fit); ctx.textAlign = "right"; ctx.fillStyle = theme.css("--muted"); ctx.fillText((s2 ? "구분인자 " + fc.name + " · " : "") + pLab(p, " ") + "점" + (bn ? " · " + GR[CMP] + " 기준 밖 " + bout + "/" + bn + " (" + Math.round(100 * bout / bn) + "%)" : "") + (out ? " · 범위 밖 " + out : "") + (af && af.removed ? " · 필터 −" + af.removed : ""), W - pm.r, 23); }
+    cv._sg = { sx: sx, sy: sy, ylo: ylo, yhi: yhi, s2: s2, af: af };
+  };
+  /* diff plot = "중심 맞춤 비교" (대조군 = gB = 기준, 비교군 = gA — CMP/REF 상수)
+     위: 비교군을 수준 차(평균 차)만큼 옮겨 대조군 위에 겹쳐 그림 + 그룹별 추세선 → 중심만 다르면 두 구름·두 선이 포개짐
+     아래 띠(x 16구간) = "튀는 구간만" (A 간략 막대와 같은 문법): 가운데 선 = 대조군 기준(0)
+       구간마다 막대 = 비교군의 대조군 추세 대비 중앙값 차(중심 맞춤 후 = 모양 차). 위 = gA 높음 · 아래 = 낮음
+       정상(|차| < 그 구간 gB 잔차 1σ) = 짧은 회색 · 유의(|차| ≥ gB 1σ, 효과 크기 기준) = 주홍
+       산포 이상(gA/gB 잔차 σ 비가 [0.8, 1.25] 밖, 구간 두 그룹 모두 점 30개 이상일 때만) = 막대 반대쪽 끝의 작은 ◆ (위치 차와 구분)
+     통계는 강건값(중앙값 · MAD σ): 튀는 점 몇 개가 판정을 흔들지 않게
+     점 집합: 카드 partition 의 점 중 결측·제외·auto-filter 숨김 제외. 판정은 화면 표시용(빌드 diff rank 점수와 별개) */
+  function DiffModel(deps) { this.deps = deps; }                                   // 캐시 없음(선택 · 제외 · 필터가 바뀌면 다시 계산 — 카드 그림은 이미지 캐시가 맡음)
+  DiffModel.SPREAD_LO = 0.8; DiffModel.SPREAD_HI = 1.25; DiffModel.SPREAD_N = 30; DiffModel.BIN_K = 1;   // DiffModel.SPREAD_N = 산포 판정에 필요한 구간별 그룹 점 수
+  function lsq(xs, ys) { var n = xs.length, mx = 0, my = 0, i; for (i = 0; i < n; i++) { mx += xs[i]; my += ys[i]; } mx /= n; my /= n; var a = 0, b = 0; for (i = 0; i < n; i++) { a += (xs[i] - mx) * (ys[i] - my); b += (xs[i] - mx) * (xs[i] - mx); } var k = b ? a / b : 0; return [k, my - k * mx]; }
+  function med(a) { if (!a.length) return 0; var s = Float64Array.from(a).sort(), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }
+  function rsd(a) { if (a.length < 2) return 0; var m = med(a), d = a.map(function (x) { return Math.abs(x - m); }); return 1.4826 * med(d); }   // 강건 σ(MAD) — 튀는 점 몇 개에 흔들리지 않게
+  function sdv(a) { if (a.length < 2) return 0; var m = 0, i; for (i = 0; i < a.length; i++) m += a[i]; m /= a.length; var v = 0; for (i = 0; i < a.length; i++) v += (a[i] - m) * (a[i] - m); return Math.sqrt(v / (a.length - 1)); }
+  DiffModel.prototype.of = function (k, v, s2, p) { var autoFilter = this.deps.autoFilter, binning = this.deps.binning, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex; var F = data.F;                           // 점 모으기(카드 partition) → 수준 차 · 추세선 · 구간 통계 · 판정
+    var ex = excl.mask(k), af = dstate.af ? autoFilter.info(k, v, p) : null, X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), fc = FAC[frameIndex.facIdx()];
+    // G = 화면용 점(제외 빠짐, r = 행 번호 · 선택 강조용). Rf = 기준 통계용 대조군 점 = 제외와 무관하게 전체
+    // (제외는 화면 숨김 · 비교군 판정에만 반영 — 기준이 제외로 흔들리지 않게)
+    var G = [{ x: [], y: [], r: [] }, { x: [], y: [], r: [] }], Rf = { x: [], y: [] }, R = prow(p);
+    for (var r = R[0]; r < R[1]; r++) {
+      if (v[r] === NULL16) continue; var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;
+      var y = deq(v[r], k); if (af && (y < af.lo || y > af.hi)) continue; var g = F.g[r];
+      if (g === REF) { Rf.x.push(x); Rf.y.push(y); }
+      if (ex[r]) continue; var Gg = G[g]; Gg.x.push(x); Gg.y.push(y); Gg.r.push(r);
+    }
+    var Cp = G[CMP];                                           // 기준 = 대조군(전체), 옮겨 겹치는 쪽 = 비교군(제외 반영)
+    if (Rf.x.length < 3 || Cp.x.length < 3) return null;
+    var off = med(Cp.y) - med(Rf.y), yb = Cp.y.map(function (y) { return y - off; });
+    var fa = lsq(Rf.x, Rf.y), fb = lsq(Cp.x, yb), BN = binning.of(s2), nb = BN.nb, bin = BN.bin;   // 구간 = 기준 띠와 같음(S01 slot_x 16종 이하면 값마다 1구간)
+    var ra = Rf.y.map(function (y, i) { return y - (fa[0] * Rf.x[i] + fa[1]); }), rbAll = yb.map(function (y, i) { return y - (fb[0] * Cp.x[i] + fb[1]); });
+    var A = [], B = [], D = [], i, j;                          // A = 대조군 잔차, B = 비교군 잔차(자기 추세), D = 비교군 − 대조군 추세
+    for (j = 0; j < nb; j++) { A.push([]); B.push([]); D.push([]); }
+    for (i = 0; i < ra.length; i++) A[bin(Rf.x[i])].push(ra[i]);
+    for (i = 0; i < yb.length; i++) { var bj = bin(Cp.x[i]); B[bj].push(rbAll[i]); D[bj].push(yb[i] - (fa[0] * Cp.x[i] + fa[1])); }
+    var bins = [];
+    for (j = 0; j < nb; j++) {
+      if (A[j].length < 3 || B[j].length < 3) { bins.push(null); continue; }
+      var sa = rsd(A[j]), sb = rsd(B[j]), md = med(D[j]) - med(A[j]), mo = sa > 0 && Math.abs(md) >= DiffModel.BIN_K * sa;   // 중앙값·MAD 기반(강건). 유의 = 효과 크기(gB 1σ)
+      bins.push({ sa: sa, sb: sb, md: md, mo: mo, so: sa > 0 && A[j].length >= DiffModel.SPREAD_N && B[j].length >= DiffModel.SPREAD_N && (sb / sa < DiffModel.SPREAD_LO || sb / sa > DiffModel.SPREAD_HI) });   // 점이 적으면 σ 비가 흔들려 산포 판정 안 함
+    }
+    return { G: G, yb: yb, off: off, fa: fa, fb: fb, xlo: BN.xlo, xhi: BN.xhi, bins: bins, nb: nb, fc: fc, rem: af ? af.removed : 0 };   // 정수 x 면 xlo/xhi = 값 ± 0.5
+  };
+  function DiffRenderer(deps) { this.deps = deps; }
+  DiffRenderer.prototype.key = function (cv, d, k) { var dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; return "sd|" + d.tab + "|" + k + "|" + d.p + "|" + (d.tab === "sc2" ? frameIndex.facIdx() : "") + "|" + (dstate.af ? 1 : 0); };
+  DiffRenderer.prototype.draw = function (cv, o, v) { var diffs = this.deps.diffs, selection = this.deps.selection, style = this.deps.style, theme = this.deps.theme;
+    var k = +cv.dataset.mk, p = +cv.dataset.p, s2 = cv.dataset.tab === "sc2", ctx = o.ctx, W = o.W, H = o.H, Dm = diffs.of(k, v, s2, p);
+    cv._sg = null;                                            // 브러시 대상 아님
+    if (!Dm) { ctx.fillStyle = theme.css("--muted"); ctx.font = "11px sans-serif"; ctx.fillText("비교할 점이 부족함", 6, 16); return; }
+    var stripH = Math.max(30, Math.min(44, Math.round(H * .16))), pm = { l: 38, r: 8, t: 20, b: 4 }, mainB = H - 16 - stripH - 6;   // 아래 띠는 납작하게(참고용, 카드 높이의 약 16%·30~44px)
+    var allY = Float64Array.from(Dm.G[REF].y.concat(Dm.yb)).sort(), qq = function (p) { return allY[Math.min(allY.length - 1, Math.floor(allY.length * p))]; };
+    var ylo = qq(.002), yhi = qq(.998), pd = (yhi - ylo) * .08 || 1; ylo -= pd; yhi += pd;   // y 범위 = 0.2~99.8% (튀는 점은 가장자리에 붙임)
+    var cl = function (y) { return Math.max(ylo, Math.min(yhi, y)); };
+    var sx = function (x) { return pm.l + (x - Dm.xlo) / ((Dm.xhi - Dm.xlo) || 1) * (W - pm.l - pm.r); }, sy = function (y) { return mainB - (y - ylo) / ((yhi - ylo) || 1) * (mainB - pm.t); };
+    // 본 그림: 축(눈금 y 만) + 점 + 추세선
+    ctx.strokeStyle = theme.css("--line"); ctx.fillStyle = theme.css("--muted"); ctx.font = "10px sans-serif"; ctx.lineWidth = 1; ctx.textAlign = "right";
+    nice(ylo, yhi, 3).forEach(function (t) { var y = Math.round(sy(t)) + .5; ctx.beginPath(); ctx.moveTo(pm.l, y); ctx.lineTo(W - pm.r, y); ctx.stroke(); ctx.fillText(t, pm.l - 3, y + 3); });
+    var sel = selection.of(k, p), PTS = []; PTS[REF] = [Dm.G[REF].x, Dm.G[REF].y, Dm.G[REF].r]; PTS[CMP] = [Dm.G[CMP].x, Dm.yb, Dm.G[CMP].r];
+    // 대조군(기준) 먼저 작고 연하게 → 비교군(옮긴 점) 위에 진하게. 선택(단일·글로벌)이 있으면 선택 밖 = 흐린 회색, 선택 점 = 그룹 색으로 맨 위(산점과 같은 문법)
+    var mut = theme.css("--muted"), hit = [[], []];
+    DRAW_ORDER.forEach(function (g) {
+      var S = PTS[g], rad = PlotStyle.GSTY[g].r[1]; ctx.fillStyle = sel ? mut : style.col(g); ctx.globalAlpha = sel ? .12 : g === CMP ? .5 : .45;
+      for (var j = 0; j < S[0].length; j++) { var X = sx(S[0][j]), Y = sy(cl(S[1][j])); if (sel && sel.mask[S[2][j]]) { hit[g].push(X, Y); continue; } ctx.fillRect(X - rad, Y - rad, 2 * rad, 2 * rad); }
+    });
+    if (sel) { ctx.globalAlpha = .9; DRAW_ORDER.forEach(function (g) { var Hh = hit[g], rad = PlotStyle.GSTY[g].r[1]; ctx.fillStyle = style.col(g); for (var h = 0; h < Hh.length; h += 2) ctx.fillRect(Hh[h] - rad, Hh[h + 1] - rad, 2 * rad, 2 * rad); }); }
+    ctx.globalAlpha = 1;
+    var FT = []; FT[REF] = Dm.fa; FT[CMP] = Dm.fb;
+    style.trend(ctx, FT, Dm.xlo, Dm.xhi, sx, sy, { l: pm.l, r: pm.r, t: pm.t, b: H - mainB }, W, H, true);
+    // 아래 띠: 튀는 구간만 — 기준선(0) + 구간 막대(정상 = 짧은 회색, gB 1σ 밖 = 주홍) + 산포 이상 ◆
+    var y0 = mainB + 6, Mx = 0; Dm.bins.forEach(function (b) { if (b) Mx = Math.max(Mx, Math.abs(b.md), DiffModel.BIN_K * b.sa); }); Mx = Mx || 1;
+    var half = stripH / 2 - 6, yc = Math.round(y0 + stripH / 2), ys = function (val) { return yc - val / Mx * half; }, bw = (W - pm.l - pm.r) / Dm.nb, warn = style.col(CMP), mut = theme.css("--muted");
+    ctx.strokeStyle = theme.css("--line"); ctx.lineWidth = 1; ctx.strokeRect(pm.l + .5, y0 + .5, W - pm.l - pm.r - 1, stripH - 1);
+    var hotN = 0, sprN = 0;
+    Dm.bins.forEach(function (b, j) {
+      if (!b) return; var bx = pm.l + j * bw + bw * .2, bww = bw * .6, bh = Math.max(1, Math.abs(ys(b.md) - yc));
+      if (b.mo) hotN++;
+      ctx.fillStyle = b.mo ? warn : mut; ctx.globalAlpha = b.mo ? 1 : .4; ctx.fillRect(bx, b.md >= 0 ? yc - bh : yc, bww, bh); ctx.globalAlpha = 1;
+      if (b.so) {                                             // 산포 이상: 막대 반대쪽 끝에 ◆
+        sprN++; var cx = bx + bww / 2, cy = b.md >= 0 ? y0 + stripH - 4 : y0 + 4, r = 2.6;
+        ctx.fillStyle = theme.css("--fg"); ctx.globalAlpha = .75; ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      }
+    });
+    ctx.fillStyle = theme.css("--fg"); ctx.globalAlpha = .6; ctx.fillRect(pm.l, yc - .5, W - pm.l - pm.r, 1); ctx.globalAlpha = 1;
+    cv.title = "아래 띠: 구간별 gA − gB(중심 맞춤 후) · 주홍 = gB 1σ 밖 " + hotN + "구간 · ◆ 산포 차(σ 비 0.8~1.25 밖) " + sprN + "구간";
+    ctx.fillStyle = theme.css("--muted"); ctx.font = "10px sans-serif";
+    ctx.textAlign = "right"; ctx.fillText(GR[REF] + " 기준", pm.l - 3, y0 + 9);
+    ctx.textAlign = "center"; nice(Dm.xlo, Dm.xhi, 5).forEach(function (t) { if (t >= Dm.xlo && t <= Dm.xhi) ctx.fillText(t, sx(t), H - 3); });
+    // 머리: 범례(왼쪽) · 이동량 정보(오른쪽)
+    ctx.font = "10px sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = theme.css("--muted");
+    ctx.fillText((s2 ? "구분인자 " + Dm.fc.name + " · " : "") + GR[CMP] + " " + (Dm.off >= 0 ? "−" : "+") + fmt(Math.abs(Dm.off)) + " 이동" + (Dm.rem ? " · 필터 −" + Dm.rem : ""), W - pm.r, 13);
+    ctx.textAlign = "left"; var lx = pm.l;
+    ctx.save(); ctx.translate(0, 3);
+    lx = style.legendItem(ctx, lx, CMP, GR[CMP] + " 비교군(중심 맞춤)"); style.legendItem(ctx, lx, REF, GR[REF] + " 대조군(기준)");
+    ctx.restore();
+  };
+
+  function EcdfModel(bus, deps) { this.deps = deps;                                  // 카드 partition 의 group 별 정렬 값(제외 반영) — (metric, partition, 제외 버전, af) 별 LRU 256
+    var c = this.c = new Lru(256);
+    bus.on("exclusion", function (e) { if (e.k === null) c.clear(); }, "EcdfModel");   // 글로벌 제외 · 전체 초기화 → 비움(Refresher 보다 먼저 등록)
+  }
+  function afOut(af, y) { return !!af && (y < af.lo || y > af.hi); }   // auto-filter 범위 밖(af = AutoFilter.info 결과 또는 null)
+  EcdfModel.prototype.sorted = function (k, v, p, af) { var data = this.deps.data, excl = this.deps.excl; var F = data.F;                             // 카드 partition 의 group 별 정렬 값(제외 반영, af 켜짐 = 중앙값 ± 10σ 밖 제외 후 누적 비율 0~1 재계산)
+    var key = k + "|" + p + "|" + excl.ver(k) + "|" + (af ? "f" : ""), hit = this.c.get(key); if (hit) return hit;
+    var ex = excl.mask(k), a = [[], []], R = prow(p); for (var r = R[0]; r < R[1]; r++) if (v[r] !== NULL16 && !ex[r] && !afOut(af, deq(v[r], k))) a[F.g[r]].push(v[r]);
+    return this.c.set(key, a.map(function (x) { return Uint16Array.from(x).sort(); }));
+  };
+  EcdfModel.prototype.sel = function (k, v, p, sel, af) { var data = this.deps.data, excl = this.deps.excl; var F = data.F;                           // 선택 행의 원본 곡선 위 위치(group 별 [원값, 누적 비율] 평탄 배열) — 곡선 행 집합 · 순서 = EcdfHitTest 와 같음. 선택이 바뀔 때만 그리므로 캐시 안 함
+    // 정렬 없이: 순위 = (캐시된 정렬 값에서 더 작은 값 수) + (같은 값 중 앞 행 수) → (값, 행) 오름차순 순위와 같음
+    var S = this.sorted(k, v, p, af), ex = excl.mask(k), rk = [[], []], R = prow(p), seen = this.seen || (this.seen = [new Uint32Array(65536), new Uint32Array(65536)]);
+    seen[0].fill(0); seen[1].fill(0);
+    for (var r = R[0]; r < R[1]; r++) { var x = v[r]; if (x === NULL16 || ex[r] || afOut(af, deq(x, k))) continue;
+      var g = F.g[r]; if (sel.mask[r]) rk[g].push(EcdfModel.lower(S[g], x) + seen[g][x]); seen[g][x]++; }
+    return rk.map(function (a, g) { var s = S[g], n = s.length, o = []; Uint32Array.from(a).sort().forEach(function (i) { o.push(s[i], (i + .5) / n); }); return o; });   // 순위 순서(곡선 순서)로 그림
+  };
+  EcdfModel.lower = function (a, x) { var lo = 0, hi = a.length; while (lo < hi) { var m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; };   // x 보다 작은 값 수(정렬 배열)
+  /* ecdf: 대조군(가는 점선) 먼저 → 비교군(굵은 실선) 위. 화면 폭 기준으로 계단을 줄여 그림(모양은 정확)
+     선택(단일·글로벌)이 있으면: 원본 곡선 = 흐린 회색(곡선은 다시 계산하지 않음), 선택 행 = 곡선 위 제자리에 그룹 색 점(산점 선택 강조와 같은 문법). 제외는 곡선 자체에서 빠짐 */
+  function EcdfRenderer(deps) { this.deps = deps; }
+  EcdfRenderer.prototype.key = function (cv, d, k, full) { return "e|" + k + "|" + d.p + "|" + (full ? 1 : 0) + "|" + (this.deps.store.data.af ? 1 : 0); };
+  EcdfRenderer.prototype.draw = function (cv, o, v) { var autoFilter = this.deps.autoFilter, dstate = this.deps.store.data, ecdfs = this.deps.ecdfs, selection = this.deps.selection, style = this.deps.style, theme = this.deps.theme;
+    var k = +cv.dataset.mk, p = +cv.dataset.p, ctx = o.ctx, W = o.W, H = o.H, m = M.metrics[k], full = cv.dataset.full === "1";
+    var af = dstate.af ? autoFilter.info(k, v, p) : null, pm = full ? { l: 34, r: 8, t: 16, b: 16 } : { l: 2, r: 2, t: 2, b: 2 }, xlo, xhi;   // af: A 미니도 같은 규칙(full 무관)
+    if (af && isFinite(af.kmin)) { var pd = (af.kmax - af.kmin) * .06 || 1; xlo = af.kmin - pd; xhi = af.kmax + pd; }   // 산점 y 축과 같은 규칙
+    else { var sp = (m.dhi - m.dlo) * .08; xlo = m.dlo - sp; xhi = m.dhi + sp; }
+    var sx = function (x) { return pm.l + (Math.max(xlo, Math.min(xhi, x)) - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (q) { return H - pm.b - q * (H - pm.t - pm.b); };
+    if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy);
+    var px = Math.max(1, Math.floor((W - pm.l - pm.r))), f1 = full ? 1 : 0, sel = selection.of(k, p);
+    function curves(S, col, alpha) {
+      DRAW_ORDER.forEach(function (g) {
+        var s = S[g], St = PlotStyle.GSTY[g]; if (!s.length) return;
+        ctx.strokeStyle = col || style.col(g); ctx.globalAlpha = alpha; ctx.lineWidth = g === CMP ? (full ? 2.2 : 1.4) : (full ? 1.4 : 1); ctx.setLineDash(St.dash ? St.dash[f1] : []);
+        ctx.beginPath(); ctx.moveTo(sx(deq(s[0], k)), sy(0));
+        var step = Math.max(1, Math.floor(s.length / (px * 2)));
+        for (var i2 = 0; i2 < s.length; i2 += step) { var x = sx(deq(s[i2], k)); ctx.lineTo(x, sy(i2 / s.length)); ctx.lineTo(x, sy(Math.min(1, (i2 + step) / s.length))); }
+        ctx.lineTo(sx(deq(s[s.length - 1], k)), sy(1)); ctx.stroke();
+      });
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
+    }
+    var S = ecdfs.sorted(k, v, p, af);
+    if (sel) { curves(S, theme.css("--muted"), .35); var SP = ecdfs.sel(k, v, p, sel, af);   // 원본 곡선(흐리게) 위 선택 행 자리에 그룹 색 점(산점 강조 문법)
+      ctx.globalAlpha = .9; DRAW_ORDER.forEach(function (g) { var P = SP[g], rad = PlotStyle.GSTY[g].r[f1]; ctx.fillStyle = style.col(g);
+        for (var j = 0; j < P.length; j += 2) { var X = sx(deq(P[j], k)), Y = sy(P[j + 1]); ctx.fillRect(X - rad, Y - rad, 2 * rad, 2 * rad); } });
+      ctx.globalAlpha = 1;
+      if (full) { ctx.font = "10px sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = theme.css("--muted"); ctx.fillText((sel.global ? "글로벌 " : "") + "선택 gA " + SP[CMP].length / 2 + " · gB " + SP[REF].length / 2 + "점 · 곡선 = 전체", W - pm.r, pm.t - 4); } }   // 범례 줄 오른쪽(곡선과 겹치지 않게)
+    else curves(S, null, 1);
+    if (full) style.legend(ctx, pm);
+    cv._sg = { sx: sx, sy: sy, af: af };                      // EcdfHitTest 용(그린 좌표계)
+  };
+
+  /* ecdf 박스 판정 — 박스 안에 그려진 곡선 지점의 행. 그룹별 원값 오름차순 i 번째 행 = (sx(값), sy((i + .5) / n)) — 렌더러와 같은 좌표계 */
+  function EcdfHitTest(deps) { this.deps = deps; }
+  EcdfHitTest.prototype.mask = function (c, inR) { var data = this.deps.data, excl = this.deps.excl; var F = data.F;
+    var k = +c.dataset.mk, p = +c.dataset.p, v = data.metric(k), ex = excl.mask(k), S = c._sg, mask = new Uint8Array(M.rows), a = [[], []], R = prow(p);
+    for (var r = R[0]; r < R[1]; r++) if (v[r] !== NULL16 && !ex[r] && !afOut(S.af, deq(v[r], k))) a[F.g[r]].push(r);
+    a.forEach(function (rows) {
+      rows.sort(function (x, y) { return v[x] - v[y] || x - y; });
+      for (var i = 0, n = rows.length; i < n; i++) if (inR(S.sx(deq(v[rows[i]], k)), S.sy((i + .5) / n))) mask[rows[i]] = 1;
+    });
+    return mask;
+  };
+
+  /* 렌더러 = { key(cv, dataset, k, full): 그림을 바꾸는 상태(공통 꼬리 제외), draw(cv, o, v) }. 새 차트 종류 = add 한 줄. 모르는 종류 = 산점 */
+  function RendererRegistry() { this.m = {}; }
+  RendererRegistry.prototype.add = function (kind, r) { this.m[kind] = r; return this; };
+  RendererRegistry.prototype.get = function (kind) { return this.m[kind] || this.m.sc; };
+
+  /* 그린 이미지 캐시 — 모든 차트가 카드(partition × metric) 단위 → 키에 partition 포함. 그리드는 (metric, partition, 그룹).
+     키 = 그림을 바꾸는 모든 상태. 바이트 예산 LRU(96MB). 복원 시 브러시용 좌표(_geo/_sg)도 함께 */
+  function ImageCache(renderers, deps) { this.deps = deps; this.r = renderers; this.lru = new Lru(0, 96 * 1024 * 1024); this.st = { draws: 0, imgHits: 0, imgMiss: 0 }; }
+  ImageCache.prototype.key = function (cv) { var excl = this.deps.excl, kit = this.deps.kit, selection = this.deps.selection, theme = this.deps.theme;
+    var d = cv.dataset, k = +d.mk, full = d.full === "1", size = cv._W + "x" + cv._H + "@" + kit.dpr(cv);
+    return this.r.get(d.kind).key(cv, d, k, full) + "|" + excl.ver(k) + "|" + selection.ver(k) + "|" + size + "|" + theme.ver;
+  };
+  ImageCache.prototype.restore = function (cv) { var kit = this.deps.kit;              // 캐시에 있으면 복사만(매우 쌈). 스크롤 중에도 이것만은 함
+    if (cv._dpr || !kit.measure(cv)) return false;
+    var e = this.lru.get(this.key(cv)); if (!e) return false;
+    var o = kit.prep(cv); o.ctx.setTransform(1, 0, 0, 1, 0, 0); o.ctx.drawImage(e.c, 0, 0);
+    cv._geo = e.geo; cv._sg = e.sg; this.st.imgHits++; delete cv.dataset.dirty; return true;
+  };
+  ImageCache.prototype.store = function (cv) {                // 다운로드용(2배) 그림은 캐시하지 않음
+    if (cv._dpr) return;
+    var c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; c.getContext("2d").drawImage(cv, 0, 0);
+    this.lru.set(this.key(cv), { c: c, geo: cv._geo, sg: cv._sg }, c.width * c.height * 4); this.st.imgMiss++;
+  };
+  ImageCache.prototype.clear = function () { this.lru.clear(); };
+  /* 트리 썸네일(tmap · tdiff) 그림 캐시 — ImageCache 와 같은 원리(복사 재사용), 키 = 캔버스 종류 · 모델 키 · 크기 · 테마.
+     모델 키(PatternMap/NodeDiff.nodeKey)가 그림을 바꾸는 상태(노드 · partition · 상위 ITEM · 제외)를 모두 담음 */
+  function ThumbCache(deps) { this.deps = deps; this.lru = new Lru(0, 16 * 1024 * 1024); this.st = { draws: 0, hits: 0 }; }
+  ThumbCache.dpr = function () { return Math.min(2, window.devicePixelRatio || 1); };   // 썸네일 draw 와 같은 식
+  ThumbCache.prototype.key = function (cv, modelKey, w, h) { return cv.className + "|" + modelKey + "|" + w + "x" + h + "|" + this.deps.theme.ver; };
+  ThumbCache.prototype.restore = function (cv, modelKey, cw, ch) {   // cw · ch = 미리 읽은 CSS 크기(여러 캔버스를 읽기 → 쓰기 순서로 처리해 강제 레이아웃 반복을 피함)
+    var dpr = ThumbCache.dpr(), w = Math.round(cw * dpr), h = Math.round(ch * dpr); if (!w || !h) return false;
+    var e = this.lru.get(this.key(cv, modelKey, w, h)); if (!e) return false;
+    CanvasKit.fit(cv, w, h).drawImage(e.c, 0, 0); cv.title = e.title;
+    this.st.hits++; delete cv.dataset.dirty; return true;
+  };
+  ThumbCache.prototype.store = function (cv, modelKey) {
+    var c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; c.getContext("2d").drawImage(cv, 0, 0);
+    this.lru.set(this.key(cv, modelKey, cv.width, cv.height), { c: c, title: cv.title }, c.width * c.height * 4);
+  };
+  ThumbCache.prototype.clear = function () { this.lru.clear(); };
+  ThumbCache.prototype.has = function (cv, modelKey, w, h) { return this.lru.has(this.key(cv, modelKey, w, h)); };
+  ThumbCache.prototype.room = function () { return this.lru.maxB - this.lru.bytes; };     // 남은 바이트(유휴 선그리기는 남은 만큼만 — 캐시를 밀어내며 끝없이 돌지 않게)
+  function Counters() { this.rebuilds = 0; this.refreshes = 0; this.fills = 0; }         // 갱신 계측(테스트: 조작마다 목록 재구성 · 전체 갱신 · 카드 채움 횟수)
+  /* 그리기 스케줄러
+     · 빠른 스크롤 중(속도 > FAST px/ms)에는 새로 그리지 않고 캐시 복사만. 멈추고 IDLE ms 지나면 남은 것만 그림
+     · 그릴 때는 한 프레임 BUDGET ms 까지만, 화면 가운데 카드부터. 화면을 벗어난(DOM 에서 빠진) 캔버스는 큐에서 버림
+     · 정책 주입 policy = { prio(cv) → 숫자(작을수록 먼저), warm() (this = 스케줄러) } — 생략 시 CARD_POLICY(카드 목록). 트리 썸네일은 TreeThumbs.POLICY
+     · deps.after = 먼저 끝나야 하는 스케줄러(썸네일 → 카드). 그쪽 큐가 남아 있으면 이번 프레임은 쉬고 다음 프레임에 다시 봄 */
+  function DrawScheduler(draw, deps, policy) { this.deps = deps; this.policy = policy || DrawScheduler.CARD_POLICY;
+    this.draw = draw; this.q = new Set(); this.raf = 0; this.fast = false; this.idleT = 0; this.warmT = 0;
+    this.pumpFn = this.pump.bind(this);
+  }
+  DrawScheduler.BUDGET = 8; DrawScheduler.IDLE = 100; DrawScheduler.FAST = 2;
+  DrawScheduler.cardPrio = function (cv) {                                               // 화면 가운데까지 거리(작을수록 먼저). style.top 은 숫자라 레이아웃 읽기 없음
+    var el = cv._card, sc = el && el._sc; if (!sc) return 0;
+    return Math.abs(parseFloat(el.style.top) + el._h / 2 - (sc._top + sc._vh / 2));
+  };
+  DrawScheduler.prototype.enqueue = function (cv) { cv.dataset.dirty = "1"; this.q.add(cv); this.kick(); };
+  DrawScheduler.prototype.kick = function () { if (!this.raf && !this.fast && this.q.size) this.raf = requestAnimationFrame(this.pumpFn); };
+  DrawScheduler.prototype.pump = function () {
+    this.raf = 0; if (this.fast) return;
+    var after = this.deps.after; if (after && after.q.size) { this.raf = requestAnimationFrame(this.pumpFn); return; }
+    var t0 = performance.now(), list = [], Q = this.q, prio = this.policy.prio;
+    Q.forEach(function (cv) { if (!cv.isConnected) Q.delete(cv); else list.push(cv); });
+    list.sort(function (a, b) { return prio(a) - prio(b); });
+    for (var i = 0; i < list.length; i++) {
+      if (i && performance.now() - t0 > DrawScheduler.BUDGET) break;   // 최소 1장은 그림
+      Q.delete(list[i]); this.draw(list[i]);
+    }
+    this.kick(); if (!Q.size) this.policy.warm.call(this);
+  };
+  /* 유휴 선그리기: 화면 카드를 다 그리고 스크롤이 멈춰 있으면 가상 리스트의 여유 범위(overscan)를 위아래 1화면으로 넓힘
+     → 다음 화면 카드가 미리 만들어지고 그려져 이미지 캐시에 들어감. 빠른 스크롤이 시작되면 여유 범위를 다시 2행으로 */
+  DrawScheduler.prototype.scheduleWarm = function () { var views = this.deps.views;
+    clearTimeout(this.warmT); var self = this;
+    var going = false; views.each(function (V) { if (V.A.ov > 2 || V.B.ov > 2) going = true; });   // 이미 넓히는 중이면 다음 단계는 바로(30ms), 첫 단계만 유휴 확인(250ms)
+    this.warmT = setTimeout(function () {
+      if (self.fast || self.q.size) return;
+      views.each(function (V) { [V.A, V.B].forEach(function (L) {
+        if (!L.sc.offsetParent || !L.rowH) return; var o = Math.ceil(L.sc.clientHeight / L.rowH) + 2;
+        if (L.ov < o) { L.ov = Math.min(o, L.ov + 2); L.update(); }   // 2행씩 단계적으로(한 번에 1화면 카드를 만들면 긴 멈춤) → 그린 뒤 pump 가 다시 부름
+      }); });
+    }, going ? 30 : 250);
+  };
+  DrawScheduler.prototype.onScroll = function (sc) {
+    var now = performance.now(), top = sc.scrollTop, dt = now - (sc._t || 0), v = dt > 0 && dt < 200 ? Math.abs(top - (sc._top || 0)) / dt : 0, self = this;
+    sc._t = now; sc._top = top; sc._vh = sc.clientHeight;
+    var jump = Math.abs(top - (sc._top0 === undefined ? top : sc._top0)) > sc._vh * .8; sc._top0 = top;   // 한 번에 화면 0.8개 넘게 이동해도 빠른 스크롤(첫 이벤트 포함)
+    if (v > DrawScheduler.FAST || jump) { this.fast = true; if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } }
+    clearTimeout(this.idleT); this.idleT = setTimeout(function () { self.fast = false; self.kick(); self.policy.warm.call(self); }, DrawScheduler.IDLE);
+  };
+  DrawScheduler.CARD_POLICY = { prio: DrawScheduler.cardPrio, warm: DrawScheduler.prototype.scheduleWarm };
+
+  /* 카드 그리기 — 동기 그리기(스케줄러 · 다운로드가 부름) · 화면 카드 칠하기(캐시 복사 또는 큐) · metric 조건으로 다시 그리기 */
+  function CardPainter(images, renderers, deps) { this.deps = deps; this.img = images; this.r = renderers; this.sch = null; }
+  CardPainter.prototype.draw = function (cv) { var data = this.deps.data, kit = this.deps.kit; var F = data.F;
+    if (!F || !cv.isConnected) return;
+    var k = +cv.dataset.mk, v = data.metric(k);
+    if (!v) { kit.msg(cv, "로딩…"); return; }                 // data-dirty 유지 → 묶음 로드 후 redraw 가 다시 넣음
+    if (this.img.restore(cv)) return;
+    var o = kit.prep(cv); if (!o) return;
+    this.r.get(cv.dataset.kind).draw(cv, o, v);
+    this.img.st.draws++; delete cv.dataset.dirty;
+    this.img.store(cv);
+  };
+  CardPainter.prototype.paint = function (cards) { var kit = this.deps.kit;            // 1단계: 크기 읽기(레이아웃 1번) → 2단계: 캐시 복사 또는 큐
+    var cvs = [], img = this.img, sch = this.sch;
+    cards.forEach(function (el) { (el._cv || []).forEach(function (c) { c._card = el; kit.measure(c); cvs.push(c); }); });
+    cvs.forEach(function (c) { if (!img.restore(c)) sch.enqueue(c); });
+  };
+  CardPainter.prototype.live = function () { var views = this.deps.views; var a = []; views.each(function (V) { V.A.pool.forEach(function (el) { a.push(el); }); V.B.pool.forEach(function (el) { a.push(el); }); if (V.T) V.T.reps.forEach(function (el) { if (el.isConnected) a.push(el); }); }); return a; };   // 간략 보기 대표 카드 포함
+  CardPainter.prototype.redraw = function (pred) { var cardFill = this.deps.filler; var c = this.live().filter(function (el) { return pred(+el.dataset.mk); }); c.forEach(function (el) { cardFill.fill(el); }); this.paint(c); };
+
+  /* ================= 아이템(카드) 목록 — 정렬·검색·partition 필터. 코드 = k * NP + p ================= */
+  /* 간략 모드 = B(와 숨은 A 목록) 정렬을 카드 패턴차 점수 높은 순으로 자동 고정. dstate.sort(사용자 정렬)는 그대로 → 전수로 돌아가면 원래 정렬.
+     crank = 전체 카드 중 패턴차 순위(1 = 가장 큼, 뷰·노드와 무관하게 같은 번호, 점수 버전마다 다시) · rankOf = 빌드 점수(metric) 순위 */
+  /* 고급 검색(사이드바 항목 검색 · 리스트 상단 박스 공통, dstate.q). OR = "@" "|", AND = "," "&" — AND 가 먼저 묶임: "a,b|c" = (a 그리고 b) 또는 c.
+     조건 = 대소문자 무시 포함 검색, 앞뒤 공백 무시, 빈 조건 무시. 대상 문자열 = "partition id + ITEM 이름" */
+  function QueryMatcher(text) {
+    this.text = text || "";
+    this.groups = this.text.toLowerCase().split(/[@|]/).map(function (g) {
+      return g.split(/[,&]/).map(function (t) { return t.trim(); }).filter(Boolean);
+    }).filter(function (g) { return g.length; });
+  }
+  QueryMatcher.prototype.empty = function () { return !this.groups.length; };
+  QueryMatcher.prototype.test = function (s) {               // s = 소문자 대상 문자열
+    return this.empty() || this.groups.some(function (g) { return g.every(function (t) { return s.indexOf(t) >= 0; }); });
+  };
+  QueryMatcher.prototype.describe = function () {            // 해석 결과(사용자 확인용): (a 그리고 b) 또는 c
+    return this.groups.map(function (g) { return g.length > 1 ? "(" + g.join(" 그리고 ") + ")" : g[0]; }).join(" 또는 ");
+  };
+  function CardOrder(deps) { this.deps = deps; this.crank = { ver: -1, r: null }; this.q = new QueryMatcher(""); this.rankOf = SIG ? SL.rank : (function () { var a = M.metrics.map(function (m, k) { return k; }).filter(function (k) { return M.metrics[k].score !== null; }); a.sort(function (x, y) { return M.metrics[y].score - M.metrics[x].score || x - y; }); var r = {}; a.forEach(function (k, i) { r[k] = i + 1; }); return r; })(); }
+  CardOrder.prototype.sortMode = function () { var dstate = this.deps.store.data; var self = this; return dstate.amode === "brief" ? "dscore" : dstate.sort; };
+  CardOrder.prototype.score = function (c) { var brief = this.deps.brief; var self = this; return brief.score.get((c / NP) | 0, c % NP); };
+  CardOrder.prototype.rank = function (c) { var brief = this.deps.brief; var self = this; // 전체 카드 중 패턴차 순위(1 = 가장 큼) — 뷰·노드와 무관하게 같은 번호
+    if (SIG) return SL.rank[(c / NP) | 0];                    // 선별 결과: 유의차 순위(판정 불가 = 0)
+    if (self.crank.ver !== brief.score.ver || !self.crank.r) {
+      var n = NM * NP, sc = new Float32Array(n), ord = new Int32Array(n), r = new Int32Array(n), i;
+      for (i = 0; i < n; i++) { sc[i] = self.score(i); ord[i] = i; }
+      Array.prototype.sort.call(ord, function (a, b) { return sc[b] - sc[a] || a - b; });
+      for (i = 0; i < n; i++) r[ord[i]] = sc[ord[i]] >= 0 ? i + 1 : 0;
+      self.crank = { ver: brief.score.ver, r: r };
+    }
+    return self.crank.r[c]; };
+  CardOrder.prototype.query = function () { var dstate = this.deps.store.data; var self = this; if (self.q.text !== (dstate.q || "")) self.q = new QueryMatcher(dstate.q); return self.q; };
+  CardOrder.prototype.build = function (filterFn) { var dstate = this.deps.store.data, status = this.deps.status;
+    var self = this;
+    var Q = self.query(), pf = dstate.part, out = [], mode = self.sortMode();
+    for (var k = 0; k < NM; k++) {
+      if (filterFn && !filterFn(k)) continue;
+      var mk = M.metrics[k].key.toLowerCase();
+      for (var p = 0; p < NP; p++) {
+        if (pf && M.partitions[p].id !== pf) continue;
+        if (!Q.empty() && !Q.test(M.partitions[p].id.toLowerCase() + " " + mk)) continue;
+        out.push(k * NP + p);
+      }
+    }
+    var cmp = {
+      pm: function (a, b) { return (a % NP) - (b % NP) || a - b; },                                        // partition → metric(사내 기본)
+      mp: function (a, b) { return a - b; },                                                               // metric → partition
+      drank: function (a, b) { var sa = M.metrics[(a / NP) | 0].score, sb = M.metrics[(b / NP) | 0].score; return ((sb === null ? -1 : sb) - (sa === null ? -1 : sa)) || a - b; },
+      status: function (a, b) { return StatusStore.RANK[status.of((a / NP) | 0)] - StatusStore.RANK[status.of((b / NP) | 0)] || (a % NP) - (b % NP) || a - b; },
+      dscore: function (a, b) { return (RK_[a] || Infinity) - (RK_[b] || Infinity) || a - b; }   // 간략 모드 자동: 패턴차 큰 순(점수 없음 = 맨 뒤)
+    }[mode];
+    if (SIG && (mode === "drank" || mode === "dscore")) cmp = CardOrder.sigCmp;   // 선별 결과: 정렬 diff rank · 간략 자동 = 유의차 큰 순
+    else if (mode === "dscore") { self.rank(0); var RK_ = self.crank.r; }   // 순위표를 한 번 만들어 비교에 씀
+    out.sort(cmp);
+    return Int32Array.from(out);
+  };
+
+  CardOrder.sigCmp = function (a, b) { return SL.pos[(a / NP) | 0] - SL.pos[(b / NP) | 0] || a - b; };   // 유의차 큰 순(SL.ord 순서)
+
+  /* ================= 카드 HTML ================= */
+  function CardTemplate(order, deps) { this.deps = deps; this.order = order; }
+  CardTemplate.DL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
+  CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
+    [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
+  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± 10σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 S01~S03 · B S01~S03";
+  CardTemplate.JUDGE_TIP = " — 눌러서 변경 · 단축키 1 PENDING / 2 CHECK / 3 PASS · Z 되돌리기";   // 판정 배지 title 끝(카드 · 리스트 공통)
+  CardTemplate.cv = function (kind, k, p, g, full, tab) { return '<canvas data-kind="' + kind + '" data-mk="' + k + '" data-p="' + p + '"' + (g !== undefined ? ' data-g="' + g + '"' : "") + ' data-full="' + (full ? 1 : 0) + '"' + (tab ? ' data-tab="' + tab + '"' : "") + "></canvas>"; };
+  CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
+  CardTemplate.prototype.head = function (k, p, isA) { var status = this.deps.status; var self = this; // .nm 안쪽 HTML(카드 틀은 재사용)
+    var st = status.of(k), mm = M.metrics[k], mode = self.order.sortMode(), rk = mode === "dscore" ? self.order.rank(k * NP + p) : mode === "drank" ? self.order.rankOf[k] : 0;
+    return (rk ? '<span class="rank"' + (SIG ? ' title="유의차 순위' + (mode === "dscore" ? " (간략 모드 자동 정렬)" : "") + " · " + SIG.VI[SL.vd[k]].lab + " · 기준 대비 " + SIG.times(SL.best[k], 2) + '"' : mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
+      (ONEP ? '<b class="ik" title="' + esc(mm.key) + '">' + esc(mm.key) + "</b>" : "<b>" + esc(M.partitions[p].id) + "</b><span class=\"mk\">" + esc(mm.key) + "</span>") +   // ITEM 모드: 머리 = ITEM 이름
+      '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.LABEL[st] + "</button>" +   // A·B 카드 모두 판정 변경 가능
+      self.tags(k, p, isA) +
+      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="B 패널 판정 탭에서 이 ITEM 보기">판정</button>' : "") +   // 선별 결과: A → B 판정 카드
+      (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
+      '<button type="button" class="dl" tabindex="-1" aria-label="이미지 다운로드" title="이미지 다운로드 (PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
+  CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
+    if (!F || !data.bun[bundleOf(k)]) return "";
+    var h = "", t = dstate.tab;
+    if (dstate.af && (isA || t === "sc1" || t === "sc2" || t === "ec3")) { var a = autoFilter.info(k, data.metric(k), p); if (a.removed) h += '<span class="ftag" title="' + CardTemplate.AF_TIP + '">FILTERED −' + a.removed + "</span>"; }   // A = 미니 S01~S03 에 항상 적용(탭 무관)
+    var n = excl.count(k, p); if (n) h += '<span class="xtag" title="이 partition 에서 제외된 행 (화면 표시만)">제외 ' + n + (excl.hasSingle(k) ? '<button type="button" class="xone" data-mk="' + k + '" aria-label="이 metric 단일 제외 초기화">×</button>' : "") + "</span>";
+    return h; };
+  CardTemplate.prototype.bodyA = function (k, p) { var self = this; // 왼쪽 열 = 맵 gA·gB, 오른쪽 열 = B 의 통합 차트 미니(S01 · S02 · S03). 산점 탭은 고정(B 탭과 무관)
+    var dmap = this.deps.store.data.dmap;                      // diff map 켜짐 → 둘째 맵 = DIFF(gA − gB), 꺼짐 → gB
+    return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) +
+      (dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, false) + "</figure>" : CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false))) + "</div>" +
+      '<div class="pcol">' + CardTemplate.figA("S01 산점", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('S02 산점 <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
+      CardTemplate.figA("S03 ecdf", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
+      '<div class="mtr"></div>'; };
+  CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · " + (SIG ? (SL.vd[k] ? "기준 대비 <b>" + SIG.times(SL.best[k], 1) + "</b>" : "판정 불가") : "패턴차 <b>" + fmt(mm.score) + "</b>"); };
+  CardTemplate.prototype.dzCap = function (k, t) { if (SIG) return ""; var self = this; var z = (M.metrics[k].rk || [])[t === "sc2" ? 1 : 0]; return typeof z === "number" ? " · 패턴차 " + fmt(z) : ""; };
+  CardTemplate.prototype.bodyB = function (k, p) { var dstate = this.deps.store.data; var self = this; // diff map / diff plot 은 사이드바 옵션(기본 ON)
+    var t = dstate.tab;
+    if (t === "sig") return '<div class="sgb"></div>';          // 판정 탭: 본문은 CardFiller 가 SIG.panelEl 로 채움
+    if (t === "grids") return '<div class="gpair' + (dstate.dmap ? " g3" + (SIG ? " sgd" : "") : "") + '"><figure><figcaption>' + GR[0] + "</figcaption>" + CardTemplate.cv("grid", k, p, 0, true) + "</figure><figure><figcaption>" + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 1, true) + "</figure>" +
+      (dstate.dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, true) + "</figure>" + CardTemplate.SGDSC : "") + "</div>";
+    var kind = t === "ec3" ? "ec" : "sc", main = CardTemplate.cv(kind, k, p, undefined, true, t);
+    if (!(dstate.dplot && kind === "sc")) return '<div class="chart">' + main + "</div>";
+    return '<div class="spair"><figure><figcaption>' + GR[0] + " · " + GR[1] + "</figcaption>" + main + '</figure><figure class="diff"><figcaption title="기준 = 대조군 ' + esc(GR[REF]) + '">' + CardTemplate.DTAG + "중심 맞춤 비교" +
+      '<span class="dleg" title="아래 띠: 구간별 gA − gB(중심 맞춤 후). 회색 = gB 1σ 안(정상), 주홍 = gB 1σ 밖, ◆ = 산포(σ 비) 차">띠: <i class="sw"></i>1σ 밖 · ◆ 산포</span>' +
+      '<span class="dz">' + self.dzCap(k, t) + "</span></figcaption>" + CardTemplate.cv("sd", k, p, undefined, true, t) + "</figure></div>"; };
+  CardTemplate.prototype.selInfo = function (k, p) { var data = this.deps.data, selection = this.deps.selection;
+    var self = this;
+    var S = selection.of(k, p); if (!S) return "";
+    var v = data.metric(k); if (!v) return "";
+    var R = prow(p), n1 = 0, s1 = 0, c1 = 0, s0 = 0, c0 = 0;
+    for (var r = R[0]; r < R[1]; r++) { if (S.mask[r]) n1++; if (v[r] === NULL16) continue; var y = deq(v[r], k); s0 += y; c0++; if (S.mask[r]) { s1 += y; c1++; } }
+    return '<div class="selinfo">' + (S.global ? "글로벌 선택 " : "선택 ") + n1.toLocaleString() + "행 · 평균 " + fmt(c1 ? s1 / c1 : NaN) + " (" + esc(pLab(p, " ")) + "전체 " + fmt(c0 ? s0 / c0 : NaN) + ')<button type="button" class="selx" data-mk="' + k + '"' + (S.global ? ' data-g="1" aria-label="글로벌 선택 해제(모든 ITEM)"' : ' aria-label="선택 해제"') + ">×</button></div>";
+  };
+  /* 카드 틀 재사용: 구조(A / B 탭별)가 같으면 innerHTML 을 다시 만들지 않고 머리글·수치·캔버스 data 만 바꿈.
+     그리기는 하지 않는다(paintCards 가 캐시 복사 또는 스케줄러로) */
+  function CardFiller(tpl, deps) { this.deps = deps; this.tpl = tpl; }
+  CardFiller.prototype.fill = function (el) { var counters = this.deps.counters, data = this.deps.data, dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; var tpl = this.tpl; var F = data.F;
+    counters.fills++;
+    var code = +el.dataset.code, k = (code / NP) | 0, p = code % NP, isA = el.dataset.pane === "a", sk = isA ? "a" + (dstate.dmap ? "D" : "") : "b:" + dstate.tab + (dstate.dmap ? "D" : "") + (dstate.dplot ? "P" : "");
+    el.dataset.mk = k;
+    if (el._sk !== sk) {
+      el.innerHTML = '<div class="nm"></div>' + (SIG ? '<div class="sgv"></div>' : "") + (isA ? "" : '<div class="selslot"></div>') + (isA ? tpl.bodyA(k, p) : tpl.bodyB(k, p));
+      el._sk = sk; el._nm = el.firstChild; el._sel = el.querySelector(".selslot"); el._mtr = el.querySelector(".mtr"); el._cv = $$("canvas", el);
+      el._sgv = el.querySelector(".sgv"); el._sgb = el.querySelector(".sgb");
+    }
+    el._nm.innerHTML = tpl.head(k, p, isA);
+    if (el._sgv) { el._sgv.replaceChildren(SIG.lineEl(k, SL)); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
+    if (el._sgb) el._sgb.replaceChildren(SIG.panelEl(k, SL));   // ⑥ 판정 탭
+    if (el._sel) el._sel.innerHTML = tpl.selInfo(k, p);
+    if (el._mtr) el._mtr.innerHTML = tpl.mtrA(k);
+    $$(".dz", el).forEach(function (z) { z.textContent = tpl.dzCap(k, dstate.tab); });
+    $$(".fcap", el).forEach(function (z) { z.textContent = "(" + FAC[frameIndex.facIdx()].name + ")"; });
+    el._cv.forEach(function (c) { c.dataset.mk = k; c.dataset.p = p; if (!isA && c.dataset.tab !== undefined) c.dataset.tab = dstate.tab; c.dataset.dirty = "1"; });   // A 미니 산점은 탭 고정
+    el.setAttribute("aria-label", pLab(p, " ") + M.metrics[k].key);
+    if (F) data.metric(k); };
+
+  /* ================= 가상 스크롤 리스트 =================
+     scroller(.pane-body) 안의 inner 높이 = 행 수 × 행 높이. 보이는 행 ± 여유(overscan) 만 절대 위치 카드로 만든다.
+     카드는 인덱스 키로 재사용(포커스 중인 카드는 범위 밖이어도 유지). 열 수는 폭/최소폭 또는 N×M 설정. */
+  function VList(o, deps) { this.deps = deps; var scheduler = deps.scheduler;
+    var self = this; self.o = o; self.sc = o.scroller; self.inner = o.inner; self.codes = new Int32Array(0); self.pool = new Map(); self.cols = 1; self.rowH = 100; self.cardH = 100; self.ov = 2;
+    self.sc.addEventListener("scroll", function () { scheduler.onScroll(self.sc); if (scheduler.fast) self.ov = 2; self.update(); }, { passive: true });   // 빠른 스크롤 = 여유 범위 최소
+    if ("ResizeObserver" in window) new ResizeObserver(function () { self.layout(); }).observe(self.sc);
+  }
+  VList.prototype.setCodes = function (codes, keep) { this.codes = codes; this.clear(); if (!keep) this.sc.scrollTop = 0; this.layout(); };   // 정렬·필터가 바뀌면 맨 위로
+  VList.prototype.clear = function () { this.pool.forEach(function (el) { el.remove(); }); this.pool.clear(); this.ov = 2; };
+  VList.prototype.layout = function () {
+    var W = this.inner.clientWidth, H = this.sc.clientHeight, gap = 8, g = this.o.geom(W, H);
+    if (!W || !H) return;
+    var cols = g.cols || Math.max(1, Math.floor((W + gap) / (g.minW + gap)));
+    var cardH = g.rows ? Math.max(90, Math.floor((H - 16 - gap * (g.rows - 1)) / g.rows)) : g.cardH;
+    var changed = cols !== this.cols || cardH !== this.cardH || W !== this.W;
+    this.cols = cols; this.cardH = cardH; this.rowH = cardH + gap; this.W = W; this.colW = (W - gap * (cols - 1)) / cols; this.gap = gap;
+    this.inner.style.height = Math.ceil(this.codes.length / cols) * this.rowH + "px"; this.inner.dataset.cols = cols;
+    if (!changed) { this.update(); return; }
+    var a = document.activeElement, fc = a && a.classList && a.classList.contains("wcard") && this.inner.contains(a) ? +a.dataset.code : null;   // 크기가 바뀌어 카드를 비움 → 포커스 카드 다시 잡기
+    this.clear(); this.update();
+    if (fc !== null) this.focusCode(fc, -1);
+  };
+  /* 카드 코드로 포커스(재구성 · 크기 변화 뒤). 목록에 없으면 fallback 순번(−1 = 포기). 포커스가 다른 곳에 살아 있으면 손대지 않음 */
+  VList.prototype.focusCode = function (code, fallback) {
+    var a = document.activeElement; if (a && a !== document.body && a.isConnected) return false;
+    var j = Array.prototype.indexOf.call(this.codes, code); if (j < 0) j = Math.min(fallback, this.codes.length - 1); if (j < 0) return false;
+    var el = this.pool.get(j) || this.scrollToIndex(j); if (!el) return false;
+    el.focus({ preventScroll: true }); return true;
+  };
+  VList.prototype.update = function () { var cardFill = this.deps.filler, painter = this.deps.painter;
+    var st = this.sc.scrollTop, H = this.sc.clientHeight, rowH = this.rowH, ov = this.ov;
+    this.sc._top = st; this.sc._vh = H;
+    var r0 = Math.max(0, Math.floor(st / rowH) - ov), r1 = Math.ceil((st + H) / rowH) + ov, i0 = r0 * this.cols, i1 = Math.min(this.codes.length, r1 * this.cols);
+    var self = this, act = document.activeElement, free = [], fresh = [];
+    this.pool.forEach(function (el, i) { if ((i < i0 || i >= i1 || +el.dataset.code !== self.codes[i]) && el !== act && !el.contains(act)) { free.push(el); self.pool.delete(i); } });
+    for (var i = i0; i < i1; i++) {
+      if (this.pool.has(i)) continue;
+      var el = free.pop();                                    // 범위 밖으로 나간 카드 노드를 그대로 옮겨 씀(크기 같음 → 캔버스 크기 측정값도 유지)
+      if (!el) { el = document.createElement("article"); el.className = "wcard " + this.o.cls; el.dataset.pane = this.o.pane; el.tabIndex = -1; el._sc = this.sc; el._h = this.cardH; this.inner.appendChild(el); }
+      el.dataset.idx = i; el.dataset.code = this.codes[i]; el.classList.remove("hl");
+      el.style.cssText = "top:" + (Math.floor(i / this.cols) * rowH) + "px;left:" + ((i % this.cols) * (this.colW + this.gap)) + "px;width:" + this.colW + "px;height:" + this.cardH + "px";
+      this.pool.set(i, el); cardFill.fill(el); fresh.push(el);
+    }
+    free.forEach(function (el) { el.remove(); });
+    if (fresh.length) painter.paint(fresh);
+    if (this.o.onRange) this.o.onRange(i0, i1);
+  };
+  VList.prototype.scrollToIndex = function (i) {             // 가운데로 스크롤 후 그 카드 요소 반환
+    if (i < 0 || i >= this.codes.length) return null;
+    var row = Math.floor(i / this.cols); this.sc.scrollTop = Math.max(0, row * this.rowH - (this.sc.clientHeight - this.rowH) / 2); this.update();
+    return this.pool.get(i) || null;
+  };
+  VList.prototype.refresh = function () { var cardFill = this.deps.filler, painter = this.deps.painter; var c = []; this.pool.forEach(function (el) { cardFill.fill(el); c.push(el); }); painter.paint(c); };
+
+  /* ================= 뷰(분석 / Check +) ================= */
+  /* 뷰 = 같은 상태 · 같은 카드 코드를 쓰는 화면(분석 / Check +). 다른 점 = 요소 id 접두어(pre) · 뷰 필터(Check + = CHECK 판정 ITEM 만).
+     A · B = 가상 리스트, T = 간략 트리, L = 리스트, AV = A 보기 전환 바(mount 때 만듦) */
+  /* A 카드(서머리 카드) 크기 규칙 — 목록 · 대표 카드 공용. 열 폭 × MAP_RATIO → 맵 한 변(8px 단위 · 상한) → 그 맵이 들어가는 카드 높이.
+     CHROME 은 실제 머리 · 수치 줄보다 크게 잡아 맵 캔버스 높이 ≥ 맵 한 변 보장 */
+  function ACardGeom() {}
+  ACardGeom.MIN_W = 340; ACardGeom.GAP = 8; ACardGeom.PAD_X = 18; ACardGeom.COL_GAP = 5; ACardGeom.CAP = 13; ACardGeom.MAP_GAP = 5; ACardGeom.CHROME = SIG ? 76 : 60; ACardGeom.STEP = 8; ACardGeom.MAP_RATIO = 0.8; ACardGeom.MAP_MAX = 208;
+  ACardGeom.mapSide = function (cardW) { var c = (cardW - ACardGeom.PAD_X - ACardGeom.COL_GAP) / 2 * ACardGeom.MAP_RATIO; return Math.max(84, Math.min(ACardGeom.MAP_MAX, Math.ceil(c / ACardGeom.STEP) * ACardGeom.STEP)); };   // 열 폭의 80%(사용자: 꽉 채움은 너무 큼), 8px 올림
+  ACardGeom.height = function (cardW) { return 2 * (ACardGeom.mapSide(cardW) + ACardGeom.CAP) + ACardGeom.MAP_GAP + ACardGeom.CHROME; };   // 최소폭 340 → 347, 상한 → 507
+  ACardGeom.forList = function (W) {                          // 목록 기하(열 수 · 카드 높이) — VList 는 g.cols 를 그대로 씀
+    var cols = Math.max(1, Math.floor((W + ACardGeom.GAP) / (ACardGeom.MIN_W + ACardGeom.GAP))), colW = (W - ACardGeom.GAP * (cols - 1)) / cols;
+    return { minW: ACardGeom.MIN_W, cols: cols, cardH: ACardGeom.height(colW) };
+  };
+  function DashView(pre, filter, deps, spec) { this.deps = deps; this.pre = pre; this.filter = filter; this.spec = spec || {}; this.mounted = false; this.A = null; this.B = null; this.T = null; this.L = null; this.AV = null; this.codes = null; }
+  DashView.prototype.hiddenNote = function () { var status = this.deps.status, h = this.spec.hides;   // 분석: PASS 로 빠진 개수 안내
+    var n = h ? status.counts()[h] : 0; return n > 0 ? " · " + StatusStore.LABEL[h] + " " + n.toLocaleString() + "개 제외" : "";
+  };
+  DashView.geomA = function (W) { return ACardGeom.forList(W); };   // 맵 2 + 미니 산점 3
+  DashView.prototype.gridSub = function () { var dstate = this.deps.store.data; return dstate.tab === "grids" ? "map" : "plot"; };   // 셸의 N×M 선택 상자가 저장하는 키: state.grid["b:map" | "b:plot"]
+  DashView.prototype.geomB = function () { var dstate = this.deps.store.data;
+    var cfg = (RK.state.grid || {})["b:" + this.gridSub()] || {};
+    var t = dstate.tab, minW = t === "sig" ? 440 : t === "grids" ? (dstate.dmap ? 600 : 420) : (dstate.dplot && t !== "ec3" ? 720 : 380);   // diff 가 붙으면 카드가 넓어짐
+    return { minW: minW, cardH: (t === "grids" ? 300 : t === "sig" ? 230 : 270) + (SIG ? 16 : 0) + (SIG && t === "grids" && dstate.dmap ? 16 : 0), cols: +cfg.n || 0, rows: +cfg.m || 0 };
+  };
+  DashView.prototype.el = function (id) { return document.getElementById(this.pre + id); };
+  DashView.prototype.mount = function () { var dstate = this.deps.store.data, tabBar = this.deps.tabBar;
+    var V = this; if (V.mounted) return; V.mounted = true;
+    if (dstate.aWidth) V.el("split").style.setProperty("--a-width", dstate.aWidth);
+    V.A = new VList({ scroller: V.el("a-body"), inner: V.el("a-list"), pane: "a", cls: "wa", geom: DashView.geomA }, V.deps);
+    V.B = new VList({ scroller: V.el("b-body"), inner: V.el("b-grid"), pane: "b", cls: "wb", geom: function () { return V.geomB(); } }, V.deps);
+    var deps = V.deps;                                     // 간략 뷰도 DashView 가 받은 의존성 묶음
+    V.T = new TreeView(V, deps);                                   // 간략 분석(트리) · B 경로 표시
+    V.L = new ListView(V, deps);                                   // 전수 · 리스트(모든 ITEM 목록 + 고급 검색)
+    V.AV = new AViewBar(V, deps);                                  // A 보기 전환 [전수|간략] + 하위 [서머리카드|리스트] / [트리|서머리카드]
+    tabBar.render(V); V.rebuild(); V.AV.apply();
+  };
+  /* 재구성처럼 요소를 새로 만드는 작업 fn 을 포커스 대상 유지로 감쌈(FocusKeeper: 전 → 기억, 후 → 같은 대상 · 없으면 같은 순번) */
+  DashView.prototype.keepFocus = function (fn) { var fk = this.deps.focus, f = fk.capture(this); fn.call(this); if (f) fk.restore(this, f); };
+  DashView.prototype.rebuild = function (keep) { if (keep) this.keepFocus(function () { this.rebuildNow(true); }); else this.rebuildNow(false); };   // keep = 스크롤 유지 재구성(판정 · 묶음 도착 등)
+  DashView.prototype.rebuildNow = function (keep) { var brief = this.deps.brief, cardOrder = this.deps.order, counters = this.deps.counters, dstate = this.deps.store.data;
+    var V = this; counters.rebuilds++;
+    var codes = cardOrder.build(brief.viewFilter(V));                    // 뷰 필터(Check +) + 선택 노드(간략 분석)
+    V.codes = codes; V.A.setCodes(codes, keep); V.B.setCodes(codes, keep);
+    var nm = 0, seen = {}; for (var i = 0; i < codes.length; i++) { var kk = (codes[i] / NP) | 0; if (!seen[kk]) { seen[kk] = 1; nm++; } }
+    V.el("a-count").title = ONEP ? "" : "metric " + nm.toLocaleString() + " × partition " + (dstate.part ? 1 : NP);
+    V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "") + V.hiddenNote();
+    if (V.T) { V.T.renderCrumb(); V.T.render(); }
+    if (V.L) V.L.render();
+    var e = V.el("a-list").parentNode.querySelector(".vempty");
+    if (e) e.hidden = codes.length > 0;
+  };
+  DashView.prototype.refresh = function () { var toolbar = this.deps.toolbar; this.A.refresh(); this.B.refresh(); toolbar.render(this); if (this.T) this.T.repaint(); if (this.L) this.L.refresh(); };
+
+  /* 뷰 명세 표(순서 = 사이드바 순서). only = 그 판정만 · hides = 그 판정 빼고. 뷰 추가 = 표에 한 줄 + 본문 섹션(id 접두사 pre) */
+  function ViewRegistry(deps) { this.deps = deps; var status = deps.status, self = this;
+    this.m = {}; this.byRoot = {};
+    ViewRegistry.SPECS.forEach(function (spec) { var V = new DashView(spec.pre, ViewRegistry.filterOf(spec, status), deps, spec); self.m[spec.page] = V; self.byRoot[spec.pre + "dash-root"] = V; });
+    this.cur = this.m["sec-analysis"];
+  }
+  ViewRegistry.SPECS = [
+    { page: "sec-analysis", pre: "", hides: "pass" },
+    { page: "sec-check", pre: "ck-", only: "check" },
+    { page: "sec-pass", pre: "ps-", only: "pass" }
+  ];
+  ViewRegistry.filterOf = function (spec, status) {
+    if (spec.only) return function (k) { return status.of(k) === spec.only; };
+    if (spec.hides) return function (k) { return status.of(k) !== spec.hides; };
+    return null;
+  };
+  ViewRegistry.prototype.get = function (page) { return this.m[page] || null; };
+  ViewRegistry.prototype.all = function () { var m = this.m; return Object.keys(m).map(function (k) { return m[k]; }); };
+  ViewRegistry.prototype.each = function (f) { var m = this.m; Object.keys(m).forEach(function (k) { if (m[k].mounted) f(m[k]); }); };   // 마운트된 뷰만
+  ViewRegistry.prototype.of = function (el) { var r = el && el.closest && el.closest(".dash-root"); return r ? this.byRoot[r.id] || null : null; };
+  ViewRegistry.prototype.shown = function () { var V = this.cur, r = V && V.mounted && V.el("dash-root"); return r && r.offsetParent ? V : null; };   // 지금 화면에 보이는 대시 뷰(없으면 null)
+  ViewRegistry.prototype.rebuildAll =function (keep) { this.each(function (V) { V.rebuild(keep); }); };
+  ViewRegistry.isShown = function (V) { return !!V.el("dash-root").offsetParent; };   // 스크롤 모드(시트 전부 보임)도 뷰마다 판단
+  /* 보이는 뷰만 지금 다시 만들고 숨은 뷰는 표시만(stale) → 보일 때(mount) 다시 만듦. 숨은 상태로 만들면 트리 썸네일이 크기 0 으로 그려진 채 남음 */
+  ViewRegistry.prototype.rebuildShown = function (keep) { this.each(function (V) { if (ViewRegistry.isShown(V)) V.rebuild(keep); else V.stale = true; }); };
+  ViewRegistry.prototype.reveal = function (V) { if (!V.mounted) return; if (V.stale) { V.stale = false; V.rebuild(true); } else if (V.T) V.T.resumeThumbs(); };
+  ViewRegistry.prototype.refreshAll = function () { var counters = this.deps.counters; counters.refreshes++; this.each(function (V) { V.refresh(); }); };
+
+  /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
+  function TabBar(deps) { this.deps = deps; }
+  TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "S01 산점", tip: "x = slot_x" }, { id: "sc2", label: "S02 산점", tip: "x = 구분인자 값" }, { id: "ec3", label: "S03 ecdf", tip: "누적 분포" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
+  TabBar.MODE_LBL = { tile: "타일 중앙값" };
+  TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
+  TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
+    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = PIAPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
+      " 평균 ÷ σ · 보라 = " + GR[1] + " 높음, 주황 = " + GR[0] + " 높음 · −1σ ~ +1σ 7단계") + '">' + s + "</span>"; };
+  TabBar.prototype.legend = function (V) { var dstate = this.deps.store.data;                                   // B 그리드 탭: 색 스케일 범례 + diff 범례 + 맵 표시 + 결측
+    var L = V.el("d-legend"); if (!L) return;
+    if (dstate.tab !== "grids") { L.innerHTML = ""; return; }
+    var rng = dstate.scale === "z" ? "−3σ ~ +3σ" : dstate.scale === "quantile" ? "하위10% ~ 상위10%" : "p1 ~ p99";
+    L.innerHTML = TabBar.grad(V.pre + "lg", dstate.scale === "z" ? Palette.DIV : Palette.SEQ) + "<span>" + rng + "</span>" +
+      (dstate.dmap ? '<span style="margin-left:6px"></span>' + (SIG ? TabBar.sigSteps() + "<span>diff ±1σ</span>"
+        : TabBar.grad(V.pre + "lgd", Palette.DIV) + "<span>diff ±p98</span>") : "") +
+      (dstate.mode !== "raw" && HAS_T ? '<b class="mode" title="슬롯 값 대신 같은 타일 슬롯들의 중앙값">' + TabBar.MODE_LBL[dstate.mode] + "</b>" : "") + '<i class="nul" title="결측"></i>';
+  };
+  TabBar.prototype.render = function (V) { var dstate = this.deps.store.data, tabBar = this, toolbar = this.deps.toolbar;
+    tabBar.legend(V);
+    V.el("tabs").innerHTML = TabBar.TABS.map(function (t) { return '<button type="button" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === dstate.tab) + '" tabindex="' + (t.id === dstate.tab ? 0 : -1) + '" title="' + t.tip + '">' + t.label + "</button>"; }).join("");
+    toolbar.render(V);
+  };
+  TabBar.prototype.legendAll = function () { var tabBar = this, views = this.deps.views; views.each(function (V) { tabBar.legend(V); }); };
+
+  /* ================= B 플롯 도구 상자 — 드래그 모드 · 강조/제외 하위 선택 · auto-filter · 선택 해제 · 제외 초기화 =================
+     S01·S02 산점 탭: auto-filter · 드래그 박스 강조(단일·글로벌)/제외(단일·글로벌) · 선택 해제 · 제외 초기화. 그리드 탭: 강조(단일·글로벌) · 선택 해제
+     (그리드 탭에서 제외 모드가 골라져 있으면 단일 강조로 동작). mode: none 기본 커서 · hl 단일 강조 · hlg 글로벌 강조 · ex1 단일 제외 · exg 글로벌 제외(시작값 none, 저장 안 함).
+     openGrp: 하위 선택을 펼친 묶음("hl" 강조 / "ex" 제외). 강조·제외 모드일 때만 <html> 에 dm-on → B 큰 차트 crosshair */
+  function PlotToolbar(deps) { this.deps = deps; this.mode = "none"; this.openGrp = null; }
+  PlotToolbar.ICON = {
+    none: { tip: "기본 커서 — 드래그 박스 없음 (Esc 로도 돌아옴)", svg: '<path d="M6 3.5l12.5 9.2-5.6.9 3.3 6.4-2.4 1.2-3.3-6.4-4.5 3.7z" fill="currentColor" stroke-linejoin="round"/>' },
+    hlm: { tip: "강조 — 눌러서 단일 / 글로벌 선택", svg: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5" stroke-dasharray="3 2.2"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/>' },
+    hl: { tip: "단일 강조 — 이 ITEM 에서만 드래그한 행 강조", svg: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5" stroke-dasharray="3 2.2"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/>' },
+    hlg: { tip: "글로벌 강조 — 드래그한 행의 (slot_x, slot_y) 를 모든 ITEM·partition·gA·gB 에서 강조", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5" stroke-dasharray="3 2.2"/><circle cx="9" cy="15" r="2.6" fill="currentColor" stroke="none"/>' },
+    ex: { tip: "제외 — 눌러서 단일 / 글로벌 선택", svg: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5" stroke-dasharray="3 2.2"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>' },
+    ex1: { tip: "단일 제외 — 이 metric 에서만 드래그한 행 제외", svg: '<rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M9 9l6 6M15 9l-6 6"/>' },
+    exg: { tip: "글로벌 제외 — 모든 metric·partition 에서 같은 (slot_x, slot_y) 제외", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5"/><path d="M6 12l6 6M12 12l-6 6"/>' }
+  };
+  PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
+  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± 10σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B S01~S03 에 함께 적용(그리드 맵은 무관)";
+  PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
+    var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
+    return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
+  };
+  PlotToolbar.prototype.render = function (V) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection;
+    var box = V.el("pctl"); if (!box) return;
+    var plot = !!PlotToolbar.PLOT_TABS[dstate.tab];
+    box.hidden = !(plot || dstate.tab === "grids"); if (box.hidden) return;   // 그리드 탭: af · 강조 · 선택 해제(제외 없음). S01~S03: 전부
+    var dm = this.mode, nEx = excl.total();
+    var exOn = plot && (dm === "ex1" || dm === "exg"), hlOn = dm !== "none" && !exOn, hlCur = dm === "hlg" ? "hlg" : "hl", nSel = selection.count();
+    var hO = this.openGrp === "hl", xO = this.openGrp === "ex";
+    box.innerHTML = '<button type="button" class="af" aria-pressed="' + dstate.af + '" title="' + PlotToolbar.AF_TIP + '">auto-filter</button>' +
+      '<span class="dmode" role="radiogroup" aria-label="드래그 박스">' + this.iconBtn("none", 'role="radio" aria-checked="' + (dm === "none") + '"', null, "nonebtn") +
+      '<span class="exwrap hlw' + (hO ? " open" : "") + '">' + this.iconBtn(hlCur, 'aria-haspopup="true" aria-expanded="' + hO + '" aria-checked="' + hlOn + '" role="radio"', "hlm", "hlbtn") +
+      '<span class="exsub hlsub" role="group" aria-label="강조 방식"' + (hO ? "" : " hidden") + ">" + this.iconBtn("hl", 'role="radio" aria-checked="' + (hlOn && hlCur === "hl") + '"') + this.iconBtn("hlg", 'role="radio" aria-checked="' + (hlOn && hlCur === "hlg") + '"') + "</span></span>" +
+      (plot ? '<span class="exwrap' + (xO ? " open" : "") + '">' + this.iconBtn(exOn ? dm : "ex", 'aria-haspopup="true" aria-expanded="' + xO + '" aria-checked="' + exOn + '" role="radio"', "ex", "exbtn") +
+        '<span class="exsub" role="group" aria-label="제외 방식"' + (xO ? "" : " hidden") + ">" + this.iconBtn("ex1", 'role="radio" aria-checked="' + (dm === "ex1") + '"') + this.iconBtn("exg", 'role="radio" aria-checked="' + (dm === "exg") + '"') + "</span></span>" : "") +
+      "</span>" +
+      '<button type="button" class="selreset"' + (nSel ? "" : " disabled") + ' title="단일·글로벌 선택(강조) 모두 해제">선택 해제' + (selection.hasGlobal() ? " (글로벌 포함)" : "") + "</button>" +
+      (plot ? '<button type="button" class="exreset"' + (nEx ? "" : " disabled") + ">제외 초기화" + (nEx ? " (" + nEx + ")" : "") + "</button>" : "");
+  };
+  PlotToolbar.prototype.renderAll = function () { var views = this.deps.views; var self = this; views.each(function (V) { self.render(V); }); };
+  PlotToolbar.prototype.isHighlight = function () { return this.mode === "hl" || this.mode === "hlg"; };   // 강조(단일/글로벌) 드래그 모드인가
+  PlotToolbar.prototype.setMode = function (m) { this.mode = m; this.openGrp = null; document.documentElement.classList.toggle("dm-on", m !== "none"); this.renderAll(); };
+  PlotToolbar.prototype.setOpen = function (g) { this.openGrp = g; this.renderAll(); };
+  PlotToolbar.prototype.closeIfOutside = function (e) { if (this.openGrp && !(e.target.closest && e.target.closest(".exwrap"))) this.setOpen(null); };
+  PlotToolbar.prototype.onClick = function (pc) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection, store = this.deps.store;
+    if (pc.classList.contains("af")) store.set({ af: !dstate.af });   // auto-filter 는 이미지 캐시 키에 포함
+    else if (pc.dataset.dm === "ex" || pc.dataset.dm === "hlm") { var gp = pc.dataset.dm === "ex" ? "ex" : "hl"; this.setOpen(this.openGrp === gp ? null : gp); }   // 묶음 아이콘 = 하위 선택 펼치기
+    else if (pc.dataset.dm) this.setMode(pc.dataset.dm);
+    else if (pc.classList.contains("selreset")) selection.clear();
+    else if (pc.classList.contains("exreset")) excl.reset(null);
+  };
+
+  /* ================= 판정 선택기(3칸) — 분석·Check + 의 A·B 카드 배지. 판정 = metric 단위(한 곳에서 바꾸면 A·B 모두 갱신) ================= */
+  function StatusPicker(status) { this.st = status; this.cur = null; }   // cur = { k, el(선택기), btn(원래 배지) }
+  StatusPicker.KEY = { pending: "1", check: "2", pass: "3" };   // 판정 단축키 표시(JudgeShortcut.KEYS 와 같은 키)
+  StatusPicker.prototype.isOpen = function () { return !!this.cur; };
+  StatusPicker.prototype.open = function (btn, k) {
+    this.close(); var st = this.st.of(k), sp = document.createElement("span");
+    sp.className = "bsplit from-" + st; sp.setAttribute("role", "group"); sp.setAttribute("aria-label", M.metrics[k].key + " 판정 선택");
+    sp.innerHTML = ["pending", "check", "pass"].map(function (s) { return '<button type="button" class="half ' + s + (s === st ? " cur" : "") + '" data-pick="' + s + '" aria-pressed="' + (s === st) + '" title="단축키 ' + StatusPicker.KEY[s] + '" aria-keyshortcuts="' + StatusPicker.KEY[s] + '">' + StatusStore.LABEL[s] + '<i class="kk">' + StatusPicker.KEY[s] + "</i></button>"; }).join("");
+    btn.replaceWith(sp); this.cur = { k: k, el: sp, btn: btn }; requestAnimationFrame(function () { sp.classList.add("open"); });
+  };
+  StatusPicker.prototype.close = function () { if (!this.cur) return; var o = this.cur; this.cur = null; if (o.el.isConnected) o.el.replaceWith(o.btn); };
+  StatusPicker.prototype.pick = function (s) {                 // 같은 판정 = 닫기, 다른 판정 = 변경(화면은 판정 변경 갱신이 새로 그림)
+    var o = this.cur; if (s === this.st.of(o.k)) { this.close(); return; }
+    this.cur = null; this.st.set(o.k, s);
+  };
+
+  /* ================= 다운로드(PNG): 카드의 캔버스를 2배로 다시 그려 합성 ================= */
+  function CardDownloader(draw, deps) { this.deps = deps; this.draw = draw; }          // draw(cv) = 캔버스 즉시 그리기(cv._dpr 배율)
+  CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data, theme = this.deps.theme;
+    var draw = this.draw;
+    var cvs = $$("canvas", el); if (!cvs.length) return;
+    cvs.forEach(function (c) { c._dpr = 2; draw(c); });   // 2배·캐시 안 씀
+    var R = el.getBoundingClientRect(), S = 2, out = document.createElement("canvas"); out.width = Math.ceil(R.width) * S; out.height = Math.ceil(R.height) * S;
+    var g = out.getContext("2d"); g.scale(S, S); g.fillStyle = theme.css("--card"); g.fillRect(0, 0, R.width, R.height);
+    cvs.forEach(function (c) { var r = c.getBoundingClientRect(); g.drawImage(c, r.left - R.left, r.top - R.top, r.width, r.height); });
+    $$(".nm, figcaption, .mtr, .badge, .ftag, .xtag, .selinfo, .rank, .dtag, .dz, .sgdsc", el).forEach(function (t) {
+      var cs = getComputedStyle(t);
+      if (/badge|ftag|xtag|rank|dtag/.test(t.className)) { var r = t.getBoundingClientRect(); g.fillStyle = cs.backgroundColor; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); }
+      g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; g.fillStyle = cs.color; g.textBaseline = "middle";
+      Array.prototype.forEach.call(t.childNodes, function (n) { if (n.nodeType !== 3 || !n.textContent.trim()) return; var rg = document.createRange(); rg.selectNodeContents(n); var q = rg.getBoundingClientRect(); g.fillText(n.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
+      if (t.classList.contains("sgdsc")) $$("span, i", t).forEach(function (s) { var q = s.getBoundingClientRect(), c2 = getComputedStyle(s);   // DIFF 색 눈금: 칸 색 · 글
+        if (s.tagName === "I") { g.fillStyle = c2.backgroundColor; g.fillRect(q.left - R.left, q.top - R.top, q.width, q.height); }
+        else if (!s.children.length) { g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(s.textContent, q.left - R.left, q.top - R.top + q.height / 2); } });
+      $$("b, span.mk, span.fcap", t).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
+    });
+    cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
+    var code = +el.dataset.code, name = (pLab(code % NP, "_") + M.metrics[(code / NP) | 0].key + "_" + (el.dataset.pane === "a" ? "A" : "B_" + dstate.tab)).replace(/[\\/:*?"<>|\s]+/g, "_") + ".png";
+    out.toBlob(function (b) { var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); }, "image/png");
+  };
+
+  /* ================= 브러시(드래그) — B 큰 차트에서 박스를 끌어 강조(선택) · 제외 ================= */
+  function BrushController(toolbar, deps) { this.deps = deps;
+    this.tb = toolbar; this.cur = null; this.swallow = false;   // cur = { c(캔버스), x, y, add(Shift), r(캔버스 사각형) }
+    var bx = this.box = document.createElement("div"); bx.className = "mx-brush"; bx.hidden = true; document.body.appendChild(bx);
+    document.addEventListener("mousedown", this.onDown.bind(this));
+    document.addEventListener("mousemove", this.onMove.bind(this));
+    window.addEventListener("mouseup", this.onUp.bind(this));
+    document.addEventListener("click", this.onClickCapture.bind(this), true);   // 드래그 끝의 click 은 삼킴
+  }
+  BrushController.prototype.active = function () { return !!this.cur; };
+  BrushController.prototype.cancel = function () { if (this.cur) { this.cur = null; this.box.hidden = true; } };
+  BrushController.prototype.exMode = function (c) { var dstate = this.deps.store.data; var m = this.tb.mode; return (m === "ex1" || m === "exg") && PlotToolbar.PLOT_TABS[dstate.tab] && (c.dataset.kind === "sc" || c.dataset.kind === "ec") ? m : null; }   // 제외는 S01~S03 에서만
+  BrushController.prototype.onDown = function (e) { var data = this.deps.data;
+    var c = this.tb.mode !== "none" && e.button === 0 && e.target.closest && e.target.closest('.wb canvas[data-full="1"]'); if (!c || c.dataset.kind === "sd" || c.dataset.g === "2" || !data.metric(+c.dataset.mk)) return;   // diff 캔버스는 브러시 대상 아님
+    e.preventDefault(); this.cur = { c: c, x: e.clientX, y: e.clientY, add: e.shiftKey, r: c.getBoundingClientRect() }; this.box.className = "mx-brush" + (this.exMode(c) ? " ex" : "");
+  };
+  BrushController.prototype.rect = function (e) { var b = this.cur, R = b.r, cx = Math.max(R.left, Math.min(R.right, e.clientX)), cy = Math.max(R.top, Math.min(R.bottom, e.clientY)); return { l: Math.min(b.x, cx), t: Math.min(b.y, cy), r: Math.max(b.x, cx), b: Math.max(b.y, cy) }; };
+  BrushController.prototype.onMove = function (e) { if (!this.cur) return; var q = this.rect(e), bx = this.box; bx.hidden = false; bx.style.cssText = "left:" + q.l + "px;top:" + q.t + "px;width:" + (q.r - q.l) + "px;height:" + (q.b - q.t) + "px"; };
+  BrushController.prototype.onUp = function (e) { var data = this.deps.data, excl = this.deps.excl, selection = this.deps.selection; var F = data.F;
+    if (!this.cur) return; var b = this.cur, q = this.rect(e), self = this; this.cur = null; this.box.hidden = true;
+    if (q.r - q.l < 4 && q.b - q.t < 4) return;
+    this.swallow = true; setTimeout(function () { self.swallow = false; }, 0);
+    var c = b.c, k = +c.dataset.mk, n = M.rows, mask = this.maskOf(b, q), r;
+    var xm = this.exMode(c); if (xm) return excl.apply(k, mask, xm === "exg");
+    if (this.tb.mode === "hlg") return selection.applyGlobal(mask, b.add);   // 글로벌 강조: 좌표 기준으로 모든 ITEM
+    var prev = selection.getOne(k); if (b.add && prev) for (r = 0; r < n; r++) mask[r] |= prev.mask[r];
+    var cnt = 0, parts = {}; for (r = 0; r < n; r++) if (mask[r]) { cnt++; parts[F.p[r]] = 1; }
+    selection.setOne(k, cnt ? { mask: mask, n: cnt, parts: parts } : null);
+  };
+  BrushController.prototype.maskOf = function (b, q) { var data = this.deps.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex; var F = data.F;          // 박스 q 안에 그려진(제외 아닌) 행 = 1
+    var c = b.c, k = +c.dataset.mk, v = data.metric(k), n = M.rows, mask = new Uint8Array(n), R = b.r, ex = excl.mask(k);
+    function inR(x, y) { x += R.left; y += R.top; return x >= q.l && x <= q.r && y >= q.t && y <= q.b; }
+    if (c.dataset.kind === "grid") { var G = c._geo; for (var r = G.r0; r < G.r1; r++) if (!ex[r] && inR(G.ox + (F.sx[r] - G.P.x0 + .5) * G.s, G.oy + (F.sy[r] - G.P.y0 + .5) * G.s)) mask[r] = 1; }
+    else if (c.dataset.kind === "ec") return this.deps.ecdfHit.mask(c, inR);   // ecdf = 박스 안에 그려진 곡선 지점의 행
+    else {                                                    // 산점 = 카드 partition 의 점만
+      var S = c._sg, PR = prow(+c.dataset.p), X2 = S.s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f();
+      for (r = PR[0]; r < PR[1]; r++) {
+        if (v[r] === NULL16 || ex[r]) continue;
+        var x = S.s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;
+        var y = deq(v[r], k);
+        if (S.af && (y < S.af.lo || y > S.af.hi)) continue;
+        if (inR(S.sx(x), S.sy(Math.max(S.ylo, Math.min(S.yhi, y))))) mask[r] = 1;
+      }
+    }
+    return mask;
+  };
+  BrushController.prototype.onClickCapture = function (e) { if (this.swallow) { this.swallow = false; e.stopPropagation(); e.preventDefault(); } };
+
+  /* ================= 호버 툴팁(B 그리드 · diff map): 슬롯 값 · 짝 그룹 값 · 차이 · 타일 · 제외 · 선택 ================= */
+  function HoverTip(brush, deps) { this.deps = deps;
+    this.brush = brush;
+    var tip = this.el = document.createElement("div"); tip.className = "mx-tip"; tip.hidden = true; document.body.appendChild(tip);
+    document.addEventListener("scroll", function () { tip.hidden = true; }, true);
+    document.addEventListener("mousemove", this.onMove.bind(this));
+  }
+  HoverTip.prototype.cellRow = function (cv, ev) { var values = this.deps.values;
+    var G = cv._geo; if (!G) return -1; var R = cv.getBoundingClientRect(), P = G.P, W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1;
+    var X = Math.floor((ev.clientX - R.left - G.ox) / G.s), Y = Math.floor((ev.clientY - R.top - G.oy) / G.s);
+    return X < 0 || Y < 0 || X >= W || Y >= H ? -1 : values.grid(+cv.dataset.p, G.g === 1 ? 1 : 0).a[Y * W + X];
+  };
+  HoverTip.prototype.describe = function (cv, r) { var data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex, selection = this.deps.selection, values = this.deps.values; var PAIR = frameIndex.PAIR; var F = data.F;
+    var k = +cv.dataset.mk, v = data.metric(k); if (!v) return "";
+    var m = M.metrics[k], raw = values.raw(k, v), b = PAIR[r], g = F.g[r], ex = excl.mask(k);
+    var L = [pLab(F.p[r], " · ") + GR[g] + " · (" + F.sx[r] + ", " + F.sy[r] + ")",
+      m.key + " = " + fmt(raw[r]) + "  ·  " + GR[1 - g] + (b >= 0 ? " = " + fmt(raw[b]) : " 짝 없음")];
+    if (b >= 0) { var a0 = g === 0 ? r : b, b0 = g === 0 ? b : r; L.push(GR[0] + " − " + GR[1] + " = " + fmt(raw[a0] - raw[b0])); }
+    if (SIG && cv.dataset.g === "2" && b >= 0) { var Zk = values.sigZ(k, v), z = Zk[g === 0 ? r : b]; L.push("주변 " + SIG.dwin + "×" + SIG.dwin + " 평균 차이 = " + (z === z ? (z > 0 ? "+" : z < 0 ? "−" : "") + Math.abs(z).toFixed(2) + "σ" : Zk.sw > 0 ? "– (주변 값 부족)" : "– (σ 없음 · 판정 불가)")); }   // 선별 결과: DIFF 맵 칸 값
+    if (HAS_T && F.t[r] !== NULL16) L.push("타일 " + M.tiles[F.t[r]] + (dstate.mode === "tile" ? " (" + values.tileN(r) + "슬롯) 중앙값 = " + fmt(values.tile(k, v)[r]) : ""));
+    if (ex[r] || (cv.dataset.g === "2" && b >= 0 && ex[b])) L.push("✕ 제외됨 — 화면에서만 숨김");
+    var Sk = selection.of(k, F.p[r]); if (Sk) L.push(Sk.mask[r] ? "● 선택 영역 안" : "○ 선택 영역 밖");
+    return L.join("\n");
+  };
+  HoverTip.prototype.onMove = function (ev) {
+    var tip = this.el, cv = ev.target.closest && ev.target.closest('.wb canvas[data-kind="grid"]');
+    if (!cv || this.brush.active()) { tip.hidden = true; return; }
+    var r = this.cellRow(cv, ev); if (r < 0) { tip.hidden = true; return; }
+    tip.textContent = this.describe(cv, r); tip.hidden = false;
+    tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 6) + "px"; tip.style.top = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 6) + "px";
+  };
+
+  /* ================= 카드 이동 — 탭 전환 · 목록 위치 이동 + 잠깐 강조 ================= */
+  function CardNavigator(deps) { this.deps = deps; this.flashT = 0; }
+  CardNavigator.prototype.flash = function (el) { if (!el) return; el.classList.remove("hl"); void el.offsetWidth; el.classList.add("hl"); clearTimeout(this.flashT); this.flashT = setTimeout(function () { el.classList.remove("hl"); }, 1400); };
+  CardNavigator.prototype.setTab = function (t) { var dstate = this.deps.store.data, store = this.deps.store; if (t !== dstate.tab) store.set({ tab: t }); };   // B 탭 전환(분석·Check + 공유) — 탭 버튼 · A 미니 차트 클릭 공통
+  CardNavigator.prototype.tabOfCanvas = function (c) { return c.dataset.kind === "grid" ? "grids" : c.dataset.kind === "ec" ? "ec3" : c.dataset.tab || null; }   // 맵 → grids, 산점 → 고정 탭(sc1/sc2), ecdf → ec3
+  CardNavigator.prototype.jump = function (V, toB, idx) { var L = toB ? V.B : V.A, el = L.scrollToIndex(idx); this.flash(el); return el; };
+  CardNavigator.prototype.cardClick = function (e, card) { var views = this.deps.views;
+    var V = views.of(card), toB = card.dataset.pane === "a", mc = toB && e.target.closest("canvas"), t = mc && this.tabOfCanvas(mc);
+    if (t) this.setTab(t);                                    // A 미니 차트 클릭 → B 를 그 차트의 탭으로(그래프 밖이면 탭 유지)
+    this.jump(V, toB, +card.dataset.idx); card.focus({ preventScroll: true });
+  };
+
+  /* ================= 클릭 — 문서 click 하나를 규칙 표로 나눠 줌 =================
+     before(fn): 규칙 전에 항상 실행(false 면 멈춤). on(선택자 | null, fn, { when, pass }): 맞는 첫 규칙만 실행(pass 면 다음 규칙도 봄). 순서 = 우선순위 */
+  function ActionRouter(root) { this.pre = []; this.rules = []; root.addEventListener("click", this.dispatch.bind(this)); }
+  ActionRouter.prototype.before = function (fn) { this.pre.push(fn); return this; };
+  ActionRouter.prototype.on = function (sel, fn, opt) { this.rules.push({ sel: sel, fn: fn, when: opt && opt.when, pass: opt && opt.pass }); return this; };
+  ActionRouter.prototype.dispatch = function (e) {
+    for (var i = 0; i < this.pre.length; i++) if (this.pre[i](e) === false) return;
+    for (var j = 0; j < this.rules.length; j++) {
+      var r = this.rules[j], el = r.sel ? e.target.closest && e.target.closest(r.sel) : e.target;
+      if (!el || (r.when && !r.when(e, el))) continue;
+      r.fn(e, el); if (!r.pass) return;
+    }
+  };
+
+  /* ================= 키보드 — Esc 단계 해제 · 카드 키(화살표 · Home/End · PageUp/Down · Enter · Space · D) ================= */
+  /* Esc 단계 목록: steps = [{ name, when(), run() }] — 위에서부터 첫 번째로 해당하는 단계 하나만 실행. 단계 추가 = 목록에 원소 추가(구성 루트) */
+  function EscapeChain(steps) { this.steps = steps; }
+  EscapeChain.prototype.handle = function () {
+    for (var i = 0; i < this.steps.length; i++) if (this.steps[i].when()) { this.steps[i].run(); return true; }
+    return false;
+  };
+  /* 판정 변경 기록 · 되돌리기(키 · 마우스 구분 없음). Refresher 보다 먼저 버스에 등록(기록 → 화면). 되돌리는 중의 변경은 기록하지 않음 */
+  function StatusHistory(status, bus) { this.status = status; this.stack = []; this.replaying = false; bus.on("status", this.record.bind(this), "StatusHistory"); }
+  StatusHistory.MAX = 200;
+  StatusHistory.prototype.record = function (e) { if (this.replaying) return; this.stack.push({ k: e.k, prev: e.prev }); if (this.stack.length > StatusHistory.MAX) this.stack.shift(); };
+  StatusHistory.prototype.undo = function () {
+    var h = this.stack.pop(); if (!h) return null;
+    this.replaying = true; try { this.status.set(h.k, h.prev); } finally { this.replaying = false; }
+    return { k: h.k, to: h.prev };
+  };
+  /* 화면 아래 짧은 알림 1개(연타 = 즉시 교체, 쌓이지 않음) */
+  function Toast(doc) { var el = this.el = doc.createElement("div"); el.className = "rk-toast"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite"); el.hidden = true; doc.body.appendChild(el); this.t = 0; }
+  Toast.MS = 1000;
+  Toast.prototype.show = function (text, ms) { var el = this.el; el.textContent = text; el.hidden = false; clearTimeout(this.t); this.t = setTimeout(function () { el.hidden = true; }, ms || Toast.MS); };
+  /* 판정 대상(포커스 요소) 알아내기 · 목록 재구성 뒤 다음 대상으로 포커스 */
+  function ItemCursor(deps) { this.deps = deps; }
+  ItemCursor.prototype.at = function (el) { var views = this.deps.views;
+    var V = views.of(el); if (!V || !el.classList) return null;
+    if (el.classList.contains("lrow")) return el.classList.contains("lhead") ? null : { kind: "list", V: V, i: +el.dataset.i, k: +el.dataset.k };
+    if (!el.classList.contains("wcard")) return null;
+    if (el.classList.contains("rep")) return { kind: "rep", V: V, code: +el.dataset.code, node: el.dataset.node, pos: ItemCursor.reps(V).indexOf(el) };
+    return { kind: "card", V: V, L: el.dataset.pane === "a" ? V.A : V.B, i: +el.dataset.idx, code: +el.dataset.code };
+  };
+  ItemCursor.prototype.metricOf = function (ctx) { return ctx.kind === "list" ? ctx.k : (ctx.code / NP) | 0; };
+  ItemCursor.next = function (list, i, same) { if (!list.length) return -1; return Math.min(same ? i + 1 : i, list.length - 1); };   // 그 자리에 남았으면 다음, 빠졌으면 같은 자리(= 다음 항목)
+  ItemCursor.prototype.advance = function (ctx) {
+    if (ctx.kind === "card") { var L = ctx.L, j = ItemCursor.next(L.codes, ctx.i, L.codes[ctx.i] === ctx.code); if (j < 0) return; var el = L.scrollToIndex(j); if (el) el.focus({ preventScroll: true }); return; }
+    if (ctx.kind === "list") { var LV = ctx.V.L, jj = ItemCursor.next(LV.items, ctx.i, LV.items[ctx.i] === ctx.k); if (jj >= 0) LV.go(jj, true); return; }
+    ItemCursor.focusRep(ctx.V, ctx, true);                    // 대표 카드: 트리 순서(노드 위 → 아래, 가장 튀는 → 전형)의 다음 대표 카드
+  };
+  ItemCursor.reps = function (V) { var t = V.el("a-tree"); return t ? Array.prototype.slice.call(t.querySelectorAll(".wcard.rep")) : []; };   // 문서 순서 = 트리 표시 순서
+  /* 대표 카드 포커스: next = 판정 뒤(남았으면 그 다음, 빠졌으면 같은 순번) / 아니면 같은 카드(없으면 같은 순번). 화면 밖이면 보이게 스크롤 */
+  ItemCursor.focusRep = function (V, f, next) {
+    var reps = ItemCursor.reps(V), i = -1;
+    if (!reps.length) { var t0 = V.el("a-tree"), row = t0 && (t0.querySelector('.trow[data-path="' + cssEsc(f.node) + '"]') || t0.querySelector('.trow[tabindex="0"]') || t0.querySelector(".trow")); if (row) row.focus({ preventScroll: true }); return !!row; }   // 대표 카드가 없어짐(노드 ITEM 전부 PASS) → 그 노드 행(없으면 트리 첫 행)
+    for (var j = 0; j < reps.length; j++) if (+reps[j].dataset.code === f.code && reps[j].dataset.node === f.node) { i = j; break; }
+    var t = i >= 0 ? (next ? i + 1 : i) : f.pos; t = Math.max(0, Math.min(t, reps.length - 1));
+    var el = reps[t]; el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest" }); return true;
+  };
+  ItemCursor.prototype.focusMetric = function (V, k) {        // 되돌리기 후: 보이는 A(리스트 또는 카드)에서 metric k 로
+    if (V.L && !V.L.el.hidden) { var i = Array.prototype.indexOf.call(V.L.items, k); if (i >= 0) V.L.go(i, true); return; }
+    for (var j = 0, c = V.A.codes; j < c.length; j++) if (((c[j] / NP) | 0) === k) { var el = V.A.scrollToIndex(j); if (el) el.focus({ preventScroll: true }); return; }
+  };
+  /* 뷰 재구성 전후 포커스 대상 유지(요소는 버려지므로 내용 키로 기억: 카드 = 창 · 코드 · 순번 / 리스트 행 = k · 순번 / 대표 카드 = 코드 · 노드 · 순번).
+     복원은 포커스가 사라졌을 때만(그 사이 다른 곳으로 옮겨졌으면 그대로) */
+  function FocusKeeper() {}
+  FocusKeeper.prototype.capture = function (V) { var a = document.activeElement, root = V.el("dash-root");
+    if (!a || !a.classList || !root || !root.contains(a)) return null;
+    if (a.classList.contains("rep")) return { kind: "rep", code: +a.dataset.code, node: a.dataset.node, pos: ItemCursor.reps(V).indexOf(a) };
+    if (a.classList.contains("wcard")) return { kind: "card", pane: a.dataset.pane, code: +a.dataset.code, i: +a.dataset.idx };
+    if (a.classList.contains("lrow") && !a.classList.contains("lhead")) return { kind: "list", k: +a.dataset.k, i: +a.dataset.i };
+    return null;
+  };
+  FocusKeeper.prototype.restore = function (V, f) { var a = document.activeElement;
+    if (a && a !== document.body && a.isConnected) return;
+    if (f.kind === "rep") { ItemCursor.focusRep(V, f, false); return; }
+    if (f.kind === "list") { var L = V.L; if (!L || L.el.hidden) return; var i = Array.prototype.indexOf.call(L.items, f.k); if (i < 0) i = Math.min(f.i, L.items.length - 1); if (i >= 0) L.go(i, true); return; }
+    (f.pane === "a" ? V.A : V.B).focusCode(f.code, f.i);
+  };
+  /* 키 판정 연속 작업 중(마지막 키 판정 후 HOLD) 판단 · 그동안 순위 재정렬 미루기(미룬 작업은 최신 1개만) */
+  function JudgePace() { this.last = -Infinity; this.fn = null; this.t = 0; }
+  JudgePace.HOLD = 2000;
+  JudgePace.prototype.mark = function () { this.last = performance.now(); };
+  JudgePace.prototype.busy = function () { return performance.now() - this.last < JudgePace.HOLD; };
+  JudgePace.prototype.defer = function (fn) { var self = this; this.fn = fn; clearTimeout(this.t);
+    (function wait() { var left = self.last + JudgePace.HOLD - performance.now(); if (left > 0) { self.t = setTimeout(wait, left + 20); return; } var f = self.fn; self.fn = null; if (f) f(); })();
+  };
+  /* 판정 · 되돌리기 키(e.code 기준 — 한/영 무관). 분배는 KeyRouter, 기록은 StatusHistory, 포커스는 ItemCursor, 알림은 Toast */
+  function JudgeShortcut(deps) { this.deps = deps; }
+  JudgeShortcut.KEYS = { Digit1: "pending", Numpad1: "pending", Digit2: "check", Numpad2: "check", KeyC: "check", Digit3: "pass", Numpad3: "pass", KeyP: "pass" };
+  JudgeShortcut.isUndo = function (e) { return e.code === "KeyZ" && !e.shiftKey && !e.altKey; };   // Z · Ctrl+Z · Cmd+Z
+  JudgeShortcut.MSG = {
+    stay: function (name, s) { return name + ": " + StatusStore.LABEL[s] + " · Z 되돌리기"; },
+    move: function (name, s) { return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : " → 분석으로 이동") + " · Z 되돌리기"; },
+    undo: function (name, s) { return "되돌림: " + name + " → " + StatusStore.LABEL[s]; }
+  };
+  JudgeShortcut.prototype.handle = function (e, el) { var status = this.deps.status, history = this.deps.history, cursor = this.deps.cursor, toast = this.deps.toast, views = this.deps.views;
+    var act = JudgeShortcut.KEYS[e.code]; if (!act || e.shiftKey) return false;
+    var ctx = cursor.at(el); if (!ctx) return false;
+    this.deps.pace.mark();                                     // 연속 키 판정 중 = 묶음 도착에 따른 재정렬 미룸
+    e.preventDefault(); var k = cursor.metricOf(ctx), changed = status.set(k, act);   // 동기: 이 안에서 Refresher 가 목록 재구성까지 끝냄
+    cursor.advance(ctx);
+    if (changed) toast.show((!ctx.V.filter || ctx.V.filter(k) ? JudgeShortcut.MSG.stay : JudgeShortcut.MSG.move)(M.metrics[k].key, act));
+    return true;
+  };
+  JudgeShortcut.prototype.undo = function (V) { var history = this.deps.history, toast = this.deps.toast, cursor = this.deps.cursor;   // V = 포커스를 옮길 뷰
+    this.deps.pace.mark(); var r = history.undo(); if (!r) return;
+    toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to)); cursor.focusMetric(V, r.k);
+  };
+  /* 단축키 도움말 창(바깥 클릭 · × · Esc = 닫기, 닫으면 열기 전 포커스로) */
+  function ShortcutHelp(doc) { var self = this; this.prev = null;
+    var el = this.el = doc.createElement("div"); el.className = "rk-keyhelp"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "단축키"); el.hidden = true;
+    el.innerHTML = '<div class="kh"><button type="button" class="x" data-close aria-label="닫기">×</button><h3>단축키</h3>' + ShortcutHelp.ROWS.map(function (g) {
+      return "<h4>" + g[0] + "</h4><table>" + g[1].map(function (r) { return "<tr><td>" + r[0].map(function (k) { return "<kbd>" + esc(k) + "</kbd>"; }).join(" ") + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table>";
+    }).join("") + "</div>";
+    doc.body.appendChild(el);
+    el.addEventListener("click", function (e) { if (e.target === el || e.target.closest("[data-close]")) self.close(); });
+  }
+  ShortcutHelp.ROWS = [
+    ["카드 · 리스트 이동", [[["←", "→", "↑", "↓"], "이동"], [["Home", "End"], "처음 · 끝"], [["PageUp", "PageDown"], "여러 줄 이동"], [["Enter"], "B 짝 카드로"], [["Space"], "판정 선택기"]]],
+    ["판정 (판정 후 자동으로 다음 카드)", [[["1"], "PENDING"], [["2", "C"], "CHECK"], [["3", "P"], "PASS"], [["Z", "Ctrl+Z"], "되돌리기"]]],
+    ["기타", [[["D"], "그림 저장"], [["Esc"], "단계 해제"], [["["], "사이드바 접기"], [["?"], "이 도움말"]]]
+  ];
+  ShortcutHelp.prototype.isOpen = function () { return !this.el.hidden; };
+  ShortcutHelp.prototype.open = function () { if (this.isOpen()) return; this.prev = document.activeElement; this.el.hidden = false; this.el.querySelector("[data-close]").focus(); };
+  ShortcutHelp.prototype.close = function () { if (!this.isOpen()) return; this.el.hidden = true; var p = this.prev; this.prev = null; if (p && p.isConnected && p.focus) p.focus({ preventScroll: true }); };
+
+  function KeyRouter(deps) { this.deps = deps; this.picker = deps.picker; this.tb = deps.toolbar; this.brush = deps.brush; this.nav = deps.nav; this.dl = deps.downloader; this.esc = deps.esc; document.addEventListener("keydown", this.onKey.bind(this)); }
+  KeyRouter.IGNORE_TAGS = { INPUT: 1, SELECT: 1, TEXTAREA: 1 };
+  KeyRouter.prototype.onKey = function (e) { var views = this.deps.views, help = this.deps.help, judge = this.deps.judge;
+    // Esc = EscapeChain(구성 루트의 단계 목록) — 도움말 → 선택기 → 하위 묶음 → 그리는 박스 → 강조 선택(강조 모드) → 선택 해제 + 기본 커서. 제외는 유지
+    if (e.key === "Escape") { this.esc.handle(); return; }
+    if (help.isOpen()) return;                                 // 도움말이 열려 있으면 다른 키 무시
+    var t = e.target, quiet = e.ctrlKey || e.altKey || e.metaKey || e.repeat || (t && KeyRouter.IGNORE_TAGS[t.tagName]);   // 도움말 · 판정 키만 적용(기존 이동 키는 누르고 있기 그대로)
+    if (!quiet && (e.key === "?" || (e.shiftKey && e.code === "Slash"))) { e.preventDefault(); help.open(); return; }
+    var uV = JudgeShortcut.isUndo(e) && !e.repeat && !(t && KeyRouter.IGNORE_TAGS[t.tagName]) && !this.picker.isOpen() ? views.of(t) || views.shown() : null;   // 되돌리기: 카드 밖(마우스 판정 뒤 body)에서도 · Ctrl 허용
+    if (uV) { e.preventDefault(); judge.undo(uV); return; }
+    var tgt = t && t.classList && (t.classList.contains("wcard") || (t.classList.contains("lrow") && !t.classList.contains("lhead"))) ? t : null;
+    if (tgt && !quiet && !this.picker.isOpen() && judge.handle(e, tgt)) return;
+    var card = e.target.closest && e.target.closest(".wcard"); if (!card || e.target !== card) return;
+    if (card.classList.contains("rep")) { if (e.key === "Enter") { e.preventDefault(); card.click(); } else if (e.code === "KeyD") { e.preventDefault(); this.dl.save(card); } return; }   // 간략 보기 대표 카드: 목록 이동 없음
+    var V = views.of(card), L = card.dataset.pane === "a" ? V.A : V.B, i = +card.dataset.idx, d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: L.cols, ArrowUp: -L.cols, PageDown: L.cols * 3, PageUp: -L.cols * 3 }[e.key];
+    if (e.key === "Home") d = -i; else if (e.key === "End") d = L.codes.length - 1 - i;
+    if (d !== undefined) { e.preventDefault(); var j = Math.max(0, Math.min(L.codes.length - 1, i + d)), el = L.scrollToIndex(j); if (el) el.focus({ preventScroll: true }); return; }   // 인덱스 기준 이동(가상 스크롤)
+    if (e.key === "Enter") { e.preventDefault(); this.nav.jump(V, card.dataset.pane === "a", i); return; }
+    if (e.key === " ") { e.preventDefault(); var b = card.querySelector(".badge[data-st]"); if (b) this.picker.open(b, +b.dataset.st); return; }
+    if (e.code === "KeyD") { e.preventDefault(); this.dl.save(card); }
+  };
+
+  /* ================= 사이드바 옵션(두 시트 공유) — 검색 · 정렬 · partition · 구분인자 · 색 스케일 · 모드 · diff ================= */
+  function SidebarOptions(deps) { this.deps = deps; var dstate = deps.store.data, frameIndex = deps.frameIndex, store = deps.store, views = deps.views;
+    if (ONEP) {                                               // ITEM 모드: partition 필터 숨김, 정렬 "partition → metric / metric → partition" → "ITEM 이름순" 하나로
+      $("#dpart").closest("label").hidden = true;
+      var o1 = $('#dsort option[value="pm"]'), o2 = $('#dsort option[value="mp"]'); if (o1) o1.textContent = "ITEM 이름순"; if (o2) o2.remove();
+    }
+    $("#dq").value = dstate.q; $("#dsort").value = dstate.sort;
+    this.syncSortUI();
+    $("#dpart").innerHTML = '<option value="">전체 partition</option>' + M.partitions.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.id) + "</option>"; }).join(""); $("#dpart").value = dstate.part;
+    $("#dq").placeholder = "ITEM 검색"; $("#dq").title = "AND = \",\" 또는 \"&\", OR = \"@\" 또는 \"|\" (AND 가 먼저 묶임) · 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD";
+    var self = this, qT; $("#dq").addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { self.setQuery(v); }, 200); });
+    $("#dsort").addEventListener("change", function () { store.set({ sort: this.value }); });
+    $("#dfac").innerHTML = FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join(""); $("#dfac").value = FAC[frameIndex.facIdx()].name;
+    $("#dscale").value = dstate.scale; $("#dmode").value = dstate.mode; $("#ddmap").checked = dstate.dmap; $("#ddplot").checked = dstate.dplot;
+    if (!HAS_T) { $("#dmode").value = "raw"; $("#dmode").disabled = true; $("#dmode").title = "tile 열이 없는 데이터"; }
+    $("#dscale").addEventListener("change", function () { store.set({ scale: this.value }); });
+    $("#dmode").addEventListener("change", function () { store.set({ mode: this.value }); });
+    $("#ddmap").addEventListener("change", function () { store.set({ dmap: this.checked }); });
+    $("#ddplot").addEventListener("change", function () { store.set({ dplot: this.checked }); });
+    $("#dfac").addEventListener("change", function () { store.set({ fac: this.value }); });   // S02 만 바뀜 — A 카드의 S02 미니는 항상 보이므로 탭과 무관하게 갱신
+    $("#dpart").addEventListener("change", function () { store.set({ part: this.value }); });
+    // B 패널 N×M: 셸의 .gridsel 이 값을 저장(state.grid) → 셸 핸들러 다음에 실행되는 이 핸들러가 가상 리스트를 다시 배치
+    $$('.gridsel[data-grid="b"] select').forEach(function (s) { s.addEventListener("change", function () { views.each(function (W) { W.B.clear(); W.B.layout(); }); }); });
+    if (SIG) {                                                // 선별 결과: diff rank 자리 = 유의차 큰 순(값 drank 그대로)
+      var od = $('#dsort option[value="drank"]'); if (od) od.textContent = "유의차 큰 순";
+      $("#dsort-auto").textContent = "간략: 유의차 순 자동";
+    }
+  }
+  SidebarOptions.prototype.syncSortUI = function () { var dstate = this.deps.store.data; var b = dstate.amode === "brief"; $("#dsort").disabled = b; $("#dsort-auto").hidden = !b; };   // 간략 모드: 사이드바 정렬 잠금 + 자동 정렬 안내
+  SidebarOptions.prototype.setQuery = function (v) { var dstate = this.deps.store.data, store = this.deps.store;          // 검색어 한 곳(dstate.q) — 사이드바 · 리스트 상단 박스 양방향 연동(입력 중인 상자는 건드리지 않음)
+    if (dstate.q === v) return;
+    var dq = $("#dq"); if (dq !== document.activeElement && dq.value !== v) dq.value = v;
+    store.set({ q: v });
+  };
+
+  /* ================= A/B 너비(공유) — 구분선 드래그. 드래그 중엔 저장 없이 바꾸고 놓을 때 저장 ================= */
+  function SplitResizer(V, deps) { this.deps = deps; var store = deps.store;
+    var self = this, g = V.el("gutter"), split = V.el("split"), drag = false; if (!g) return;
+    g.addEventListener("mousedown", function (e) { drag = true; e.preventDefault(); });
+    window.addEventListener("mousemove", function (e) { if (drag) { var r = split.getBoundingClientRect(); self.set((e.clientX - r.left) / r.width * 100); } });
+    window.addEventListener("mouseup", function () { if (drag) { drag = false; store.save(); } });
+  }
+  SplitResizer.prototype.set = function (p) { var dstate = this.deps.store.data, store = this.deps.store, views = this.deps.views; store.quiet("aWidth", Math.min(70, Math.max(20, p)).toFixed(1) + "%"); views.all().forEach(function (W) { W.el("split").style.setProperty("--a-width", dstate.aWidth); }); };
+
+  /* ================= 간략 분석(트리 요약) =================
+     ITEM(metric) 이름 = 평가 + "_" + 서픽스 1~5단 → 이름 트리. A 패널 보기 전환 "전수 | 간략"(뷰마다, 상태는 공유).
+     · ItemTree   : 이름 → 노드(경로 · 자식 · 소속 metric). 이름만 씀
+     · CardScore  : 카드(ITEM × partition) 점수 — 빌드 값 metrics[k].ps[p] 우선 / 없으면 데이터로 계산(빌드 패턴차와 같은 식) / 데이터 전이면 metric 점수(임시)
+     · NodeStats  : 노드 요약 — 점수 = 카드 점수 상위 10% 평균, partition 별 최고, CHECK 수, 최악·전형 카드, 정상 기준(p90)
+     · PatternMap : ITEM 별 표준화 diff 맵(gA − gB, ÷σ, partition 합침) → 노드 평균 맵(썸네일) · 형제 노드 패턴 유사도(묶기)
+     · TreeView   : 뷰마다 하나. 트리 · 펼침 · 대표 카드 · 노드 선택(B 필터) · B 경로 표시
+     노드 선택(dstate.node)은 전수 모드에서도 A·B 카드 목록 필터로 동작 */
+
+  /* 이름 → 단(segment) 나누기. 1단 = 앞 토큰 min(head, 토큰 수 − 1)개 묶음(suffix 있는 ITEM 은 항상 그룹 아래), 나머지 = 1토큰 1단.
+     "_" 없는 이름 = null(단독 ITEM). head 는 빌드 설정 M.treeHead(없으면 3) */
+  function NameSegmenter(sep, head) { this.sep = sep; this.head = Math.max(1, head | 0); }
+  NameSegmenter.prototype.segments = function (key) {
+    var t = key.split(this.sep); if (t.length < 2) return null;
+    var h = Math.min(this.head, t.length - 1);
+    return [t.slice(0, h).join(this.sep)].concat(t.slice(h));
+  };
+  NameSegmenter.HEAD = M.treeHead || 3;                       // 1단 = 앞 토큰 3개 묶음(빌드 설정으로 바꿀 수 있음)
+  /* ITEM 이름 트리. 만드는 순서: (1) 단 나누기로 원 트리 (2) 단독 ITEM → "단독 ITEM" 노드(같은 이름의 그룹이 있으면 그 그룹의 자신 ITEM)
+     (3) 자식 1개 · 자기 ITEM 없는 사슬 압축(한 행으로 이어 붙임 — 실제로 갈라지는 곳에서만 단) (4) 자기 ITEM 과 자식이 함께 있는 노드 → "(자신)" 잎 행
+     노드: id · path(고유, B 필터·펼침 저장 키) · name(행 표시) · key(잎 ITEM 이름) · solo(단독 묶음) · self((자신) 행) · own · items(하위 전체) */
+  function ItemTree(keys, seg) {
+    this.sep = seg.sep; this.nodes = []; this.byPath = new Map();
+    var sep = seg.sep, raw = this.rawNode("", ""), rawBy = new Map([["", raw]]), solo = [];
+    function child(parent, path, name) { var n = rawBy.get(path); if (!n) { n = ItemTree.prototype.rawNode(path, name); rawBy.set(path, n); parent.kids.push(n); } return n; }
+    // 긴 이름 먼저(그룹 머리 = 앞 3토큰이 먼저 생김) → 짧은 이름이 기존 노드 경로와 같으면 그 노드의 자신 ITEM. 순서와 무관하게 같은 모양
+    var ord = keys.map(function (key, k) { return k; }).sort(function (x, y) { return keys[y].split(sep).length - keys[x].split(sep).length || x - y; });
+    ord.forEach(function (k) {
+      var key = keys[k], s = seg.segments(key); if (!s) { solo.push(k); return; }
+      var hit = rawBy.get(key); if (hit) { hit.own.push(k); return; }
+      var n = raw, path = ""; s.forEach(function (t, i) { path = i ? path + sep + t : t; n = child(n, path, t); }); n.own.push(k);
+    });
+    solo.forEach(function (k) {                                // 단독 ITEM: 같은 이름의 그룹(예: evalA 와 evalA_x)이 있으면 그 그룹의 자신 ITEM
+      var hit = rawBy.get(keys[k]); if (hit && hit !== raw) { hit.own.push(k); return; }
+      var g = child(raw, ItemTree.SOLO_PATH, "단독 ITEM"); g.solo = true; child(g, ItemTree.SOLO_PATH + sep + keys[k], keys[k]).own.push(k);
+    });
+    raw.kids.forEach(function (c) { this.compress(c); }, this);
+    this.root = this.finish(raw, null, keys);
+    for (var j = this.nodes.length - 1; j >= 0; j--) {        // 자식은 부모보다 뒤에 만들어짐 → 뒤에서부터 모으면 하위 전체
+      var n = this.nodes[j], a = n.own.slice(); n.children.forEach(function (c) { for (var q = 0; q < c.items.length; q++) a.push(c.items[q]); });
+      n.items = a.sort(function (x, y) { return x - y; });
+    }
+  }
+  ItemTree.SOLO_PATH = "(단독 ITEM)"; ItemTree.SELF_SUF = " (자신)";
+  ItemTree.prototype.rawNode = function (path, name) { return { path: path, name: name, kids: [], own: [], solo: false }; };
+  ItemTree.prototype.compress = function (r) {                // 자식 1개 · 자기 ITEM 없음 → 자식을 끌어올려 이름 이어 붙임(단독 묶음은 그대로)
+    while (!r.solo && r.kids.length === 1 && !r.own.length) { var c = r.kids[0]; r.name += this.sep + c.name; r.path = c.path; r.kids = c.kids; r.own = c.own; }
+    r.kids.forEach(function (c) { this.compress(c); }, this);
+  };
+  ItemTree.prototype.finish = function (r, parent, keys) {    // 원 트리 → 최종 노드(id · depth · parent). 자기 ITEM + 자식 → "(자신)" 잎을 첫 자식으로
+    var n = this.add(parent, r.path, r.name); n.solo = r.solo;
+    if (r.own.length && r.kids.length) { var s = this.add(n, r.path + ItemTree.SELF_SUF, "(자신)"); s.self = true; s.own = r.own; s.key = keys[r.own[0]]; }
+    else { n.own = r.own; if (!r.kids.length && r.own.length) n.key = keys[r.own[0]]; }
+    r.kids.forEach(function (c) { this.finish(c, n, keys); }, this);
+    return n;
+  };
+  ItemTree.prototype.add = function (parent, path, name) {
+    var n = { id: this.nodes.length, path: path, name: name, key: null, solo: false, self: false, depth: parent ? parent.depth + 1 : 0, parent: parent, children: [], own: [], items: null };
+    this.nodes.push(n); this.byPath.set(path, n); if (parent) parent.children.push(n); return n;
+  };
+  ItemTree.prototype.get = function (path) { return this.byPath.get(path) || null; };
+  ItemTree.prototype.chain = function (node) { var a = []; for (var n = node; n && n.parent; n = n.parent) a.unshift(n); return a; };   // 루트 제외 조상 → 자신
+
+  function CardScore(deps) { this.deps = deps;
+    this.hasPs = M.metrics.every(function (m) { return Array.isArray(m.ps) && m.ps.length === NP; });
+    this.calc = this.hasPs ? null : new Float32Array(NM * NP).fill(NaN); this.ver = 0;
+  }
+  CardScore.prototype.get = function (k, p) { var data = this.deps.data; var F = data.F;                // 점수 없음(그룹 점 없음) = −1
+    if (this.hasPs) { var s = M.metrics[k].ps[p]; return s === null || s === undefined ? -1 : s; }
+    var c = this.calc[k * NP + p]; if (c === c) return c;
+    var v = F && data.bun[bundleOf(k)] ? data.metric(k) : null;
+    if (!v) { if (F && data.ALL) data.metric(k); var ms = M.metrics[k].score; return ms === null ? -1 : ms; }   // 데이터 전: metric 점수(임시) — 묶음이 오면 다시 계산
+    this.computeMetric(k, v); return this.calc[k * NP + p];
+  };
+  CardScore.prototype.exact = function (k) { return this.hasPs || this.calc[k * NP] === this.calc[k * NP]; };
+  CardScore.prototype.computeMetric = function (k, v) { var data = this.deps.data; var F = data.F;     // 빌드(MetricStats)와 같은 식: max(S01 기울기 차, S02(구분인자 1번) 기울기 차, 중앙값 차) / metric σ
+    var m = M.metrics[k], sd = m.std || 1, f0 = F.f0, f = FAC[0], x2span = (f.hi - f.lo) || 1, sxspan = (M.frame.sxhi - M.frame.sxlo) || 1;
+    function slope(S) { var n = S[0], d = n * S[3] - S[1] * S[1]; return n < 3 || !d ? 0 : (n * S[4] - S[1] * S[2]) / d; }
+    function add(S, x, y) { S[0]++; S[1] += x; S[2] += y; S[3] += x * x; S[4] += x * y; }
+    for (var p = 0; p < NP; p++) {
+      var G = [0, 1].map(function (g) {
+        var R = prow(p, g), ys = [], A = [0, 0, 0, 0, 0], B = [0, 0, 0, 0, 0];
+        for (var r = R[0]; r < R[1]; r++) { if (v[r] === NULL16) continue; var y = deq(v[r], k); ys.push(y); add(A, F.sx[r], y); if (f0[r] !== NULL16) add(B, f.lo + f0[r] / (NULL16 - 1) * (f.hi - f.lo), y); }
+        return { med: ys.length ? med(ys) : NaN, s1: slope(A), s2: slope(B) };
+      });
+      var s = isNaN(G[0].med) || isNaN(G[1].med) ? -1 : Math.max(Math.abs(G[1].med - G[0].med) / sd, Math.abs(G[1].s1 - G[0].s1) * sxspan / sd, Math.abs(G[1].s2 - G[0].s2) * x2span / sd);
+      this.calc[k * NP + p] = s;
+    }
+    this.ver++;
+  };
+
+  /* 판정 변경 → 영향 범위 버전(간략 집계 캐시 키). node = 판정한 ITEM 이 속한 잎 노드부터 뿌리까지만 +1(그 경로만 다시 집계).
+     member = 판정 값별 변경 수 — 뷰 소속 규칙(only · hides)의 값이 바뀐 앞뒤에 있으면 그 뷰의 카드 집합이 바뀜. 각 ITEM 은 정확히 한 노드의 own 에만 있음(ItemTree.finish) */
+  function StatusVersions(tree, bus) { var self = this; this.tree = tree; this.nv = new Uint32Array(tree.nodes.length); this.tv = { pending: 0, check: 0, pass: 0 };
+    this.leaf = new Int32Array(NM).fill(-1); tree.nodes.forEach(function (n) { n.own.forEach(function (k) { self.leaf[k] = n.id; }); });
+    bus.on("status", this.bump.bind(this), "StatusVersions");
+  }
+  StatusVersions.prototype.bump = function (e) { var id = this.leaf[e.k];
+    if (id < 0) { for (var i = 0; i < this.nv.length; i++) this.nv[i]++; }   // 트리 밖 ITEM(없어야 함) = 전부 다시
+    else for (var n = this.tree.nodes[id]; n; n = n.parent) this.nv[n.id]++;
+    this.tv[e.prev]++; this.tv[e.next]++;
+  };
+  StatusVersions.prototype.node = function (n) { return this.nv[n.id]; };
+  StatusVersions.prototype.member = function (spec) { var s = spec && (spec.only || spec.hides); return s ? s + this.tv[s] : "-"; };
+
+  function NodeStats(score, sv, deps) { this.deps = deps; this.S = score; this.sv = sv; this.cache = new Map(); this.thr = new Map(); }
+  NodeStats.TOP_SHARE = 0.1; NodeStats.MAP_ITEMS = 64;          // 점수 = 상위 10% 평균 · 노드 맵·diff = 점수 상위 10% ITEM(최대 64) 평균
+  NodeStats.prototype.key = function (node, cx) { return node.id + "|" + cx.id + "|" + this.S.ver + "|" + this.sv.node(node); };
+  NodeStats.prototype.of = function (node, cx) {
+    var key = this.key(node, cx), h = this.cache.get(key); if (h) return h;
+    var o = this.compute(node, cx);
+    if (this.cache.size > 4000) this.cache.clear();
+    this.cache.set(key, o); return o;
+  };
+  NodeStats.prototype.compute = function (node, cx) { var status = this.deps.status;   // 캐시 없는 순수 집계(of · audit 공용)
+    if (SIG) return this.computeSig(node, cx);
+    var S = this.S, sc = [], codes = [], pmax = new Float32Array(NP).fill(-1), chk = 0, items = 0, ibest = [], exact = true;
+    for (var i = 0; i < node.items.length; i++) {
+      var k = node.items[i]; if (!cx.m(k)) continue;
+      var any = false, kb = -1;
+      for (var p = 0; p < NP; p++) { if (!cx.p(k, p)) continue; var s = S.get(k, p); sc.push(s); codes.push(k * NP + p); any = true; if (s > pmax[p]) pmax[p] = s; if (s > kb) kb = s; }
+      if (!any) continue; items++; ibest.push([kb, k]); if (status.of(k) === "check") chk++; if (!S.exact(k)) exact = false;
+    }
+    var o = { items: items, cards: sc.length, score: -1, pmax: pmax, chk: chk, worst: -1, typical: -1, top: [], exact: exact };
+    if (sc.length) {
+      var ord = sc.map(function (s, j) { return j; }).sort(function (a, b) { return sc[b] - sc[a] || codes[a] - codes[b]; });
+      var n10 = Math.max(1, Math.ceil(sc.length * NodeStats.TOP_SHARE)), t = 0; for (var j = 0; j < n10; j++) t += Math.max(0, sc[ord[j]]); o.score = t / n10;
+      o.worst = codes[ord[0]];
+      var md = sc[ord[ord.length >> 1]], bj = ord[0], bd = Infinity;   // 전형 = 카드 점수 중앙값에 가장 가까운 카드
+      for (j = 0; j < ord.length; j++) { var d = Math.abs(sc[ord[j]] - md); if (d < bd) { bd = d; bj = ord[j]; } }
+      o.typical = codes[bj];
+      var nTop = Math.min(NodeStats.MAP_ITEMS, Math.max(1, Math.ceil(ibest.length * NodeStats.TOP_SHARE)));   // 노드 맵 = 점수 상위 10% ITEM(최소 1, 최대 64)
+      o.top = ibest.sort(function (a, b) { return b[0] - a[0]; }).slice(0, nTop).map(function (x) { return x[1]; });    }
+    return o;
+  };
+  /* 선별 결과 집계(NP = 1 → 카드 = ITEM). rec = 추천(표준 유의 이상) 수 · look = 볼 것(CHECK, 또는 추천인데 PASS 아님 — Pass + 는 추천) 수
+     vmax = 가장 강한 판정 · bmax = 최대 best · 대표 = 유의차 순서 첫(가장 강한) · 가운데(전형) · 맵 = 순서 앞 10%(최소 1, 최대 64) */
+  NodeStats.prototype.computeSig = function (node, cx) { var status = this.deps.status;
+    var a = [], chk = 0, rec = 0, look = 0, vmax = 0, bmax = -1;
+    for (var i = 0; i < node.items.length; i++) {
+      var k = node.items[i]; if (!cx.m(k) || !cx.p(k, 0)) continue;
+      a.push(k); var s = status.of(k), v = SL.vd[k];
+      if (s === "check") chk++;
+      if (v >= 3) rec++;
+      if (s === "check" || (v >= 3 && (s !== "pass" || cx.only === "pass"))) look++;
+      if (v > vmax) vmax = v; if (SL.best[k] > bmax) bmax = SL.best[k];
+    }
+    a.sort(function (x, y) { return SL.pos[x] - SL.pos[y]; });
+    var n = a.length;
+    return { items: n, cards: n, score: n ? bmax : -1, pmax: [n ? bmax : -1], chk: chk, rec: rec, look: look, vmax: vmax, bmax: n ? bmax : -1,
+      worst: n ? a[0] : -1, typical: n ? a[n >> 1] : -1, top: a.slice(0, Math.min(NodeStats.MAP_ITEMS, Math.max(1, Math.ceil(n * NodeStats.TOP_SHARE)))), exact: true };
+  };
+  NodeStats.prototype.normalBar = function (root, cx) {     // 정상 기준 = (필터 적용) 전체 카드 점수의 p90 — 노드 점수가 이보다 낮고 CHECK 가 없으면 "정상". 키 = 뷰 소속 버전(판정은 점수를 안 바꿈)
+    var key = cx.mid + "|" + this.S.ver, h = this.thr.get(key); if (h !== undefined) return h;
+    var v = this.barOf(root, cx); this.thr.clear(); this.thr.set(key, v); return v;
+  };
+  NodeStats.prototype.barOf = function (root, cx) {
+    var a = [], S = this.S; root.items.forEach(function (k) { if (!cx.m(k)) return; for (var p = 0; p < NP; p++) if (cx.p(k, p)) a.push(S.get(k, p)); });
+    a.sort(function (x, y) { return x - y; }); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * .9))] : 0;
+  };
+  NodeStats.FIELDS = ["items", "cards", "score", "chk", "worst", "typical", "exact", "rec", "look", "vmax", "bmax"];   // 뒤 넷 = 선별 결과(없으면 둘 다 undefined)
+  NodeStats.prototype.audit = function (nodes, root, cx) {   // 검증용: 캐시 값 = 새 계산인지(다른 노드 path 목록). 운영 경로에서는 호출 안 함
+    var self = this, bad = [];
+    nodes.forEach(function (n) { var a = self.of(n, cx), b = self.compute(n, cx);
+      var same = NodeStats.FIELDS.every(function (f) { return Object.is(a[f], b[f]); }) && a.top.join() === b.top.join() && Array.prototype.join.call(a.pmax) === Array.prototype.join.call(b.pmax);
+      if (!same) bad.push(n.path || "(root)");
+    });
+    if (!SIG && !Object.is(this.normalBar(root, cx), this.barOf(root, cx))) bad.push("(normalBar)");
+    return { n: nodes.length, bad: bad };
+  };
+
+  function PatternMap(deps) { this.deps = deps;
+    var X0 = Infinity, X1 = -Infinity, Y0 = Infinity, Y1 = -Infinity;
+    M.partitions.forEach(function (P) { X0 = Math.min(X0, P.x0); X1 = Math.max(X1, P.x1); Y0 = Math.min(Y0, P.y0); Y1 = Math.max(Y1, P.y1); });
+    this.X0 = X0; this.Y0 = Y0; this.W = X1 - X0 + 1; this.H = Y1 - Y0 + 1;
+    this.items = new Lru(1024); this.nodes = new Lru(2048);
+  }
+  PatternMap.SIM_R = 0.8;                                      // 형제 노드 묶기 = 패턴 상관 ≥ 0.8
+  PatternMap.prototype.itemMap = function (k, pf) { var data = this.deps.data, frameIndex = this.deps.frameIndex; var PAIR = frameIndex.PAIR; var F = data.F;          // ITEM 맵: 칸 = (slot_x, slot_y), 값 = partition 평균 (gA − gB) / σ. 데이터 전이면 null
+    var key = k + "|" + pf, h = this.items.get(key); if (h) return h;
+    if (!F || !PAIR || !data.bun[bundleOf(k)]) { if (F && data.ALL) data.metric(k); return null; }
+    var v = data.metric(k), sd = M.metrics[k].std || 1, n = this.W * this.H, sum = new Float32Array(n), cnt = new Uint16Array(n);
+    for (var p = 0; p < NP; p++) {
+      if (pf && M.partitions[p].id !== pf) continue;
+      for (var R = prow(p, 0), r = R[0]; r < R[1]; r++) {
+        var b = PAIR[r]; if (b < 0 || v[r] === NULL16 || v[b] === NULL16) continue;
+        var c = (F.sy[r] - this.Y0) * this.W + (F.sx[r] - this.X0); sum[c] += (deq(v[r], k) - deq(v[b], k)) / sd; cnt[c]++;
+      }
+    }
+    for (var i = 0; i < n; i++) sum[i] = cnt[i] ? sum[i] / cnt[i] : NaN;
+    return this.items.set(key, sum);
+  };
+  /* 노드 맵 = 점수 상위 10% ITEM 맵의 평균. ITEM 마다 gA−gB 의 부호(방향)가 제각각이라 그냥 평균하면 상쇄돼 거의 빈 맵이 됨
+     → 가장 점수 높은 ITEM 맵을 기준으로, 기준과 상관이 음수인 ITEM 은 부호를 뒤집어 더함(방향 맞춤: 같은 공간 패턴이면 극성과 무관하게 남음).
+     색 = 기준 ITEM 의 방향(주황 = 기준 ITEM 에서 gA > gB). 도메인 = ±p98|값| */
+  PatternMap.prototype.nodeKey = function (node, st, pf) { return node.id + "|" + pf + "|" + st.top.join(","); };   // 노드 맵 모델 키(썸네일 캐시도 씀)
+  PatternMap.prototype.nodeMap = function (node, st, pf) {
+    var key = this.nodeKey(node, st, pf), h = this.nodes.get(key); if (h) return h;
+    if (!st.top.length) return null;
+    var n = this.W * this.H, sum = new Float32Array(n), cnt = new Uint16Array(n), miss = false, self = this, ref = null;
+    st.top.forEach(function (k) {
+      var a = self.itemMap(k, pf); if (!a) { miss = true; return; }
+      var s = 1; if (!ref) ref = { a: a }; else if (self.corr(ref, { a: a }) < 0) s = -1;
+      for (var i = 0; i < n; i++) if (a[i] === a[i]) { sum[i] += s * a[i]; cnt[i]++; }
+    });
+    if (miss) return null;
+    for (var i = 0; i < n; i++) sum[i] = cnt[i] ? sum[i] / cnt[i] : NaN;
+    return this.nodes.set(key, { a: sum, dom: absQ(sum, .98) });
+  };
+  PatternMap.prototype.corr = function (A, B) {
+    var a = A.a, b = B.a, n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+    for (var i = 0; i < a.length; i++) { var x = a[i], y = b[i]; if (x !== x || y !== y) continue; n++; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; }
+    if (n < 3) return 0; var d = Math.sqrt((n * saa - sa * sa) * (n * sbb - sb * sb)); return d ? (n * sab - sa * sb) / d : 0;
+  };
+  PatternMap.prototype.draw = function (cv, map) { var palette = this.deps.palette, theme = this.deps.theme;           // 썸네일: 발산 색(diff map 과 같은 보라-주황), 결측 = --null
+    var w = cv._w || cv.clientWidth, h = cv._h || cv.clientHeight; if (!w || !h) return;   // _w · _h = 부르는 쪽이 미리 읽어 둔 CSS 크기(TreeThumbs.flush · ListView.update) → 그리는 도중 레이아웃 읽기 없음
+    var dpr = Math.min(2, window.devicePixelRatio || 1), ctx = CanvasKit.fit(cv, Math.round(w * dpr), Math.round(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!map) { ctx.fillStyle = theme.css("--muted"); ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("…", w / 2, h / 2 + 3); return; }
+    var s = Math.min(w / this.W, h / this.H), ox = (w - s * this.W) / 2, oy = (h - s * this.H) / 2, a = map.a, D = map.dom || 1;
+    var LD = palette.lut(palette.div);
+    for (var y = 0; y < this.H; y++) for (var x = 0; x < this.W; x++) {
+      var val = a[y * this.W + x]; if (val !== val) continue; var c = lutAt(LD, (Math.max(-1, Math.min(1, val / D)) + 1) / 2);
+      ctx.fillStyle = "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; ctx.fillRect(ox + x * s, oy + y * s, Math.ceil(s), Math.ceil(s));
+    }
+  };
+
+  /* 노드 diff(트리 행 미니 막대) = 상위 ITEM 의 slot_x 구간별 평균 diff. 대상 = 점수 상위 10% ITEM(최대 64, 노드 맵과 같음)
+     ITEM 마다: 기준 = 대조군 gB 추세선(slot_x), σ = gB 잔차 강건σ(MAD) → ÷σ 로 단위를 없애 ITEM 끼리 평균
+       구간(slot_x, diff plot 과 같은 구간)별  d = 비교군 gA − gB 추세의 중앙값 − gB 잔차 중앙값(수준 차 포함 — diff plot 처럼 중심을 맞추지 않음)
+                                               a = gB 잔차 1σ(정상 판정 기준)
+     ITEM 마다 gA−gB 방향(부호)이 달라 그냥 평균하면 상쇄 → 가장 점수 높은 ITEM 의 d 와 내적이 음수인 ITEM 은 부호를 뒤집어 더함(방향 맞춤, 노드 맵과 같은 원칙)
+     강조: |d| ≥ a (gA 중심이 gB ±1σ 밖) 구간 막대를 주홍 */
+  function NodeDiff(deps) { this.deps = deps; this.items = new Lru(2048); this.nodes = new Lru(2048); }
+  NodeDiff.prototype.item = function (k, pf) { var binning = this.deps.binning, data = this.deps.data, excl = this.deps.excl; var F = data.F;               // ITEM 하나의 구간 diff(÷σ). 데이터 전이면 null(로드 시작), 점 부족이면 { none }
+    var key = k + "|" + pf + "|" + excl.ver(k), h = this.items.get(key); if (h) return h;
+    if (!F || !data.bun[bundleOf(k)]) { if (F && data.ALL) data.metric(k); return null; }
+    var v = data.metric(k), ex = excl.mask(k), BN = binning.of(false), G = [{ x: [], y: [] }, { x: [], y: [] }], i, j;
+    for (var p = 0; p < NP; p++) {
+      if (pf && M.partitions[p].id !== pf) continue;
+      for (var R = prow(p), r = R[0]; r < R[1]; r++) { if (v[r] === NULL16 || (ex[r] && F.g[r] !== REF)) continue; var g = G[F.g[r]]; g.x.push(F.sx[r]); g.y.push(deq(v[r], k)); }   // 대조군(기준) = 제외 무관 전체, 비교군 = 제외 반영
+    }
+    var Rf = G[REF], Cp = G[CMP]; if (Rf.x.length < 3 || Cp.x.length < 3) return this.items.set(key, { none: true });
+    var fa = lsq(Rf.x, Rf.y), A = [], D = [];
+    for (j = 0; j < BN.nb; j++) { A.push([]); D.push([]); }
+    var ra = Rf.y.map(function (y, i) { return y - (fa[0] * Rf.x[i] + fa[1]); }), sg = rsd(ra) || sdv(ra) || 1;
+    for (i = 0; i < ra.length; i++) A[BN.bin(Rf.x[i])].push(ra[i]);
+    for (i = 0; i < Cp.x.length; i++) D[BN.bin(Cp.x[i])].push(Cp.y[i] - (fa[0] * Cp.x[i] + fa[1]));
+    var d = new Float64Array(BN.nb).fill(NaN), a = new Float64Array(BN.nb).fill(NaN);
+    for (j = 0; j < BN.nb; j++) if (A[j].length >= 3 && D[j].length >= 3) { d[j] = (med(D[j]) - med(A[j])) / sg; a[j] = rsd(A[j]) / sg; }
+    return this.items.set(key, { d: d, a: a });
+  };
+  NodeDiff.prototype.nodeKey = function (node, st, pf) { return node.id + "|" + pf + "|" + this.deps.excl.anyVer() + "|" + st.top.join(","); };   // 노드 diff 모델 키(썸네일 캐시도 씀)
+  NodeDiff.prototype.of = function (node, st, pf) {         // 노드 = 상위 ITEM 의 방향 맞춤 평균. 데이터 전이면 null
+    var key = this.nodeKey(node, st, pf), h = this.nodes.get(key); if (h) return h;
+    if (!st.top.length) return null;
+    var list = [], miss = false, self = this;
+    st.top.forEach(function (k) { var it = self.item(k, pf); if (!it) miss = true; else if (!it.none) list.push(it); });
+    if (miss) return null; if (!list.length) return this.nodes.set(key, { none: true });
+    var nb = list[0].d.length, ref = list[0].d, d = new Float64Array(nb), a = new Float64Array(nb), n = new Uint16Array(nb), j;
+    list.forEach(function (it) {
+      var dot = 0; for (j = 0; j < nb; j++) if (it.d[j] === it.d[j] && ref[j] === ref[j]) dot += it.d[j] * ref[j];
+      var s = dot < 0 ? -1 : 1;
+      for (j = 0; j < nb; j++) if (it.d[j] === it.d[j]) { d[j] += s * it.d[j]; a[j] += it.a[j]; n[j]++; }
+    });
+    var out = 0, has = 0, mx = 0;
+    for (j = 0; j < nb; j++) { if (!n[j]) { d[j] = a[j] = NaN; continue; } d[j] /= n[j]; a[j] /= n[j]; has++; if (Math.abs(d[j]) >= a[j]) out++; mx = Math.max(mx, Math.abs(d[j])); }
+    return this.nodes.set(key, { d: d, a: a, nb: nb, items: list.length, out: out, has: has, mx: mx });
+  };
+  /* 부호 있는 단순 막대: 가운데 선 = 대조군 gB 기준(0). 구간(slot_x)마다 막대 1개, 위 = gA 가 gB 보다 높음 · 아래 = 낮음(대표 ITEM 방향 기준)
+     높이 = |d|(÷σ, 고정 눈금 ±NodeDiff.FULL σ — 행끼리 비교 가능, 넘으면 끝에 붙임). 수준 차 포함(B 패널 S01 산점과 같은 관점: gA 구름이 gB 띠 위/아래 어디에 있나)
+     gB ±1σ 안(정상) = 기준선 근처 짧은 회색, 밖 = 주홍. 교차(기울기 차)는 위 → 아래로, 한 방향 차이는 한쪽으로만 솟음. 띠·상자·산포는 그리지 않음(간략용) */
+  NodeDiff.FULL = 3;
+  NodeDiff.prototype.draw = function (cv, D) { var style = this.deps.style, theme = this.deps.theme;
+    var w = cv._w || cv.clientWidth, h = cv._h || cv.clientHeight; if (!w || !h) return;   // _w · _h = 부르는 쪽이 미리 읽어 둔 CSS 크기(TreeThumbs.flush · ListView.update) → 그리는 도중 레이아웃 읽기 없음
+    var dpr = Math.min(2, window.devicePixelRatio || 1), ctx = CanvasKit.fit(cv, Math.round(w * dpr), Math.round(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!D || D.none) { ctx.fillStyle = theme.css("--muted"); ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillText(D ? "점 부족" : "…", w / 2, h / 2 + 3); cv.title = ""; return; }
+    var gap = 1, bw = (w - gap * (D.nb - 1)) / D.nb, hot = style.col(CMP), mut = theme.css("--muted"), c0 = Math.round(h / 2), half = c0 - 1, up = 0, dn = 0;
+    for (var j = 0; j < D.nb; j++) {
+      var v = D.d[j]; if (v !== v) continue; var out = Math.abs(v) >= D.a[j];
+      if (out) { if (v > 0) up++; else dn++; }
+      var bh = Math.max(1, Math.min(1, Math.abs(v) / NodeDiff.FULL) * half);
+      ctx.fillStyle = out ? hot : mut; ctx.globalAlpha = out ? 1 : .45; ctx.fillRect(j * (bw + gap), v >= 0 ? c0 - bh : c0, bw, bh);
+    }
+    ctx.globalAlpha = .55; ctx.fillStyle = theme.css("--fg"); ctx.fillRect(0, c0 - .5, w, 1); ctx.globalAlpha = 1;   // gB 기준선
+    cv.title = (SIG ? "유의차 상위 10% ITEM " : "상위 10% ITEM ") + D.items + "개 평균 diff (기준선 = 대조군 gB, ÷σ, 수준 차 포함)\n막대 = slot_x " + D.nb + "구간 · 위 = gA 높음 / 아래 = gA 낮음 (대표 ITEM 방향 기준) · 끝까지 = ±" + NodeDiff.FULL + "σ · 주홍 = gB ±1σ 밖\n" +
+      "gB ±1σ 밖 구간 " + D.out + " / " + D.has + " (위 " + up + " · 아래 " + dn + ") · 최대 " + fmt(D.mx) + "σ";
+  };
+
+  /* 간략 분석 모델 묶음: 이름 트리 · 카드 점수 · 노드 요약 · 노드 맵 · 노드 diff + 선택 노드 필터 · 트리 집계 범위 */
+  function BriefModel(deps) { this.deps = deps;
+    this.tree = new ItemTree(M.metrics.map(function (m) { return m.key; }), new NameSegmenter("_", NameSegmenter.HEAD));
+    this.score = new CardScore(deps); this.sv = new StatusVersions(this.tree, deps.bus); this.stats = new NodeStats(this.score, this.sv, deps); this.pmap = new PatternMap(deps); this.ndiff = new NodeDiff(deps); this.maskC = null;
+  }
+  BriefModel.prototype.nodeMask = function () { var dstate = this.deps.store.data;               // 선택 노드의 metric 표시(Uint8Array) — 노드 없으면 null
+    var n = dstate.node ? this.tree.get(dstate.node) : null; if (!n) return null;
+    if (this.maskC && this.maskC.n === n) return this.maskC.m;
+    var m = new Uint8Array(NM); n.items.forEach(function (k) { m[k] = 1; }); this.maskC = { n: n, m: m }; return m;
+  };
+  // 노드 필터는 간략 모드에서만(전수 = 항상 전체 ITEM). 선택 노드는 dstate.node 에 남아 간략으로 돌아오면 다시 적용
+  BriefModel.prototype.viewFilter = function (V) { var dstate = this.deps.store.data; var nm = dstate.amode === "brief" ? this.nodeMask() : null, f = V.filter; return nm || f ? function (k) { return (!nm || nm[k]) && (!f || f(k)); } : null; };
+  BriefModel.cardOk = function (k, p, Q, pf) { return (!pf || M.partitions[p].id === pf) && Q.test(M.partitions[p].id.toLowerCase() + " " + M.metrics[k].key.toLowerCase()); };
+  BriefModel.prototype.scoreCtx = function (V) { var cardOrder = this.deps.order, dstate = this.deps.store.data;              // 트리 집계 범위 = 뷰 필터(Check +) · partition 필터 · 항목 검색 (노드 선택은 제외: 트리는 전체를 보여줌)
+    var Q = cardOrder.query(), pf = dstate.part, f = V.filter, id = V.pre + "|" + pf + "|" + Q.text;   // id = 판정 무관 범위(노드 집계는 그 노드 ITEM 판정에만 의존 → 노드 판정 버전과 함께 키) · mid = + 뷰 소속 버전(전체 정상 기준 키)
+    return { id: id, mid: id + "|" + this.sv.member(V.spec), pf: pf, only: V.spec.only || "", m: function (k) { return !f || f(k); }, p: function (k, p) { return BriefModel.cardOk(k, p, Q, pf); } };
+  };
+
+  /* 트리 썸네일(tmap · tdiff) 그리기 일정 · 캐시 연결 — 캐시에 있으면 복사로 끝, 없으면 썸네일 스케줄러(화면 가운데 행부터, 프레임 예산)에 넣음.
+     그리기 함수는 PatternMap/NodeDiff.draw 그대로(픽셀 불변). 모델이 null(데이터 전 "…")이면 캐시하지 않음 → 묶음이 오면 repaint 가 다시 넣음 */
+  function TreeThumbs(deps) { this.deps = deps; this.sc = null; this.st = { byKind: { tmap: 0, tdiff: 0 } }; this.size = {}; }   // size = 종류별 CSS 크기 [w, h](처음 잰 값) → attr() 가 width · height 속성으로
+  TreeThumbs.kind = function (cv) { return cv.classList.contains("tdiff") ? "tdiff" : "tmap"; };
+  TreeThumbs.MARGIN = 1;                                       // 트리 화면 위아래로 이만큼(화면 높이의 배수)까지만 채움. 그 밖의 행은 대기 목록(scroller._pend)에 두었다가 스크롤로 다가오면 채움
+  TreeThumbs.POLICY = {
+    prio: function (cv) { var sc = cv._sc; return sc ? Math.abs(cv._y - (sc._top + sc._vh / 2)) : 0; },   // 행 위치(큐에 넣을 때 기록) ↔ 트리 화면 가운데
+    warm: function () { var t = this.deps.thumbs; if (t) t.scheduleWarm(); }   // this = 썸네일 스케줄러(큐가 비었을 때 · 스크롤이 멈췄을 때 부름)
+  };
+  TreeThumbs.WARM = 16;                                        // 유휴 선그리기 1단계에 큐로 보내는 썸네일 수
+  TreeThumbs.prototype.modelKey = function (cv, n, st, pf) { var brief = this.deps.brief; return cv.classList.contains("tdiff") ? brief.ndiff.nodeKey(n, st, pf) : brief.pmap.nodeKey(n, st, pf); };
+  TreeThumbs.prototype.queue = function (tree, cx, scroller) { var brief = this.deps.brief;
+    var self = this, pend = []; this.sc = scroller;
+    $$("canvas.tmap, canvas.tdiff", tree).forEach(function (cv) {   // 모델 키만 적어 대기 목록에(문서 순서 = 위 → 아래). 크기 · 위치는 flush 가 화면 근처 것만 읽음
+      var n = brief.tree.get(cv.dataset.path); if (!n) return;
+      cv._cx = cx; cv._sc = scroller; cv._mk = self.modelKey(cv, n, brief.stats.of(n, cx), cx.pf); pend.push(cv);
+    });
+    if (pend.length && !this.size.tmap) this.learn(pend);
+    scroller._pend = pend; this.flush(scroller); this.scheduleWarm();
+  };
+  /* 유휴 선그리기: 화면 근처를 다 채우고 쉬는 동안, 캐시에 없는 나머지 썸네일을 화면에서 가까운 것부터 WARM 장씩 그려 캐시에 넣음 → 트리를 스크롤하면 복사로 바로 보임.
+     캐시에 이미 있는 것은 대기 목록에 그대로(다가오면 flush 가 복사). 카드 · 썸네일 스케줄러가 바쁘거나 빠른 스크롤 중이면 쉬고, 캐시에 남은 자리가 없으면 끝 */
+  TreeThumbs.prototype.scheduleWarm = function () { var self = this;
+    clearTimeout(this.warmT); this.warmT = setTimeout(function () { self.warm(); }, this.warming ? 30 : 250);
+  };
+  TreeThumbs.prototype.warm = function () { var cache = this.deps.cache, scheduler = this.deps.scheduler, after = scheduler.deps.after;
+    var self = this, sc = this.sc, pend = sc && sc._pend, size = this.size; this.warming = false;
+    if (!pend || !pend.length || !size.tmap || !sc.clientHeight) return;
+    if (scheduler.fast || scheduler.q.size || (after && (after.fast || after.q.size))) { this.scheduleWarm(); return; }   // 바쁨 → 잠시 뒤 다시 봄
+    var d = ThumbCache.dpr(), px = function (cv) { var s = size[TreeThumbs.kind(cv)]; return [Math.round(s[0] * d), Math.round(s[1] * d)]; };
+    if (cache.room() < TreeThumbs.WARM * size.tdiff[0] * size.tdiff[1] * d * d * 4) return;
+    var R = sc.getBoundingClientRect(), mid = R.top + sc.clientHeight / 2, a = 0, b = pend.length;
+    while (a < b) { var m = (a + b) >> 1; if (pend[m].parentNode.getBoundingClientRect().top < mid) a = m + 1; else b = m; }   // a = 화면 가운데보다 아래에 있는 첫 대기 썸네일
+    var up = a - 1, dn = a, idx = [];
+    while (idx.length < TreeThumbs.WARM && (up >= 0 || dn < pend.length)) {              // 가운데에서 위아래로 번갈아 가며 캐시에 없는 것을 고름
+      var i = dn < pend.length && (up < 0 || dn - a <= a - 1 - up) ? dn++ : up--, p = px(pend[i]);
+      if (!cache.has(pend[i], pend[i]._mk, p[0], p[1])) idx.push(i);
+    }
+    if (!idx.length) return;
+    var top = sc.scrollTop, take = idx.map(function (j) { var cv = pend[j], s = size[TreeThumbs.kind(cv)]; cv._w = s[0]; cv._h = s[1]; cv._y = cv.parentNode.getBoundingClientRect().top - R.top + top; return cv; });
+    idx.sort(function (x, y) { return y - x; }).forEach(function (j) { pend.splice(j, 1); });
+    take.forEach(function (cv) { scheduler.enqueue(cv); });
+    this.warming = true;                                       // 다음 단계는 바로(30 ms) — 이번 것을 다 그리면 pump 가 다시 부름
+  };
+  /* 캔버스 픽셀 크기를 미리 맞춰 둠 → 그릴 때 크기를 넣지 않아 레이아웃이 무효가 되지 않음(값이 틀려도 그릴 때 CanvasKit.fit 이 바로잡으므로 그림은 같음).
+     learn = 첫 표시 때 종류별 CSS 크기를 1번 읽고 모든 썸네일에 한꺼번에 넣음 · attr = 그 뒤 rowHTML 이 속성으로 씀 */
+  TreeThumbs.prototype.learn = function (pend) {
+    var size = {}, d = ThumbCache.dpr(), i, cv, s;
+    for (i = 0; i < pend.length && !(size.tmap && size.tdiff); i++) { cv = pend[i]; s = TreeThumbs.kind(cv); if (!size[s]) size[s] = [cv.clientWidth, cv.clientHeight]; }
+    if (!size.tmap || !size.tdiff || !size.tmap[0] || !size.tdiff[0]) return;   // 숨은 시트(크기 0): 다음 표시 때
+    this.size = size;
+    for (i = 0; i < pend.length; i++) { cv = pend[i]; s = size[TreeThumbs.kind(cv)]; cv.width = Math.round(s[0] * d); cv.height = Math.round(s[1] * d); }
+  };
+  TreeThumbs.prototype.attr = function (kind) { var s = this.size[kind]; if (!s) return ""; var d = ThumbCache.dpr(); return ' width="' + Math.round(s[0] * d) + '" height="' + Math.round(s[1] * d) + '"'; };
+  /* 대기 썸네일 중 트리 화면 ± MARGIN 화면 안의 것만 캐시 복사 또는 스케줄러로. 1) 읽기만(레이아웃 1번) → 2) 쓰기만.
+     숨은 시트(높이 0)면 그대로 둠 → 보일 때 resume. 대기 목록이 위 → 아래 순서라 범위의 첫 행은 이분 탐색으로 찾음 */
+  TreeThumbs.prototype.flush = function (scroller) { var cache = this.deps.cache, scheduler = this.deps.scheduler;
+    var pend = scroller._pend; if (!pend || !pend.length) return;
+    var vh = scroller.clientHeight; if (!vh) return;
+    var R = scroller.getBoundingClientRect(), top = scroller.scrollTop, lo = R.top - vh * TreeThumbs.MARGIN, hi = R.top + vh * (1 + TreeThumbs.MARGIN);
+    scroller._top = top; scroller._vh = vh;
+    var a = 0, b = pend.length, i, cv;
+    while (a < b) { var m = (a + b) >> 1; if (pend[m].parentNode.getBoundingClientRect().bottom < lo) a = m + 1; else b = m; }
+    var take = [], row = null, y = 0;
+    for (i = a; i < pend.length; i++) {
+      cv = pend[i];
+      if (cv.parentNode !== row) { row = cv.parentNode; y = row.getBoundingClientRect().top; if (y > hi) break; }
+      cv._w = cv.clientWidth; cv._h = cv.clientHeight; cv._y = y - R.top + top; take.push(cv);
+    }
+    if (!take.length) return;
+    pend.splice(a, take.length);
+    for (i = 0; i < take.length; i++) { cv = take[i]; if (!cache.restore(cv, cv._mk, cv._w, cv._h)) scheduler.enqueue(cv); }
+  };
+  TreeThumbs.prototype.pending = function () { var n = 0; $$(".tbody").forEach(function (sc) { n += (sc._pend || []).length; }); return n; };   // 계측: 아직 대기 중인 썸네일 수
+  TreeThumbs.prototype.draw = function (cv) { var brief = this.deps.brief, cache = this.deps.cache;
+    if (!cv.isConnected || !cv._w) return;                    // 크기 = flush 가 읽어 둔 값
+    var n = brief.tree.get(cv.dataset.path); if (!n) return;
+    var cx = cv._cx, st = brief.stats.of(n, cx), diff = cv.classList.contains("tdiff");
+    var model = diff ? brief.ndiff.of(n, st, cx.pf) : brief.pmap.nodeMap(n, st, cx.pf);
+    if (diff) brief.ndiff.draw(cv, model); else brief.pmap.draw(cv, model);
+    delete cv.dataset.dirty; cache.st.draws++; this.st.byKind[diff ? "tdiff" : "tmap"]++;
+    if (model) cache.store(cv, this.modelKey(cv, n, st, cx.pf));
+  };
+  TreeThumbs.prototype.resume = function (tree, scroller) { var scheduler = this.deps.scheduler;   // 시트가 다시 보임: 숨은 동안 대기하던 것을 지금 위치로 채우고, 큐에서 빠진 dirty 는 다시 큐에
+    this.flush(scroller);
+    $$("canvas[data-dirty]", tree).forEach(function (cv) { if (cv._cx) scheduler.enqueue(cv); });
+  };
+  TreeThumbs.prototype.onScroll = function (sc) { this.deps.scheduler.onScroll(sc); this.flush(sc); };
+
+  function TreeView(V, deps) {
+    this.V = V; this.deps = deps; this.reps = []; this.normOpen = {}; this.cluOpen = {};
+    var aBody = this.aBody = V.el("a-body"), bBody = V.el("b-body");   // 보기 전환 버튼 · 본문 보이기는 AViewBar 담당
+    var tb = this.body = document.createElement("div"); tb.className = "pane-body tbody" + (ONEP ? " onep" : ""); /* onep: partition 막대 열 없음 */ tb.id = V.pre + "a-tree"; tb.hidden = true;
+    tb.innerHTML = '<div class="ttool" role="toolbar" aria-label="간략 보기 도구">' +
+      '<button type="button" class="chip" data-tf="tchk" title="CHECK 판정 metric 이 있는 가지만">판정만</button>' +
+      '<button type="button" class="chip" data-tf="tfold" title="' + (!SIG ? "점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 노드를 한 줄로 접기"
+        : V.spec.only === "pass" ? "추천 ITEM 이 없는 노드를 한 줄로 접기 · 추천 = 표준 기준 차이 있음 이상"
+        : "볼 것(CHECK ITEM, 또는 추천인데 PASS 가 아닌 ITEM)이 없는 노드를 한 줄로 접기 · 추천 = 표준 기준 차이 있음 이상") + '">정상 접기</button>' +
+      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff 맵이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
+      '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
+      '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
+      '<div class="tlegend" title="' + esc((SIG ? "n = PIAPIA 추천 ITEM 수(표준 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
+        : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
+        " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
+        (SIG ? SG_CHIP + "추천 수" : "점수") + " · 맵 · 막대 = 상위 10% 평균 diff</div>" +
+      '<div class="tree" role="tree" aria-label="ITEM 트리"></div>';
+    aBody.parentNode.insertBefore(tb, aBody.nextSibling); this.tree = tb.querySelector(".tree");
+    var cr = this.crumb = document.createElement("div"); cr.className = "crumb"; cr.id = V.pre + "crumb"; cr.hidden = true; cr.setAttribute("aria-label", "선택 노드 경로");
+    bBody.parentNode.insertBefore(cr, bBody);
+    var thumbs = deps.thumbs; tb.addEventListener("scroll", function () { thumbs.onScroll(tb); }, { passive: true });   // 빠른 스크롤 중 썸네일 그리기 쉼
+    this.bind();
+  }
+  TreeView.prototype.brief = function () { var dstate = this.deps.store.data; return dstate.amode === "brief" && dstate.bsub === "tree"; };   // 트리가 보일 때만 그림(간략 · 서머리카드는 A 카드 목록)
+  TreeView.prototype.applyMode = function () { var dstate = this.deps.store.data;               // 도구 상태 맞추고, 트리가 보이면 그림
+    $$(".chip", this.body).forEach(function (c) { c.setAttribute("aria-pressed", String(!!dstate[c.dataset.tf])); });
+    this.body.querySelector(".tsort select").value = dstate.tsort; var q = this.body.querySelector(".tq"); if (q.value !== dstate.tq) q.value = dstate.tq;
+    if (this.brief()) this.render(); else this.clearReps();
+  };
+  TreeView.prototype.clearReps = function () { this.reps = []; };
+  TreeView.prototype.scoreCtx = function () { var brief = this.deps.brief; return brief.scoreCtx(this.V); };
+  TreeView.prototype.kids = function (node, cx) { var dstate = this.deps.store.data, brief = this.deps.brief;            // 보일 자식: 항목 0 제외 · 판정만 · 검색 · 정렬
+    var self = this, q = (dstate.tq || "").trim().toLowerCase();
+    var a = node.children.map(function (c) { return { n: c, s: brief.stats.of(c, cx) }; }).filter(function (x) {
+      if (!x.s.items) return false; if (dstate.tchk && !x.s.chk) return false;
+      return !q || self.matches(x.n, q);
+    });
+    a.sort(dstate.tsort === "name" ? function (x, y) { return x.n.path < y.n.path ? -1 : x.n.path > y.n.path ? 1 : 0; } : SIG ? TreeView.sigCmp : function (x, y) { return y.s.score - x.s.score || (x.n.path < y.n.path ? -1 : 1); });
+    function pin(x) { return x.n.self ? 0 : x.n.solo ? 2 : 1; }   // (자신) 행 = 맨 위, 단독 ITEM 묶음 = 맨 아래 (sort 는 안정 정렬)
+    return a.sort(function (x, y) { return pin(x) - pin(y); });
+  };
+  TreeView.sigCmp = function (x, y) { return y.s.vmax - x.s.vmax || y.s.rec - x.s.rec || y.s.bmax - x.s.bmax || (x.n.path < y.n.path ? -1 : x.n.path > y.n.path ? 1 : 0); };   // 유의차 순: 가장 강한 판정 → 추천 수 → 최대 best → 경로
+  TreeView.prototype.matches = function (n, q) {            // 자신 또는 하위 경로에 검색어
+    if (n.path.toLowerCase().indexOf(q) >= 0) return true;
+    for (var i = 0; i < n.children.length; i++) if (this.matches(n.children[i], q)) return true; return false;
+  };
+  TreeView.prototype.isOpen = function (n) { var dstate = this.deps.store.data; var q = (dstate.tq || "").trim(); return dstate.topen.indexOf(n.path) >= 0 || (!!q && n.children.length && n.path.toLowerCase().indexOf(q.toLowerCase()) < 0); };   // 검색 중에는 일치 노드까지 자동으로 펼침
+  TreeView.prototype.render = function (keepScroll) { var data = this.deps.data, dstate = this.deps.store.data, brief = this.deps.brief; var F = data.F;
+    if (!this.brief() || !F) return;
+    var cx = this.scoreCtx(), thr = SIG ? 0 : brief.stats.normalBar(brief.tree.root, cx), out = [], self = this, gmax = 1e-9;
+    brief.tree.root.children.forEach(function (c) { var pm = brief.stats.of(c, cx).pmax; for (var p = 0; p < pm.length; p++) if (pm[p] > gmax) gmax = pm[p]; });   // 막대 최댓값 = 뿌리 집계(전체 카드)와 같음 — 뿌리 ITEM = 자식 ITEM 합(뿌리 own 없음), 판정마다 바뀌는 뿌리 집계를 피함
+    this.rowsN = 0; this.repSlots = [];
+    function rows(node, depth) {
+      var list = self.kids(node, cx), normal = [], groups = list.map(function (x) { return [x]; });
+      if (dstate.tclu && list.length > 1) groups = self.cluster(list, cx);
+      groups.forEach(function (g) {
+        var x = g[0], isNormal = dstate.tfold && (SIG ? g.every(function (y) { return y.s.look === 0; })   // 선별 결과: 볼 것이 없는 노드(묶음은 모두)
+          : !x.s.chk && x.s.score < thr && g.every(function (y) { return !y.s.chk && y.s.score < thr; }));
+        if (isNormal && !self.normOpen[node.path]) { normal.push(g); return; }
+        emit(g, depth);
+      });
+      if (normal.length) {
+        var nn = normal.reduce(function (a, g) { return a + g.length; }, 0);
+        out.push('<div class="tnorm" style="--ind:' + depth + '"><button type="button" data-norm="' + esc(node.path) + '">정상 ' + nn + "개 펼치기 ▸</button></div>");
+      } else if (dstate.tfold && self.normOpen[node.path]) out.push('<div class="tnorm" style="--ind:' + depth + '"><button type="button" data-norm="' + esc(node.path) + '">정상 접기 ▴</button></div>');
+    }
+    function emit(g, depth) {
+      var x = g[0], n = x.n, s = x.s, open = n.children.length && self.isOpen(n), sel = dstate.node === n.path, cluK = n.path;
+      out.push(self.rowHTML(n, s, depth, open, sel, g.length > 1 ? g.length - 1 : 0, gmax, thr));
+      if (open) { out.push('<div class="treps" data-rep="' + esc(n.path) + '" style="--ind:' + depth + '"></div>'); self.repSlots.push([n, s]); rows(n, depth + 1); }
+      if (g.length > 1 && self.cluOpen[cluK]) g.slice(1).forEach(function (y) { emit([y], depth); });
+    }
+    rows(brief.tree.root, 0);
+    var st = this.body.scrollTop;
+    this.tree.innerHTML = out.length ? out.join("") : '<p class="vempty">노드 없음</p>';
+    if (keepScroll !== false) this.body.scrollTop = st;
+    this.fillReps(); this.queueThumbs(cx);
+    var f = this.tree.querySelector('.trow[tabindex="0"]') || this.tree.querySelector(".trow"); if (f) f.tabIndex = 0;
+  };
+  TreeView.prototype.rowHTML = function (n, s, depth, open, sel, more, gmax, thr) {
+    var bars = ONEP ? "" : this.partBars(s, gmax, thr);       // ITEM 모드: partition 이 1개라 막대 없음
+    var nm = n.name, thumbs = this.deps.thumbs;
+    return '<div class="trow' + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
+      ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + '">' +
+      (n.children.length ? '<button type="button" class="tg" data-tg tabindex="-1" aria-label="' + (open ? "접기" : "펼치기") + '">' + (open ? "▾" : "▸") + "</button>" : '<span class="tg" aria-hidden="true">·</span>') +
+      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff 맵이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
+      '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
+      '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
+      (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="PIAPIA 추천(표준 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
+        : '<b class="ts" title="카드 점수 상위 10% 평균' + (s.exact ? "" : " (데이터 준비 전: metric 점수로 임시 계산)") + '">' + fmt(s.score < 0 ? NaN : s.score) + (s.exact ? "" : "*") + "</b>") +
+      '<canvas class="tmap" data-path="' + esc(n.path) + '" aria-hidden="true"' + thumbs.attr("tmap") + "></canvas>" +
+      '<canvas class="tdiff" data-path="' + esc(n.path) + '" role="img" aria-label="상위 10% ITEM 평균 diff (기준 = 대조군 gB)"' + thumbs.attr("tdiff") + "></canvas>" +
+      bars + "</div>";
+  };
+  TreeView.prototype.barH = function (v, gmax) { return v < 0 ? 0 : Math.max(6, Math.round(100 * Math.min(1, v / gmax))); };
+  TreeView.prototype.partBars = function (s, gmax, thr) {   // partition 여러 개: partition 별 최고 점수
+    var b = ""; for (var p = 0; p < NP; p++) { var v = s.pmax[p]; b += '<span class="' + (v >= thr ? "hi" : "") + '" style="height:' + this.barH(v, gmax) + '%" title="' + esc(M.partitions[p].id) + " 최고 " + fmt(v < 0 ? NaN : v) + '"></span>'; }
+    return '<span class="tp" aria-label="partition 별 최고 점수">' + b + "</span>";
+  };
+  TreeView.prototype.cluster = function (list, cx) { var dstate = this.deps.store.data, brief = this.deps.brief;        // 점수순 탐욕 묶기: 대표(점수 높은 쪽)와 상관 ≥ PatternMap.SIM_R 인 형제를 같은 묶음으로. 맵 준비 전 노드는 혼자
+    var maps = list.map(function (x) { return x.n.solo ? null : brief.pmap.nodeMap(x.n, x.s, cx.pf); }), used = [], out = [];   // 단독 ITEM 묶음 = 서로 무관한 ITEM 평균 → 묶기 대상 아님
+    var ord = list.map(function (x, i) { return i; }).sort(SIG ? function (a, b) { return TreeView.sigCmp(list[a], list[b]); } : function (a, b) { return list[b].s.score - list[a].s.score; });
+    ord.forEach(function (i) {
+      if (used[i]) return; used[i] = 1; var g = [list[i]];
+      if (maps[i]) ord.forEach(function (j) { if (!used[j] && maps[j] && brief.pmap.corr(maps[i], maps[j]) >= PatternMap.SIM_R) { used[j] = 1; g.push(list[j]); } });
+      out.push(g);
+    });
+    if (dstate.tsort === "name") out.sort(function (a, b) { return a[0].n.path < b[0].n.path ? -1 : 1; });
+    return out;
+  };
+  TreeView.prototype.fillReps = function () { var brief = this.deps.brief, cardFill = this.deps.filler, painter = this.deps.painter;               // 펼친 노드마다 대표 카드 2장(최악 · 전형) — 기존 A 카드 재사용
+    var self = this, cards = []; this.reps = [];
+    this.repSlots.forEach(function (t) {
+      var n = t[0], s = t[1], box = self.tree.querySelector('.treps[data-rep="' + cssEsc(n.path) + '"]'); if (!box || s.worst < 0) return;
+      var list = [[SIG ? "가장 강한 차이" : "가장 튀는 카드", s.worst]]; if (s.typical >= 0 && s.typical !== s.worst) list.push([SIG ? "전형 (유의차 순서 가운데)" : "전형 카드 (점수 중앙값)", s.typical]);
+      var h = 0;                                                // 카드 높이 = ACardGeom(격자 칸 폭) — 노드마다 폭을 한 번만 읽음
+      list.forEach(function (L) {
+        var w = document.createElement("div"); w.className = "repw";
+        var k = (L[1] / NP) | 0, p = L[1] % NP;
+        w.innerHTML = '<div class="repcap">' + L[0] + (SIG ? "" : " · 점수 " + fmt(brief.score.get(k, p))) + "</div>";   // 선별 결과: 제목만(판정은 카드 안 ① 줄)
+        var el = document.createElement("article"); el.className = "wcard wa rep"; el.dataset.pane = "a"; el.tabIndex = -1; el.dataset.code = L[1]; el.dataset.node = n.path; el.dataset.idx = -1;
+        w.appendChild(el); box.appendChild(w);
+        if (!h) h = ACardGeom.height(w.getBoundingClientRect().width);
+        el.style.height = h + "px"; cardFill.fill(el); self.reps.push(el); cards.push(el);
+      });
+    });
+    if (cards.length) painter.paint(cards);
+  };
+  TreeView.prototype.resumeThumbs = function () { if (this.brief()) this.deps.thumbs.resume(this.tree, this.body); };
+  TreeView.prototype.queueThumbs = function (cx) { this.deps.thumbs.queue(this.tree, cx, this.body); };   // 썸네일 = TreeThumbs(캐시 복사 또는 스케줄러)
+  TreeView.prototype.repaint = function () { var cardFill = this.deps.filler, painter = this.deps.painter; if (!this.brief()) return; this.queueThumbs(this.scoreCtx()); this.reps.forEach(function (el) { cardFill.fill(el); }); painter.paint(this.reps); };
+  TreeView.prototype.select = function (path) { var store = this.deps.store, brief = this.deps.brief;              // 노드 선택 = A(전수)·B 카드 목록 필터. "" = 해제
+    if (path && !brief.tree.get(path)) path = "";
+    store.set({ node: path });
+  };
+  TreeView.prototype.toggleOpen = function (path) { var store = this.deps.store, dstate = this.deps.store.data;
+    var a = dstate.topen.slice(), i = a.indexOf(path); if (i >= 0) a.splice(i, 1); else a.push(path);
+    if (a.length > 200) a.splice(0, a.length - 200);
+    store.set({ topen: a });                                   // 펼침은 공유 상태 → 마운트된 모든 뷰의 트리(Refresher)
+  };
+  TreeView.prototype.renderCrumb = function () { var dstate = this.deps.store.data, brief = this.deps.brief;
+    var n = dstate.amode === "brief" && dstate.node ? brief.tree.get(dstate.node) : null, cr = this.crumb;   // 경로 표시 = 간략 모드(노드 필터가 걸릴 때)만
+    if (!n) { cr.hidden = true; cr.innerHTML = ""; return; }
+    var cx = this.scoreCtx(), s = brief.stats.of(n, cx);
+    cr.hidden = false;
+    cr.innerHTML = '<span class="lbl">노드</span>' + brief.tree.chain(n).map(function (x, i) { return (i ? '<span class="sep">›</span>' : "") + '<button type="button" data-crumb="' + esc(x.path) + '"' + (x === n ? ' aria-current="true"' : "") + ">" + esc(x.name) + "</button>"; }).join("") +
+      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="PIAPIA 추천(표준 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
+      '<button type="button" class="clr" data-crumb="">← 전체</button>';
+  };
+  TreeView.prototype.bind = function () { var store = this.deps.store, dstate = this.deps.store.data, brief = this.deps.brief, nav = this.deps.nav;
+    var self = this, V = this.V;
+    this.body.querySelector(".ttool").addEventListener("click", function (e) {
+      var c = e.target.closest(".chip"); if (!c) return; var p = {}; p[c.dataset.tf] = !dstate[c.dataset.tf]; store.set(p);
+    });
+    this.body.querySelector(".tsort select").addEventListener("change", function () { store.set({ tsort: this.value }); });
+    var qT; this.body.querySelector(".tq").addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { store.set({ tq: v }); }, 200); });
+    this.crumb.addEventListener("click", function (e) { var b = e.target.closest("[data-crumb]"); if (b) self.select(b.dataset.crumb); });
+    this.tree.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-tg]"))) { self.toggleOpen(t.closest(".trow").dataset.path); return; }
+      if ((t = e.target.closest("[data-norm]"))) { self.normOpen[t.dataset.norm] = !self.normOpen[t.dataset.norm]; self.render(); return; }
+      if ((t = e.target.closest("[data-clu]"))) { self.cluOpen[t.dataset.clu] = !self.cluOpen[t.dataset.clu]; self.render(); return; }
+      var rc = e.target.closest(".wcard.rep");
+      if (rc && e.target.closest(".badge, .bsplit, .dl")) return;   // 판정 배지·다운로드는 공통 처리만
+      if (rc) {                                              // 대표 카드: 그 노드 선택(B 필터) → 누른 차트의 탭 → B 의 그 카드로 이동. 노드 선택이 트리를 다시 그려 카드가 빠지므로 여기서 끝까지 처리
+        e.stopPropagation();
+        var code = +rc.dataset.code, mc = e.target.closest("canvas"), tb = mc && nav.tabOfCanvas(mc);
+        if (dstate.node !== rc.dataset.node) self.select(rc.dataset.node);
+        if (tb) nav.setTab(tb);
+        nav.jump(V, true, V.B.codes.indexOf(code)); return;
+      }
+      if ((t = e.target.closest(".trow"))) self.select(t.dataset.path);
+    });
+    this.tree.addEventListener("keydown", function (e) {
+      var r = e.target.closest && e.target.closest(".trow"); if (!r || e.target !== r) return;
+      var rows = $$(".trow", self.tree), i = rows.indexOf(r), n = brief.tree.get(r.dataset.path), go = function (j) { if (j >= 0 && j < rows.length) { r.tabIndex = -1; rows[j].tabIndex = 0; rows[j].focus(); } };
+      if (e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); go(i - 1); }
+      else if (e.key === "ArrowRight" && n && n.children.length && !self.isOpen(n)) { e.preventDefault(); self.toggleOpen(n.path); refocus(n.path); }
+      else if (e.key === "ArrowLeft" && n && n.children.length && self.isOpen(n)) { e.preventDefault(); self.toggleOpen(n.path); refocus(n.path); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); self.select(n.path); refocus(n.path); }
+    });
+    function refocus(path) { var r = self.tree.querySelector('.trow[data-path="' + cssEsc(path) + '"]'); if (r) { $$(".trow", self.tree).forEach(function (x) { x.tabIndex = -1; }); r.tabIndex = 0; r.focus(); } }
+  };
+  function cssEsc(s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&"); }
+
+  /* ================= A 보기 전환 바 =================
+     [전수 | 간략] + 하위 보기. 전수 = [서머리카드 | 리스트](노드 필터 없음, 항상 모든 ITEM) · 간략 = [트리 | 서머리카드](선택 노드 ITEM, 패턴차 순)
+     본문 3개 중 하나만 보임: A 카드 목록(a-body) · 트리(TreeView.body) · 리스트(ListView.el). 뷰마다 하나, 상태(dstate)는 공유 */
+  function AViewBar(V, deps) {
+    this.V = V; this.deps = deps; var head = V.el("a-count").parentNode, self = this;
+    var w = this.el = document.createElement("span"); w.className = "aview";
+    w.innerHTML = '<span class="amode" role="radiogroup" aria-label="A 패널 보기">' +
+      '<button type="button" role="radio" data-amode="full" title="전수 — 모든 ITEM (서머리카드 · 리스트)">전수</button>' +
+      '<button type="button" role="radio" data-amode="brief" title="간략 — ITEM 이름 트리로 요약, 고른 노드의 ITEM 만 (트리 · 서머리카드)">간략</button></span>' +
+      '<span class="amode asub" role="radiogroup" aria-label="하위 보기"></span>';
+    head.insertBefore(w, head.querySelector(".vstat")); this.sub = w.querySelector(".asub");
+    w.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.amode) self.setMode(b.dataset.amode); else if (b.dataset.sub) self.setSub(b.dataset.sub);
+    });
+  }
+  AViewBar.SUBS = {
+    full: [["cards", "서머리카드", "모든 ITEM 의 서머리 카드"], ["list", "리스트", "모든 ITEM 목록 + 고급 검색(AND , & · OR @ |) · 행을 누르면 B 가 그 ITEM 으로 이동"]],
+    brief: [["tree", "트리", "ITEM 이름 트리 요약 — 노드를 누르면 그 노드의 ITEM 만(A 서머리카드 · B)"], ["cards", "서머리카드", "트리에서 고른 노드의 ITEM 서머리 카드(노드 없으면 전체) · " + (SIG ? "유의차" : "패턴차") + " 큰 순"]]
+  };
+  AViewBar.prototype.subKey = function () { var dstate = this.deps.store.data; return dstate.amode === "brief" ? "bsub" : "fsub"; };
+  AViewBar.prototype.shows = function () { var dstate = this.deps.store.data;                    // 보일 본문: "cards" | "tree" | "list"
+    return dstate.amode === "brief" ? (dstate.bsub === "tree" ? "tree" : "cards") : (dstate.fsub === "list" ? "list" : "cards");
+  };
+  AViewBar.prototype.setMode = function (m) { var store = this.deps.store;                // 전수 ↔ 간략: 노드 필터·정렬이 바뀌므로 목록 다시
+    store.set({ amode: m });
+  };
+  AViewBar.prototype.setSub = function (s) { var store = this.deps.store;                 // 하위 보기: 목록(필터·정렬)은 그대로, 본문만 바꿈
+    var p = {}; p[this.subKey()] = s; store.set(p);
+  };
+  AViewBar.prototype.apply = function () { var dstate = this.deps.store.data;
+    var V = this.V, s = this.shows(), cur = dstate[this.subKey()];
+    $$(".amode:not(.asub) button", this.el).forEach(function (x) { x.setAttribute("aria-checked", String(x.dataset.amode === dstate.amode)); });
+    this.sub.innerHTML = AViewBar.SUBS[dstate.amode].map(function (t) { return '<button type="button" role="radio" data-sub="' + t[0] + '" aria-checked="' + (t[0] === cur) + '" title="' + t[2] + '">' + t[1] + "</button>"; }).join("");
+    V.T.aBody.hidden = s !== "cards"; V.T.body.hidden = s !== "tree"; V.L.el.hidden = s !== "list";
+    V.T.applyMode(); V.T.renderCrumb();
+    if (s === "list") V.L.render();
+    if (s === "cards") { V.A.layout(); setTimeout(function () { V.A.layout(); }, 0); }   // 숨겨졌던 목록: 크기 다시 재고 그림
+  };
+
+  /* ================= 리스트(전수 · 리스트) =================
+     모든 ITEM 한 줄씩(partition 여러 개여도 한 행). 순서 = B 카드 목록 순서(같은 정렬 · 검색 · Check+ 필터). 가상 스크롤(보이는 행만 만듦)
+     열: 순번 · ITEM · 판정(눌러서 변경, 카드와 같은 선택기) · 패턴차 · 평균 · diff 막대(간략 트리와 같은 그림, ITEM 하나). 행 누름/Enter = B 를 그 ITEM 첫 카드로 */
+  function ListView(V, deps) {
+    this.V = V; this.deps = deps; this.items = new Int32Array(0); this.pool = new Map(); this.cur = -1; this.dirty = true;
+    var aBody = V.el("a-body"), el = this.el = document.createElement("div"); el.className = "lview"; el.hidden = true; el.id = V.pre + "a-listv";
+    el.innerHTML = '<div class="ltool"><input type="search" class="lq" placeholder="ITEM 검색" aria-label="ITEM 고급 검색"' +
+      ' title="AND = &quot;,&quot; 또는 &quot;&amp;&quot;, OR = &quot;@&quot; 또는 &quot;|&quot; (AND 가 먼저 묶임). 사이드바 항목 검색과 같은 값 · B 패널에도 적용"><span class="lcnt" role="status"></span></div>' +
+      '<div class="lhint"></div>' +
+      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>판정</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn">평균</span><span>diff (gA − gB)</span></div>' +
+      '<div class="lscroll" role="listbox" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색 결과 없음</p></div>';
+    aBody.parentNode.insertBefore(el, aBody.nextSibling);
+    this.q = el.querySelector(".lq"); this.cnt = el.querySelector(".lcnt"); this.hint = el.querySelector(".lhint");
+    this.sc = el.querySelector(".lscroll"); this.inner = el.querySelector(".linner"); this.empty = el.querySelector(".vempty");
+    this.bind();
+  }
+  ListView.ROW_H = 30; ListView.OV = 6;                        // 행 높이 · 여유 행
+  ListView.prototype.render = function () { var dstate = this.deps.store.data, cardOrder = this.deps.order;                  // 목록 다시(필터·정렬·검색이 바뀜). 숨겨져 있으면 보일 때 함
+    if (this.el.hidden) { this.dirty = true; return; } this.dirty = false;
+    var codes = this.V.codes || [], seen = new Uint8Array(NM), a = [];
+    for (var i = 0; i < codes.length; i++) { var k = (codes[i] / NP) | 0; if (!seen[k]) { seen[k] = 1; a.push(k); } }
+    this.items = Int32Array.from(a);
+    if (this.q !== document.activeElement && this.q.value !== (dstate.q || "")) this.q.value = dstate.q || "";
+    var Q = cardOrder.query();
+    this.cnt.textContent = a.length.toLocaleString() + (Q.empty() ? "개" : " / " + NM.toLocaleString() + "개");
+    this.hint.title = Q.empty() ? "AND 가 먼저 묶임 — 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD" : "";
+    this.hint.innerHTML = Q.empty() ? "AND <b>,</b> <b>&amp;</b> · OR <b>@</b> <b>|</b>"
+      : "검색: " + esc(Q.describe());
+    this.inner.style.height = a.length * ListView.ROW_H + "px"; this.empty.hidden = a.length > 0;
+    this.clear(); this.update();
+  };
+  ListView.prototype.refresh = function () { if (this.el.hidden) return; if (this.dirty) { this.render(); return; } this.clear(); this.update(); };   // 판정·점수·diff 다시
+  ListView.prototype.clear = function () { this.pool.forEach(function (r) { r.remove(); }); this.pool.clear(); };
+  ListView.prototype.update = function () {                  // 보이는 행 ± 여유만 만듦(포커스 행은 유지)
+    var st = this.sc.scrollTop, H = this.sc.clientHeight || 400, n = this.items.length, self = this, act = document.activeElement;
+    var i0 = Math.max(0, Math.floor(st / ListView.ROW_H) - ListView.OV), i1 = Math.min(n, Math.ceil((st + H) / ListView.ROW_H) + ListView.OV);
+    this.pool.forEach(function (r, i) { if ((i < i0 || i >= i1) && r !== act && !r.contains(act)) { r.remove(); self.pool.delete(i); } });
+    for (var i = i0; i < i1; i++) if (!this.pool.has(i)) { var r = this.row(i); this.inner.appendChild(r); this.pool.set(i, r); this.drawDiff(r.querySelector("canvas"), this.items[i]); }
+  };
+  ListView.prototype.row = function (i) { var status = this.deps.status;
+    var k = this.items[i], mm = M.metrics[k], st = status.of(k), r = document.createElement("div");
+    r.className = "lrow" + (k === this.cur ? " cur" : ""); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(k === this.cur)); r.tabIndex = -1;
+    r.dataset.i = i; r.dataset.k = k; r.style.top = i * ListView.ROW_H + "px";
+    r.innerHTML = '<span class="ln">' + (i + 1).toLocaleString() + '</span><span class="lnm" title="' + esc(mm.key) + '">' + esc(mm.key) + "</span>" +
+      '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="판정' + CardTemplate.JUDGE_TIP + '">' + StatusStore.LABEL[st] + "</button></span>" +
+      (SIG ? '<span class="lsc" title="' + esc(SIG.lineText(k, SL)) + '">' + sigIc(SL.vd[k]) + (SL.vd[k] ? SIG.times(SL.best[k], 1) : "–") + "</span>" : '<span class="lsc">' + fmt(mm.score) + "</span>") + '<span class="lmn">' + fmt(mm.mean) + '</span><canvas class="ldiff" aria-hidden="true"></canvas>';
+    return r;
+  };
+  ListView.prototype.diffOf = function (k) { var dstate = this.deps.store.data, brief = this.deps.brief;                 // ITEM 하나의 구간 diff → NodeDiff.draw 가 받는 모양. 데이터 전 = null("…", 묶음이 오면 refresh)
+    var it = brief.ndiff.item(k, dstate.part); if (!it || it.none) return it;
+    var nb = it.d.length, out = 0, has = 0, mx = 0;
+    for (var j = 0; j < nb; j++) if (it.d[j] === it.d[j]) { has++; if (Math.abs(it.d[j]) >= it.a[j]) out++; mx = Math.max(mx, Math.abs(it.d[j])); }
+    return { d: it.d, a: it.a, nb: nb, items: 1, out: out, has: has, mx: mx };
+  };
+  ListView.prototype.drawDiff = function (cv, k) { var brief = this.deps.brief;
+    var D = this.diffOf(k); brief.ndiff.draw(cv, D);
+    if (D && !D.none) cv.title = "slot_x " + D.nb + "구간별 gA − gB (가운데 선 = gB 기준, ÷σ, 위 = gA 높음 · 아래 = 낮음, 끝까지 = ±" + NodeDiff.FULL + "σ) · 주홍 = gB ±1σ 밖 " + D.out + " / " + D.has + "구간";
+  };
+  ListView.prototype.go = function (i, focus) { var nav = this.deps.nav;              // i 번째 ITEM 선택 → 보이게 스크롤 · B 를 그 ITEM 첫 카드로 이동
+    if (i < 0 || i >= this.items.length) return; var k = this.items[i], V = this.V;
+    this.cur = k; this.pool.forEach(function (r) { var on = +r.dataset.k === k; r.classList.toggle("cur", on); r.setAttribute("aria-selected", String(on)); });
+    var top = i * ListView.ROW_H, H = this.sc.clientHeight; if (top < this.sc.scrollTop) this.sc.scrollTop = top; else if (top + ListView.ROW_H > this.sc.scrollTop + H) this.sc.scrollTop = top + ListView.ROW_H - H;
+    this.update(); var r = this.pool.get(i); if (focus && r) { this.pool.forEach(function (x) { x.tabIndex = -1; }); r.tabIndex = 0; r.focus({ preventScroll: true }); }
+    for (var j = 0, c = V.B.codes; j < c.length; j++) if (((c[j] / NP) | 0) === k) { nav.jump(V, true, j); break; }
+  };
+  ListView.prototype.bind = function () { var sidebar = this.deps.sidebar;
+    var self = this, qT;
+    this.q.addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { sidebar.setQuery(v); }, 200); });
+    this.sc.addEventListener("scroll", function () { self.update(); }, { passive: true });
+    if ("ResizeObserver" in window) new ResizeObserver(function () { if (!self.el.hidden) self.update(); }).observe(this.sc);
+    this.inner.addEventListener("click", function (e) {
+      if (e.target.closest(".badge, .bsplit")) return;        // 판정 선택기는 공통 처리
+      var r = e.target.closest(".lrow"); if (r) self.go(+r.dataset.i, true);
+    });
+    this.inner.addEventListener("keydown", function (e) {
+      var r = e.target.closest && e.target.closest(".lrow"); if (!r || e.target !== r) return; var i = +r.dataset.i;
+      var d = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
+      if (d) { e.preventDefault(); self.go(Math.max(0, Math.min(self.items.length - 1, i + d)), true); }
+      else if (e.key === "Home" || e.key === "End") { e.preventDefault(); self.go(e.key === "Home" ? 0 : self.items.length - 1, true); }
+      else if (e.key === "Enter") { e.preventDefault(); self.go(i, true); }
+    });
+  };
+
+  /* ================= 갱신 연결 — 저장소 이벤트 → 화면 갱신 =================
+     상태를 바꾼 쪽은 화면을 모른다. change(바뀐 키) → 작업 표(ACTIONS) → 큰 작업이 작은 작업을 포함하게 정리 → ORDER 순서로 1번씩.
+     새 상태 키를 추가하면 ACTIONS 한 줄만 고친다 */
+  function Refresher(bus, deps) { this.deps = deps;
+    this.stats = []; this.dataT = 0;
+    bus.on("change", this.onChange.bind(this), "Refresher"); bus.on("exclusion", this.onExclusion.bind(this), "Refresher"); bus.on("selection", this.onSelection.bind(this), "Refresher");
+    bus.on("status", this.onStatus.bind(this), "Refresher"); bus.on("bundle", this.onBundle.bind(this), "Refresher");
+  }
+  Refresher.ACTIONS = { q: ["rebuild"], sort: ["rebuild"], part: ["rebuild"], node: ["rebuild"], amode: ["sortUI", "rebuild", "aview"], fsub: ["aview"], bsub: ["aview"],
+    scale: ["legend", "refresh"], mode: ["legend", "refresh"], dmap: ["legend", "relayoutB", "refreshA"], dplot: ["relayoutB"], fac: ["refresh"], af: ["refresh"], tab: ["tab"],
+    tchk: ["treeMode"], tfold: ["treeMode"], tclu: ["treeMode"], tsort: ["treeMode"], tq: ["treeMode"], topen: ["treeRender"] };
+  Refresher.ORDER = ["sortUI", "legend", "tab", "rebuild", "relayoutB", "refreshA", "refresh", "aview", "treeMode", "treeRender"];
+  Refresher.RUN = {
+    sortUI: function () { var sidebar = this.deps.sidebar; sidebar.syncSortUI(); },
+    legend: function () { var tabBar = this.deps.tabBar; tabBar.legendAll(); },
+    tab: function () { var tabBar = this.deps.tabBar, views = this.deps.views; RK.applyGrid("b"); views.each(function (W) { tabBar.render(W); W.B.clear(); W.B.layout(); }); },
+    rebuild: function () { var views = this.deps.views; views.rebuildAll(); },
+    relayoutB: function () { var views = this.deps.views; views.each(function (W) { W.B.clear(); W.B.layout(); }); },
+    refreshA: function () { var views = this.deps.views; views.each(function (W) { W.A.refresh(); }); },   // A 카드 틀 다시(둘째 맵 gB ↔ DIFF)
+    refresh: function () { var views = this.deps.views; views.refreshAll(); },
+    aview: function () { var views = this.deps.views; views.each(function (W) { W.AV.apply(); }); },
+    treeMode: function () { var views = this.deps.views; views.each(function (W) { W.T.applyMode(); }); },
+    treeRender: function () { var views = this.deps.views; views.each(function (W) { W.T.render(); }); }
+  };
+  Refresher.prototype.onChange = function (e) {
+    var want = {}; Object.keys(e.keys).forEach(function (k) { (Refresher.ACTIONS[k] || []).forEach(function (a) { want[a] = true; }); });
+    if (want.rebuild) delete want.refresh;                     // 목록 재구성이 카드를 다시 채움
+    if (want.tab) delete want.relayoutB;                       // 탭 작업이 B 재배치를 포함
+    Refresher.ORDER.forEach(function (a) { if (want[a]) Refresher.RUN[a].call(this); }, this);
+  };
+  Refresher.prototype.onExclusion = function (e) { var painter = this.deps.painter, toolbar = this.deps.toolbar, views = this.deps.views;
+    if (e.k === null) { views.refreshAll(); return; }
+    var k = e.k; painter.redraw(function (kk) { return kk === k; });
+    views.each(function (V) { toolbar.render(V); if (V.T) V.T.repaint(); });   // 제외 초기화 개수 · 간략 트리 diff 막대
+  };
+  Refresher.prototype.onSelection = function (e) { var painter = this.deps.painter, toolbar = this.deps.toolbar, views = this.deps.views;
+    if (e.all) views.refreshAll(); else { var k = e.k; painter.redraw(function (kk) { return kk === k; }); }
+    toolbar.renderAll();                                       // 도구 상자 "선택 해제" 활성
+  };
+  // 판정 변경 = 분석(PASS 빠짐) · Check + · Pass + 목록이 바뀜 → 모든 마운트 뷰 재구성(스크롤 유지). 트리 · 경로 표시는 DashView.rebuild 가 함
+  Refresher.prototype.onStatus = function () { var views = this.deps.views;
+    this.stats.forEach(function (f) { f(); });                 // 요약 통계 · Check + · Pass + 개수
+    views.rebuildShown(true);
+  };
+  Refresher.prototype.onBundle = function (e) { var brief = this.deps.brief, cardOrder = this.deps.order, dstate = this.deps.store.data, painter = this.deps.painter, views = this.deps.views, pace = this.deps.pace;                // 묶음이 풀림: 그 묶음 metric 의 화면 카드 + 간략 점수·맵(모아서 400ms 뒤 한 번)
+    var b = e.b; painter.redraw(function (kk) { return bundleOf(kk) === b; });
+    function stale() { return !SIG && dstate.amode === "brief" && !brief.score.hasPs && cardOrder.crank.ver !== brief.score.ver; }   // 간략 + 점수를 계산하는 데이터(ps 없음) + 순위가 낡음
+    function rerank() { if (stale()) views.rebuildAll(true); }  // 실행 때 다시 확인(그 사이 다른 재구성이 순위를 갱신했으면 생략)
+    clearTimeout(this.dataT); this.dataT = setTimeout(function () {
+      if (stale()) { if (pace.busy()) pace.defer(rerank); else rerank(); return; }   // 키 판정 연속 중이면 순서를 바꾸지 않고 끝난 뒤 한 번
+      views.each(function (V) { V.keepFocus(function () { if (V.T) V.T.render(true); if (V.L) V.L.refresh(); }); });   // 트리 점수 · 리스트 diff 막대 "…" → 실제(대표 카드 포커스 유지)
+    }, 400);
+  };
+
+  /* ================= 셸 계약 ================= */
+  /* ================= 구성 루트 =================
+     생성 순서 = 이벤트 리스너 등록 순서(저장소 → 판정 기록(StatusHistory) → 캐시 무효화 리스너(AutoFilter · EcdfModel) → … → 간략 집계 버전(StatusVersions, BriefModel 안) → Refresher 마지막) · 문서 리스너 순서도 원래대로.
+     클래스는 생성자 deps 로만 의존을 받는다. 생성 순서상 뒤에 만들어지는 의존(순환: 목록 ↔ 간략 · 그리기 ↔ 뷰 · 뷰 ↔ 도구)은 끝에서 deps 로 연결 */
+  function DashApp() {
+    var bus = new Emitter(), store = new DashStore(DashStore.KEY, bus), dstate = store.data;   // dstate = 읽기 별칭(쓰기는 저장소 메서드로만)
+    if (ONEP) store.forItemMode();
+    var status = new StatusStore(store, bus);
+    var history = new StatusHistory(status, bus);                // 판정 기록 — Refresher 보다 먼저 버스 등록(기록 → 화면)
+    RK.dstate = dstate;
+    RK.onSave(function () { localStorage.setItem(DashStore.KEY, JSON.stringify(dstate)); });
+    var palette = new Palette(), theme = new ThemeColors();
+    var loader = new ChunkLoader(C, MXG, waiters, raw, PEND, PEND_N), data = new DataStore(loader, bus), frameIndex = new FrameIndex(data, { store: store });
+    var excl = new ExclusionStore(store, function () { return data.F; }, bus);
+    var autoFilter = new AutoFilter(excl, bus);
+    var selection = new SelectionStore(function () { return data.F; }, bus);
+    var values = new ValueModel({ data: data, frameIndex: frameIndex, palette: palette, store: store, theme: theme });
+    var fits = new FitModel({ data: data, frameIndex: frameIndex });
+    var kit = new CanvasKit({ theme: theme });
+    var style = new PlotStyle({ theme: theme });
+    var binning = new Binner({ frameIndex: frameIndex });
+    var bands = new BandModel({ binning: binning, data: data, frameIndex: frameIndex });
+    var diffs = new DiffModel({ autoFilter: autoFilter, binning: binning, data: data, excl: excl, frameIndex: frameIndex, store: store });
+    var ecdfs = new EcdfModel(bus, { data: data, excl: excl });
+    var ecdfHit = new EcdfHitTest({ data: data, excl: excl });
+    var renderers = new RendererRegistry().add("grid", new GridRenderer({ data: data, excl: excl, frameIndex: frameIndex, kit: kit, selection: selection, store: store, theme: theme, values: values })).add("sc", new ScatterRenderer({ autoFilter: autoFilter, bands: bands, data: data, excl: excl, fits: fits, frameIndex: frameIndex, selection: selection, store: store, style: style, theme: theme })).add("sd", new DiffRenderer({ diffs: diffs, frameIndex: frameIndex, selection: selection, store: store, style: style, theme: theme })).add("ec", new EcdfRenderer({ autoFilter: autoFilter, ecdfs: ecdfs, selection: selection, store: store, style: style, theme: theme }));
+    var images = new ImageCache(renderers, { excl: excl, kit: kit, selection: selection, theme: theme });
+    var counters = new Counters();
+    var painter = new CardPainter(images, renderers, { data: data, kit: kit }), scheduler = new DrawScheduler(function (cv) { painter.draw(cv); }, {});
+    data.isPinned = function (b) { return painter.live().some(function (el) { return bundleOf(+el.dataset.mk) === b; }); };   // 화면에 보이는 카드의 묶음은 유지
+    painter.sch = scheduler;
+    var cardOrder = new CardOrder({ status: status, store: store }), cardTpl = new CardTemplate(cardOrder, { autoFilter: autoFilter, data: data, excl: excl, selection: selection, status: status, store: store }), cardFill = new CardFiller(cardTpl, { counters: counters, data: data, frameIndex: frameIndex, store: store });
+    var views = new ViewRegistry({ counters: counters, data: data, filler: cardFill, focus: new FocusKeeper(), order: cardOrder, painter: painter, scheduler: scheduler, status: status, store: store });
+    var pace = new JudgePace();                                  // 키 판정 연속 작업 표시(JudgeShortcut) → 재정렬 미룸(Refresher)
+    var tabBar = new TabBar({ store: store, views: views });
+    var toolbar = new PlotToolbar({ excl: excl, selection: selection, store: store, views: views });
+    var picker = new StatusPicker(status);
+    var downloader = new CardDownloader(function (cv) { painter.draw(cv); }, { store: store, theme: theme });
+    var brush = new BrushController(toolbar, { data: data, ecdfHit: ecdfHit, excl: excl, frameIndex: frameIndex, selection: selection, store: store });
+    var hover = new HoverTip(brush, { data: data, excl: excl, frameIndex: frameIndex, selection: selection, store: store, values: values });
+    var nav = new CardNavigator({ store: store, views: views });
+    new ActionRouter(document)
+      .before(function (e) { toolbar.closeIfOutside(e); })
+      .before(function (e) { if (!views.of(e.target)) { picker.close(); return false; } })   // 대시보드 뷰 밖
+      .on(".bsplit [data-pick]", function (e, el) { picker.pick(el.dataset.pick); }, { when: function () { return picker.isOpen(); } })
+      .on(null, function (e) { if (picker.isOpen() && !e.target.closest(".bsplit")) picker.close(); }, { pass: true })
+      .on(".wcard .badge[data-st], .lrow .badge[data-st]", function (e, el) { picker.open(el, +el.dataset.st); })   // A·B 카드 · 리스트 행 판정 배지
+      .on(".selx", function (e, el) { if (el.dataset.g) selection.setGlobal(null); else selection.setOne(+el.dataset.mk, null); })   // 글로벌 선택 × = 모든 ITEM 에서 해제
+      .on(".xone", function (e, el) { excl.reset(+el.dataset.mk); })
+      .on(".pctl button", function (e, el) { toolbar.onClick(el); })
+      .on(".wcard .dl", function (e, el) { downloader.save(el.closest(".wcard")); })
+      .on(".wcard .sgj", function (e, el) { var card = el.closest(".wcard"); nav.setTab("sig"); nav.jump(views.of(card), true, +card.dataset.idx); card.focus({ preventScroll: true }); })   // A [판정] → B 판정 탭 · 같은 카드
+      .on(".dtabs [role=tab]", function (e, el) { nav.setTab(el.dataset.tab); })
+      .on(".wcard", function (e, el) { nav.cardClick(e, el); });
+    var toast = new Toast(document), help = new ShortcutHelp(document), cursor = new ItemCursor({ views: views });
+    var judge = new JudgeShortcut({ status: status, history: history, cursor: cursor, toast: toast, views: views, pace: pace });
+    var esc = new EscapeChain([                                // Esc 단계(위 → 아래, 첫 해당 하나만)
+      { name: "help", when: function () { return help.isOpen(); }, run: function () { help.close(); } },
+      { name: "picker", when: function () { return picker.isOpen(); }, run: function () { picker.close(); } },
+      { name: "group", when: function () { return !!toolbar.openGrp; }, run: function () { toolbar.setOpen(null); } },
+      { name: "drawing", when: function () { return brush.active(); }, run: function () { brush.cancel(); } },   // 그리던 박스만 취소(선택 · 모드 유지)
+      { name: "hl-selection", when: function () { return toolbar.isHighlight() && selection.count() > 0; }, run: function () { selection.clear(); } },   // 강조 모드: 선택만 해제(모드 유지)
+      { name: "reset", when: function () { return true; }, run: function () { brush.cancel(); if (selection.count()) selection.clear(); if (toolbar.mode !== "none") toolbar.setMode("none"); } }
+    ]);
+    new KeyRouter({ picker: picker, toolbar: toolbar, brush: brush, nav: nav, downloader: downloader, esc: esc, views: views, judge: judge, help: help });
+    var sidebar = new SidebarOptions({ frameIndex: frameIndex, store: store, views: views });
+    views.all().forEach(function (V) { new SplitResizer(V, { store: store, views: views }); });
+    var brief = new BriefModel({ binning: binning, bus: bus, data: data, excl: excl, frameIndex: frameIndex, order: cardOrder, palette: palette, status: status, store: store, style: style, theme: theme });
+    store.dropMissingNode(brief.tree);
+    var thumbCache = new ThumbCache({ theme: theme });
+    var thumbSch = new DrawScheduler(function (cv) { thumbs.draw(cv); }, { after: scheduler }, TreeThumbs.POLICY);   // 카드(대표 카드 포함) 먼저
+    var thumbs = new TreeThumbs({ brief: brief, cache: thumbCache, scheduler: thumbSch });
+    var refresher = new Refresher(bus, { brief: brief, order: cardOrder, pace: pace, painter: painter, sidebar: sidebar, store: store, tabBar: tabBar, toolbar: toolbar, views: views });
+    function mount(page) {
+      if (page && views.get(page)) views.cur = views.get(page);
+      var list = page ? [views.get(page)] : views.all();
+      theme.sync();
+      data.loadFrame().then(function () { list.forEach(function (V) { if (V) { V.mount(); views.reveal(V); V.A.layout(); V.B.layout(); } }); });
+    }
+    RK.dash = {
+      hasView: function (p) { return !!views.get(p); }, mount: mount, setView: function (p) { if (views.get(p)) views.cur = views.get(p); }, pre: function () { return views.cur.pre; },
+      gridSub: function () { return views.cur.gridSub(); }, optsActive: function () { return !!(dstate.q || dstate.part || dstate.sort !== "pm" || frameIndex.facIdx() !== 0 || dstate.scale !== "clamp" || dstate.mode !== "raw" || !dstate.dmap || !dstate.dplot); },
+      counts: function () { return status.counts(); }, onStats: function (f) { refresher.stats = [f]; }, redraw: function () { theme.sync(); views.each(function (V) { V.A.refresh(); V.B.refresh(); if (V.T) V.T.repaint(); }); },
+      debug: function () { return { bundles: Object.keys(data.bun).length, loading: Object.keys(data.pend).length, cards: $$(".wcard").length,
+        draws: images.st.draws, imgHits: images.st.imgHits, imgMiss: images.st.imgMiss, imgMB: +(images.lru.bytes / 1048576).toFixed(1), queue: scheduler.q.size,
+        rebuilds: counters.rebuilds, refreshes: counters.refreshes, fills: counters.fills, listeners: JSON.parse(JSON.stringify(bus.tags)),
+        thumbDraws: thumbCache.st.draws, thumbHits: thumbCache.st.hits, thumbKinds: { tmap: thumbs.st.byKind.tmap, tdiff: thumbs.st.byKind.tdiff }, thumbQueue: thumbSch.q.size, thumbPend: thumbs.pending() }; },
+      dropImageCache: function () { images.clear(); thumbCache.clear(); },               // 테스트용
+      treeAudit: function () { var V = views.shown() || views.cur, t = V.el("a-tree"), root = brief.tree.root;   // 테스트용: 보이는 트리 행 노드 + 뿌리의 집계 캐시 = 새 계산
+        var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
+        return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
+      showKeys: function () { help.open(); },                                            // 셸 사이드바 "단축키" 버튼
+      /* 선별 결과 시트(sigscreen.js)용: 검토 판정 읽기 · 판정(같은 저장 · 기록 · 알림) · 되돌리기 · 키 해석 · ITEM 원값 */
+      statusOf: function (k) { return status.of(k); },
+      judge: function (k, s) { if (!(k >= 0 && k < NM) || !StatusStore.RANK.hasOwnProperty(s)) return false;
+        var ch = status.set(k, s); if (ch) toast.show(JudgeShortcut.MSG.stay(M.metrics[k].key, s)); return ch; },
+      undo: function () { pace.mark(); var r = history.undo(); if (r) toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to)); return r; },
+      keyAction: function (e) {                                   // 대시보드와 같은 키 표 · 조건 → "pending" | "check" | "pass" | "undo" | null
+        if (e.repeat) return null; if (JudgeShortcut.isUndo(e)) return "undo";
+        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return null; return JudgeShortcut.KEYS[e.code] || null; },
+      itemRows: function (k) {                                    // → Promise { y: Float64Array(결측 NaN), g · sx · sy(frame, 읽기만), pair(Int32Array) }
+        return data.loadFrame().then(function () {
+          if (!data.F) throw new Error("frame 을 읽지 못했습니다");
+          var v = data.metric(k); if (v) return v;
+          var pr = data.pend[bundleOf(k)]; if (!pr) throw new Error("값 묶음을 읽지 못했습니다");
+          return pr.then(function () { var w = data.metric(k); if (!w) throw new Error("값 묶음을 읽지 못했습니다"); return w; });
+        }).then(function (v) {
+          var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
+          return { y: y, g: F.g, sx: F.sx, sy: F.sy, pair: frameIndex.PAIR };
+        });
+      },
+      test: {                                                                             // 테스트용 조회(계산 없음 — 정답 대조가 독립이 되도록 원값 · 결과만 읽음)
+        rows: function (k) { var v = data.metric(k), F = data.F, ex = excl.mask(k), o = { v: [], p: [], g: [], t: [], ex: [] };
+          for (var r = 0; r < M.rows; r++) { o.v.push(v[r] === NULL16 ? null : deq(v[r], k)); o.p.push(F.p[r]); o.g.push(F.g[r]); o.t.push(HAS_T && F.t[r] !== NULL16 ? F.t[r] : null); o.ex.push(!!ex[r]); }
+          return o; },
+        af: function (k, p) { return autoFilter.info(k, data.metric(k), p); },
+        tile: function (k) { return Array.prototype.map.call(values.tile(k, data.metric(k)), function (x) { return isNaN(x) ? null : x; }); },
+        nodeItems: function (path) { var n = brief.tree.get(path); return n ? Array.prototype.slice.call(n.items) : null; }
+      },
+      total: NP * NM, slots: M.rows, rows: M.src_rows || M.rows, totalLabel: ONEP ? "ITEM" : "카드"
+    };
+    // 순환 의존 연결(생성 뒤) — 이 시점 전에는 화면 이벤트가 없음
+    painter.deps.filler = cardFill;
+    painter.deps.views = views;
+    scheduler.deps.views = views;
+    cardOrder.deps.brief = brief;
+    views.deps.brief = brief;
+    views.deps.thumbs = thumbs;
+    thumbSch.deps.thumbs = thumbs;
+    views.deps.nav = nav;
+    views.deps.sidebar = sidebar;
+    views.deps.tabBar = tabBar;
+    views.deps.toolbar = toolbar;
+    tabBar.deps.toolbar = toolbar;
+  }
+  var app = new DashApp();
+})();
