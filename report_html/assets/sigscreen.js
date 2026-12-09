@@ -384,6 +384,100 @@
     var go = el("button", "go", "PIAPIA 제안 보기 →"); go.type = "button"; c.appendChild(go);
   }
   function drawRails() { drawFlow(); }
+
+  /* ================= 요약 시트 본문(2026-12-10, A안): 1줄 = 지도 □ □ + 대표 분류케이스 표(사내 summary.js, 선택) · 2줄 = 대표 유의차 ITEM 표 + ECDF □ □(자동)
+     칸이 없으면 그 칸만 빠지고 나머지가 자리를 채움. '다음 단계' 카드는 늘 맨 아래 */
+  var SUMN = 5, SUME = 2;                                       // ITEM 표 줄 수 · ECDF 칸 수
+  function sumCard(cls, title, sub) {
+    var c = el("section", "sg-scard " + cls), h = el("div", "sg-sh"); h.appendChild(el("b", null, title)); if (sub) h.appendChild(el("span", null, sub)); c.appendChild(h); return c;
+  }
+  function sumCell(v, col) {                                    // pages.js 표 칸과 같은 뜻: num + format(0.0% · #,##0 · 0.00)
+    if (v == null || v === "") return "–";
+    if (col.type !== "num" || typeof v !== "number" || !isFinite(v)) return String(v);
+    var f = String(col.format || ""), dec = (f.split(".")[1] || "").replace(/[^0]/g, "").length;
+    if (f.indexOf("%") >= 0) return (v * 100).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) + "%";
+    if (f) return v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: f.indexOf(",") >= 0 });
+    return fmt(v);
+  }
+  function sumTable(cols, rows, num) {
+    var t = el("table", "sg-stab"), hr = el("tr"); var th = el("thead"); th.appendChild(hr); t.appendChild(th);
+    cols.forEach(function (c) { var x = el("th", num(c) ? "n" : null, c.label + (c.unit ? " (" + c.unit + ")" : "")); hr.appendChild(x); });
+    var tb = el("tbody"); rows.forEach(function (r) { var tr = el("tr"); r.forEach(function (v, n) { var td = el("td", num(cols[n]) ? "n" : null); if (v && v.nodeType) td.appendChild(v); else td.textContent = sumCell(v, cols[n]); tr.appendChild(td); }); tb.appendChild(tr); });
+    t.appendChild(tb); return t;
+  }
+  function sumGo(i) { goStage("rec", "sum"); setTimeout(function () { select(i, true); }, 0); }
+  function sumPanel() {
+    var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
+    var box = el("div", "sg-sum"); box.id = "sg-sum";
+    var D = window.SG_SUMMARY, maps = D && D.schema === "summary-1" && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [], cs = D && D.cases && Array.isArray(D.cases.columns) ? D.cases : null;
+    if (maps.length || cs) {                                    // 1줄: 사내 칸
+      var r1 = el("div", "sg-srow"); r1.style.gridTemplateColumns = maps.map(function () { return "minmax(0, 1fr)"; }).concat(cs ? ["minmax(0, 2fr)"] : []).join(" ");
+      maps.forEach(function (m) {
+        var c = sumCard("sg-smap", m.title), a = el("a", "sg-simg"); a.href = m.src; a.target = "_blank"; a.rel = "noopener"; a.title = m.title + " — 새 탭에서 원본";
+        var im = el("img"); im.src = m.src; im.alt = m.alt || m.title; im.loading = "lazy"; a.appendChild(im); c.appendChild(a);
+        if (m.caption) c.appendChild(el("div", "sg-scap", m.caption));
+        r1.appendChild(c);
+      });
+      if (cs) {
+        var cc = sumCard("sg-scase", cs.title || "대표 분류케이스", (cs.rows || []).length + "건");
+        var w = el("div", "sg-stw"); w.appendChild(sumTable(cs.columns, cs.rows || [], function (c) { return c.type === "num"; })); cc.appendChild(w); r1.appendChild(cc);
+      }
+      box.appendChild(r1);
+    }
+    var J = level(L0), top = [];                                // 2줄: 자동 칸(제안 순서 = 유의차 큰 순)
+    for (var n = 0; n < NM && top.length < SUMN; n++) { var k = J.ord[n]; if (J.vd[k] >= 3) top.push(k); }
+    var r2 = el("div", "sg-srow"), ne = top.length ? Math.min(SUME, top.length) : 0;
+    r2.style.gridTemplateColumns = ["minmax(0, 2fr)"].concat(new Array(ne + 1).join("x").split("").map(function () { return "minmax(0, 1fr)"; })).join(" ");
+    var ic = sumCard("sg-sitem", "대표 유의차 ITEM", top.length ? "PIAPIA 제안 상위 " + top.length : "");
+    if (top.length) {
+      var rows = top.map(function (k, n) {
+        var b = el("button", "sg-sname", KEYS[k]); b.type = "button"; b.title = KEYS[k] + " — PIAPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(k); });
+        var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); why.appendChild(el("b", null, (CNAME[w] || "") + " " + cv[0])); why.title = w ? say(w, k) : "";
+        var vb = vbadge(J.vd[k]); vb.style.color = "var(" + VI[J.vd[k]].v + ")";
+        return [String(n + 1), b, vb, why];
+      });
+      var tw = el("div", "sg-stw"); tw.appendChild(sumTable([{ label: "#" }, { label: "ITEM" }, { label: "판정" }, { label: "주요 근거" }], rows, function (c) { return c.label === "#"; })); ic.appendChild(tw);
+    } else ic.appendChild(el("div", "sg-sempty", "PIAPIA 가 제안한 ITEM 이 없습니다."));
+    r2.appendChild(ic);
+    top.slice(0, ne).forEach(function (k) { r2.appendChild(sumEcdf(k)); });
+    box.appendChild(r2);
+    var nx = $("#sg-next", host); host.insertBefore(box, nx || null);
+  }
+  function sumEcdf(k) {                                         // ECDF: 두 그룹 원값의 누적 비율(계단), 범위 = p0.5 ~ p99.5
+    var c = sumCard("sg-secdf", KEYS[k]), vb = vbadge(J0vd(k)); vb.style.color = "var(" + VI[J0vd(k)].v + ")"; $(".sg-sh", c).appendChild(vb);
+    $(".sg-sh b", c).title = KEYS[k];
+    var pl = el("div", "sg-splot"); pl.appendChild(el("div", "sg-sempty", "불러오는 중…")); c.appendChild(pl);
+    var lg = el("div", "sg-dist-k"); [[GA, "ka"], [GB, "kb"]].forEach(function (q) { var x = el("span"); x.appendChild(el("i", q[1])); x.appendChild(document.createTextNode(q[0])); lg.appendChild(x); }); c.appendChild(lg);
+    var V = null;
+    function draw() {
+      var w = pl.clientWidth; if (!V || !w) return; pl.textContent = "";
+      var h = w, L = 34, R = 8, T = 6, B = 18, pw = w - L - R, ph = h - T - B, lo = V.lo, hi = V.hi;
+      var X = function (x) { return L + (x - lo) / (hi - lo) * pw; }, Y = function (f) { return T + ph - f * ph; };
+      var g = svg("svg", { width: w, height: h, viewBox: "0 0 " + w + " " + h, role: "img", "aria-label": KEYS[k] + " ECDF " + GA + " · " + GB });
+      [0, .25, .5, .75, 1].forEach(function (t) {
+        g.appendChild(svg("line", { x1: L, x2: L + pw, y1: Y(t), y2: Y(t), class: t ? "gl" : "ax" }));
+        if (t * 4 % 2 === 0) { var tx = svg("text", { x: L - 4, y: Y(t) + 3, "text-anchor": "end", class: "tk" }); tx.textContent = Math.round(t * 100) + "%"; g.appendChild(tx); }
+      });
+      for (var q = 0; q < 3; q++) { var xv = lo + (hi - lo) * (q + .5) / 3, t2 = svg("text", { x: X(xv), y: h - 4, "text-anchor": "middle", class: "tk" }); t2.textContent = fmt(xv, 3); g.appendChild(t2); }
+      [[V.b, "eb"], [V.a, "ea"]].forEach(function (p) {
+        var v = p[0], n = v.length; if (!n) return; var d = "M" + L + " " + Y(0), y0 = 0;
+        for (var j = 0; j < n; j++) { var x = Math.max(lo, Math.min(hi, v[j])), y1 = (j + 1) / n; d += "H" + X(x).toFixed(1) + "V" + Y(y1).toFixed(1); y0 = y1; }
+        d += "H" + (L + pw); g.appendChild(svg("path", { d: d, class: p[1] }));
+      });
+      pl.appendChild(g);
+    }
+    if (RK.dash && RK.dash.itemRows) RK.dash.itemRows(k).then(function (Rw) {
+      var a = [], b = [], y = Rw.y, gg = Rw.g; for (var r = 0; r < y.length; r++) { if (!isFinite(y[r])) continue; if (gg[r] === 0) a.push(y[r]); else if (gg[r] === 1) b.push(y[r]); }
+      a = Float64Array.from(a).sort(); b = Float64Array.from(b).sort(); var all = Float64Array.from(Array.prototype.concat.call([], Array.from(a), Array.from(b))).sort();
+      var lo = qs(all, .005), hi = qs(all, .995); if (!(hi > lo)) { lo = all[0]; hi = all[all.length - 1]; } if (!(hi > lo)) { lo = (isFinite(lo) ? lo : 0) - 1; hi = lo + 2; }
+      var sp = hi - lo; V = { a: a, b: b, lo: lo - sp * .03, hi: hi + sp * .03 }; draw();
+      lg.title = GA + " " + a.length + " · " + GB + " " + b.length + " 값 — 선 = 그 값 이하의 비율";
+    }).catch(function (e) { pl.textContent = ""; pl.appendChild(el("div", "sg-sempty", "그리지 못했습니다: " + (e && e.message || e))); });
+    else { pl.textContent = ""; pl.appendChild(el("div", "sg-sempty", "대시보드 데이터를 읽을 수 없습니다.")); }
+    if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(pl);
+    return c;
+  }
+  function J0vd(k) { return level(L0).vd[k]; }
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
     if (MUST && (st.sc === "rest" ? MUST[k] : !MUST[k])) return false;
     return st.rf !== "todo" || stOf(k) === "pending";
@@ -866,6 +960,7 @@
       var r = el("div", "sg-flow sg-rail"); r.id = "sg-rail-sum"; r.setAttribute("role", "group"); r.setAttribute("aria-label", "단계: 0 요약 → 1 제안 → 2 " + (MUST ? "필수 분석 → 3 그 외" : "분석")); bar.appendChild(r);
       sm.insertBefore(bar, bl);
     })();
+    try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
     RK.viewScope = scopeOk; rescope(); RK.analysisPill = anPillVal;
     var J0 = level(L0), badge = $(".rk-navbtn .sg-ckn"); if (badge) badge.textContent = String(J0.cnt[3] + J0.cnt[4]);

@@ -612,3 +612,40 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 
 /* 2026-12-10 사이드바: sig.js 연결 표시 · 폭 진단은 사용자에게 보이지 않게(요소 · 리스너는 그대로, 화면만) */
 .sg-sidechip, #rk-diag, .rk-more .rk-diag { display: none !important; }
+
+/* 2026-12-10 요약 시트 본문(A안): 1줄 지도 □ □ + 대표 분류케이스 · 2줄 대표 유의차 ITEM + ECDF □ □. 지도 · ECDF 칸 = 정사각형 */
+.sg-sum { display: flex; flex-direction: column; gap: 12px; margin: 0 0 12px; }
+.sg-srow { display: grid; gap: 12px; align-items: start; }
+.sg-scard { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md, 12px); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sg-sh { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sg-sh b { font-size: 13px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sg-sh > span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sg-sh .sg-vb { margin-left: auto; }
+.sg-simg { display: block; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; background: var(--panel, var(--bg)); border: 1px solid var(--line); }
+.sg-simg img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sg-scap { font-size: 12px; color: var(--muted); }
+.sg-stw { overflow: auto; }
+.sg-stab { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sg-stab th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.sg-stab td { padding: 7px 8px; border-bottom: 1px solid var(--line); color: var(--fg); vertical-align: middle; }
+.sg-stab tr:last-child td { border-bottom: 0; }
+.sg-stab .n { text-align: right; }
+.sg-sitem .sg-stab td:first-child { width: 28px; color: var(--muted); }
+.sg-sname { font: inherit; font-weight: 600; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.sg-sname:hover { color: var(--accent); text-decoration: underline; }
+.sg-swhy b { font-weight: 600; }
+.sg-sempty { font-size: 13px; color: var(--muted); padding: 12px 0; }
+.sg-splot { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+.sg-splot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sg-splot .gl { stroke: var(--line); stroke-width: 1; } .sg-splot .ax { stroke: var(--muted); stroke-width: 1; }
+.sg-splot .tk { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-splot .ea, .sg-splot .eb { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.sg-splot .ea { stroke: var(--sg-ga); } .sg-splot .eb { stroke: var(--sg-gb); }
+.sg-scard .sg-dist-k { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+.sg-scard .sg-dist-k span { display: inline-flex; align-items: center; gap: 5px; }
+.sg-scard .sg-dist-k i { width: 12px; height: 3px; border-radius: 2px; background: var(--sg-ga); }
+.sg-scard .sg-dist-k i.kb { background: var(--sg-gb); }
+.sg-stab th, .sg-stab td, .sg-stab th:first-child, .sg-stab td:first-child, .sg-stab thead th { text-align: left; position: static; background: none; white-space: nowrap; }
+.sg-stab th.n, .sg-stab td.n { text-align: right; }
+.sg-scase .sg-stab td:last-child { white-space: normal; color: var(--muted); }
+.sg-sitem .sg-stab th:first-child, .sg-sitem .sg-stab td:first-child { width: 28px; text-align: right; padding-right: 10px; color: var(--muted); }

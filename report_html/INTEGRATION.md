@@ -487,6 +487,20 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
   파일이 없거나 맞는 ITEM 이 없으면 단계 = 1 추천 검토 → 2 분석(전체 ITEM), 3 없음.
 - `sig.js` 가 없으면(시트 없음) 단계 줄 · 보기 범위 · ★ 모두 없고 분석 시트는 이전 그대로입니다.
 
+### 11.4.2 요약 시트 본문 · 사내 칸(`summary.js`, 선택) — 2026-12-10
+
+요약(0단계) = 전체를 한눈에. 단계 줄 · 핵심 지표 아래 두 줄, 맨 아래 '다음 단계' 카드(늘 마지막).
+- 1줄(사내 칸) = 지도 □ □ + 대표 분류케이스 표, 폭 1 : 1 : 2. 지도 칸은 정사각형(이미지는 비율 그대로 맞춤), 누르면 새 탭에서 원본.
+- 2줄(자동) = 대표 유의차 ITEM 표(PIAPIA 제안 순서 상위 5: # · ITEM · 판정 · 주요 근거) + ECDF □ □(상위 2, 두 그룹 원값의 누적 비율, 범위 p0.5 ~ p99.5).
+  ITEM 이름을 누르면 PIAPIA 제안 시트에서 그 ITEM 을 고릅니다. ECDF 원값 = `RK.dash.itemRows(k)`(PIAPIA 판정 카드와 같은 로더).
+- 칸이 없으면 그 칸만 빠지고 나머지가 자리를 채웁니다(지도 0~2장 · 표 유무 · 제안 ITEM 이 없으면 ECDF 없음).
+- 파일 `data/summary.js`:
+  `window.SG_SUMMARY = {"schema": "summary-1", "maps": [{"title", "src", "alt"?, "caption"?} …], "cases": {"title"?, "columns": [{"key", "label", "type"?, "format"?, "unit"?} …], "rows": [[…] …]}};`
+  `src` = html 기준 경로(`pages.js` figure 와 같음). `columns` · `format` 은 `pages.js` 표와 같은 뜻(`num` + `#,##0` · `0.00` · `0.0%`). maps · cases 는 각각 생략 가능.
+  `sig.js` · `must.js` 다음 동기 `<script src>` — **리포트를 만들 때 있어야** 태그가 들어갑니다(내용만 바꾸면 다시 만들 필요 없음).
+  형식 오류 = 오류 `sig-summary`(html 을 만들지 않음) · 지도 3장 이상 = 경고 `sig-summary-maps`(앞 2장) · 찾지 못한 이미지 = 경고 `sig-summary-img` · 빈 내용 = 경고 `sig-summary-empty`.
+- 요약 본문 전체가 `sigscreen.js` 의 것이라 `sig.js` 가 없으면 나오지 않습니다(사내 요약 시트는 이전 그대로).
+
 ### 11.5 만드는 쪽(참고)
 
 - 저장소 `PIAPIA_report_html` 의 `tools/sig_screen.py <data 폴더> [--level0 strict|std|loose] [--default-check]`(numpy, 모듈 밖)가 `data/sig.js` 를 씁니다. 사내 파이프라인에 넣을 때는 11.1 · 11.2 계약만 지키면 됩니다.

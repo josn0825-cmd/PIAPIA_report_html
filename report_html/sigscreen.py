@@ -37,6 +37,8 @@ STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
 PAGE_ID, ANCHOR_ID = "sec-sig", "sec-analysis"                    # 새 시트 · 그 바로 뒤에 올 시트(분석)
 MUST_FILE, MUST_NAME, MUST_SCHEMA = "must.js", "SG_MUST", "must-1"   # 필수 ITEM 목록(선택) — 분석 시트의 기본 보기 범위
+SUM_FILE, SUM_NAME, SUM_SCHEMA = "summary.js", "SG_SUMMARY", "summary-1"   # 요약 시트 사내 칸(선택) — 대표 지도 · 대표 분류케이스 표
+SUM_MAPS = 2                                                       # 요약 첫 줄 지도 칸 수
 FIX = "데이터를 다시 만든 뒤 선별 도구(tools/sig_screen.py)를 다시 돌리거나, 선별 결과를 넣지 않으려면 sig.js 를 지우세요"
 
 
@@ -58,6 +60,7 @@ class SigModel:
     script_src: str                    # html 기준 sig.js 상대 경로(로더 머리의 동기 <script src>)
     n: int                             # ITEM 수
     must_src: Optional[str] = None     # html 기준 must.js 상대 경로(필수 ITEM 목록, 있을 때만 — sig.js 다음 동기 <script src>)
+    summary_src: Optional[str] = None  # html 기준 summary.js 상대 경로(요약 시트 지도 · 분류케이스, 있을 때만)
 
 
 @dataclass
@@ -105,9 +108,11 @@ class SigAnalyzer:
                 self._match(c, doc, manifest)
                 self._values(c, doc)
         must = self._must(c, Path(data_root) / MUST_FILE, manifest) if not c.issues else None
+        summ = self._summary(c, Path(data_root) / SUM_FILE, Path(out_dir)) if not c.issues else None
         rep.issues, rep.warnings = c.issues, c.warnings
         if not c.issues:
-            rep.model = SigModel(self._rel(path, Path(out_dir)), doc["n"], self._rel(must, Path(out_dir)) if must else None)
+            rep.model = SigModel(self._rel(path, Path(out_dir)), doc["n"], self._rel(must, Path(out_dir)) if must else None,
+                                 self._rel(summ, Path(out_dir)) if summ else None)
         return rep
 
     def _must(self, c, path: Path, manifest):
@@ -133,6 +138,50 @@ class SigAnalyzer:
                 miss = [k for k in keys if k not in known]
                 if miss:
                     c.warn("sig-must-unknown", f"리포트에 없는 ITEM {len(miss)}개 무시됨 (예: {', '.join(miss[:3])})")
+        c.where = where
+        return path if doc is not None else None
+
+    def _summary(self, c, path: Path, out_dir: Path):
+        """summary.js(요약 시트의 사내 칸) — 없으면 None. 형식이 틀리면 오류, 없는 이미지 · 빈 내용 · 넘치는 지도는 경고.
+        maps = [{title, src(html 기준), alt?, caption?}] (앞 SUM_MAPS 장) · cases = {title?, columns: [{key, label, type?, format?, unit?}], rows: [[…]]}"""
+        if not path.is_file():
+            return None
+        where, c.where = c.where, str(path)
+        form = (f"window.{SUM_NAME} = {{\"schema\": \"{SUM_SCHEMA}\", \"maps\": [{{\"title\", \"src\"}} …], "
+                f"\"cases\": {{\"columns\": [{{\"key\", \"label\"}} …], \"rows\": [[…] …]}}}};")
+        try:
+            doc = self.reader.read(path, SUM_NAME)
+        except (ValueError, OSError) as e:
+            c.err("sig-summary", f"summary.js 를 읽을 수 없음: {e} - 형식은 {form}")
+            doc = None
+        bad = []
+        if doc is not None:
+            if not isinstance(doc, dict) or doc.get("schema") != SUM_SCHEMA:
+                bad.append(f"schema 가 {SUM_SCHEMA!r} 인 객체여야 함")
+            else:
+                maps, cases = doc.get("maps", []), doc.get("cases")
+                if not isinstance(maps, list) or not all(isinstance(m, dict) and isinstance(m.get("title"), str) and isinstance(m.get("src"), str)
+                                                         and all(isinstance(m.get(k, ""), str) for k in ("alt", "caption")) for m in maps):
+                    bad.append("maps 는 [{\"title\": 문자열, \"src\": 문자열, \"alt\"?, \"caption\"?} …]")
+                if cases is not None:
+                    cols = cases.get("columns") if isinstance(cases, dict) else None
+                    rows = cases.get("rows") if isinstance(cases, dict) else None
+                    if (not isinstance(cols, list) or not cols
+                            or not all(isinstance(k, dict) and isinstance(k.get("key"), str) and isinstance(k.get("label"), str) for k in cols)):
+                        bad.append("cases.columns 는 [{\"key\": 문자열, \"label\": 문자열, …}] (1개 이상)")
+                    elif not isinstance(rows, list) or not all(isinstance(r, list) and len(r) == len(cols) for r in rows):
+                        bad.append(f"cases.rows 는 칸 {len(cols)}개짜리 리스트의 리스트")
+                if not bad:
+                    if not maps and not cases:
+                        c.warn("sig-summary-empty", "summary.js 에 maps · cases 가 없음 - 요약 시트는 자동 칸만 보여 줌")
+                    if len(maps) > SUM_MAPS:
+                        c.warn("sig-summary-maps", f"지도 {len(maps)}장 중 앞 {SUM_MAPS}장만 보여 줌")
+                    miss = [m["src"] for m in maps[:SUM_MAPS] if not (out_dir / m["src"]).is_file()]
+                    if miss:
+                        c.warn("sig-summary-img", f"html 기준으로 찾지 못한 지도 이미지 {len(miss)}개 (예: {miss[0]})")
+            if bad:
+                c.err("sig-summary", "summary.js 형식: " + " · ".join(bad) + f" - 형식은 {form}")
+                doc = None
         c.where = where
         return path if doc is not None else None
 
