@@ -1,8 +1,8 @@
 /* sigscreen.css — 시트 "분석 by PIAPIA"(유의차 자동 선별). sig.js 가 있을 때만 html 에 들어간다. 셀렉터는 .sg-page · .sg- 접두로 한정(대시보드에서도 쓰는 .sg-ic · .sg-vb · .sg-meter 와 .wcard .sgv · .sgb 는 범위 밖).
    판정 색(한 색상 순서쌍, 블록 바탕 #faf9f5 / #262624 에서 검사 통과): 강함 = 진하게(라이트) · 밝게(다크), 유의 = 그 반대 쪽 한 단계.
-   경계 · 없음 · 불가 = 회색(색으로 강조하지 않음). 판정은 늘 아이콘 + 글자로도 보인다(색만으로 구분하지 않음). */
-:root { --sg-v4: #a8321f; --sg-v3: #e0844a; --sg-v2: #5f6b78; --sg-v1: #9c9a92; --sg-v0: #9c9a92; }
-[data-theme="dark"] { --sg-v4: #f2987a; --sg-v3: #b9583a; --sg-v2: #a3acb7; --sg-v1: #84827a; --sg-v0: #84827a; }
+   경계 = 호박색(2026-12-09, 시안 — 한 번 볼 만한 것), 없음 · 불가 = 회색. 판정은 늘 아이콘 + 글자로도 보인다(색만으로 구분하지 않음). */
+:root { --sg-v4: #a8321f; --sg-v3: #e0844a; --sg-v2: #c98a1e; --sg-v1: #9c9a92; --sg-v0: #9c9a92; }
+[data-theme="dark"] { --sg-v4: #f2987a; --sg-v3: #b9583a; --sg-v2: #e2b55c; --sg-v1: #84827a; --sg-v0: #84827a; }
 /* 차이 맵 7단계(−1σ ~ +1σ, 보라 = gB 높음 · 주황 = gA 높음) — PIAPIA 차이 맵 · 분석 시트 B DIFF 맵 · 그 범례가 함께 씀 */
 :root { --sg-d0: #5e3c99; --sg-d1: #8e7cc3; --sg-d2: #cdc5e4; --sg-d3: #f7f7f7; --sg-d4: #fdd49e; --sg-d5: #fdae61; --sg-d6: #e66101; }
 [data-theme="dark"] { --sg-d0: #b9a6ec; --sg-d1: #8a76c6; --sg-d2: #5a4c80; --sg-d3: #3a3a37; --sg-d4: #84501f; --sg-d5: #cc7a30; --sg-d6: #ffa85e; }
