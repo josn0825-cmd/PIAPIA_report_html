@@ -992,6 +992,7 @@
     return { minW: ACardGeom.MIN_W, cols: cols, cardH: ACardGeom.height(colW) };
   };
   function DashView(pre, filter, deps, spec) { this.deps = deps; this.pre = pre; this.filter = filter; this.spec = spec || {}; this.mounted = false; this.A = null; this.B = null; this.T = null; this.L = null; this.AV = null; this.codes = null; }
+  DashView.prototype.tagText = function () { return this.spec.tag ? " (" + this.spec.tag + ")" : ""; };   // 개수 문구의 뷰 표시(CHECK · PASS) — 사내 기준선 표면 유지(화면 정리 뒤 내부에서는 쓰지 않음)
   DashView.prototype.hiddenNote = function () { var status = this.deps.status, h = this.spec.hides;   // 분석: PASS 로 빠진 개수 안내
     var n = h ? status.counts()[h] : 0; return n > 0 ? " · " + StatusStore.LABEL[h] + " " + n.toLocaleString() + "개 제외" : "";
   };
