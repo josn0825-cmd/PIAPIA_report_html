@@ -14,8 +14,9 @@ from .loader import DeferredLoader, LoaderStrategy, LoadPlanFactory
 from .meta import ReportMetaFactory
 from .pages import PagesAnalyzer, reserved_ids
 from .pagesrender import PagesRenderer
+from .sigscreen import SigAnalyzer, SigRenderer
 from .template import SlotFiller
-from .validation import CheckContext, PagesStage, SrcResolvesRule, Validator
+from .validation import CheckContext, PagesStage, SigStage, SrcResolvesRule, Validator
 from .writer import AtomicWriter
 
 
@@ -35,25 +36,26 @@ class ReportHtmlBuilder:
 
     def __init__(self, validator: Validator, meta_factory: ReportMetaFactory, plan_factory: LoadPlanFactory,
                  composer: HtmlComposer, writer: AtomicWriter, headers: ChunkHeaderReader, reader: JsGlobalReader,
-                 pages: PagesAnalyzer = None, reserved: frozenset = frozenset()):
+                 pages: PagesAnalyzer = None, reserved: frozenset = frozenset(), sig: SigAnalyzer = None):
         self.validator, self.meta_factory, self.plan_factory = validator, meta_factory, plan_factory
         self.composer, self.writer, self.headers, self.reader = composer, writer, headers, reader
-        self.pages, self.reserved = pages or PagesAnalyzer(), reserved
+        self.pages, self.reserved, self.sig = pages or PagesAnalyzer(), reserved, sig or SigAnalyzer()
 
     def build(self, data_dir, out=None, overwrite: bool = True) -> BuildResult:
         folder = DataFolder(Path(data_dir).resolve(), self.reader)
         out = Path(out).resolve() if out is not None else folder.root.parent / self.OUT_NAME
-        stage = PagesStage(self.pages, self.reserved)
-        self._validate(folder, out.parent, stage)
-        pages = stage.report(folder, out.parent)
+        stage, sig_stage = PagesStage(self.pages, self.reserved), SigStage(self.sig)
+        self._validate(folder, out.parent, stage, sig_stage)
+        pages, sig = stage.report(folder, out.parent), sig_stage.report(folder, out.parent)
         meta = self.meta_factory.create(folder.manifest(), folder.files().manifest)
         plan = self.plan_factory.create(folder, out.parent)
-        self.writer.write(out, self.composer.compose(meta, plan, pages.model), overwrite)
-        return BuildResult(out, meta.report_id, len(plan.chunk_ids), tuple(meta.warnings) + tuple(pages.warnings))
+        self.writer.write(out, self.composer.compose(meta, plan, pages.model, sig.model), overwrite)
+        return BuildResult(out, meta.report_id, len(plan.chunk_ids),
+                           tuple(meta.warnings) + tuple(pages.warnings) + tuple(sig.warnings))
 
-    def _validate(self, folder: DataFolder, out_dir: Path, stage: PagesStage = None) -> None:
+    def _validate(self, folder: DataFolder, out_dir: Path, stage: PagesStage = None, sig: SigStage = None) -> None:
         try:
-            self.validator.run(CheckContext(folder, out_dir, self.headers, stage))
+            self.validator.run(CheckContext(folder, out_dir, self.headers, stage, sig))
         except DataFolderError as e:
             if all(i.rule == SrcResolvesRule.name for i in e.issues):
                 raise OutputLocationError(str(e) + "\n" + self.OUT_HINT) from e
@@ -62,17 +64,19 @@ class ReportHtmlBuilder:
 
 def default_builder(*, source: AssetSource = None, loader: LoaderStrategy = None,
                     decorators: Sequence[DocumentDecorator] = (), headers: ChunkHeaderReader = None,
-                    pages: PagesAnalyzer = None) -> ReportHtmlBuilder:
+                    pages: PagesAnalyzer = None, sig: SigAnalyzer = None) -> ReportHtmlBuilder:
     """기본 부품으로 조립한 빌더. 인자 = 교체할 부품(시험 · 시험 전용 확장용)."""
     assets = AssetBundle(source or PackageAssetSource()).load()
-    composer = HtmlComposer(assets, loader or DeferredLoader(), SlotFiller(), decorators, PagesRenderer())
+    composer = HtmlComposer(assets, loader or DeferredLoader(), SlotFiller(), decorators, PagesRenderer(), SigRenderer())
     return ReportHtmlBuilder(Validator.default(), ReportMetaFactory(assets.app_version), LoadPlanFactory(),
                              composer, AtomicWriter(), headers or ChunkHeaderReader(), JsGlobalReader(),
-                             pages or PagesAnalyzer(), reserved_ids([assets.get("body.html")]))
+                             pages or PagesAnalyzer(), reserved_ids([assets.get("body.html"), assets.get("sigscreen.html")]),
+                             sig or SigAnalyzer())
 
 
 def build_html(data_dir, out=None, *, overwrite: bool = True) -> BuildResult:
     """`.js` 데이터 폴더 → 연동 html 1개. 기본 출력 = data_dir 의 상위 폴더/index.html.
     데이터 폴더에 pages.js 가 있으면 그 순서로 페이지를 놓고 동적 페이지(figure · gallery · table)를 넣는다.
+    데이터 폴더에 sig.js(유의차 선별 결과)가 있으면 분석 시트 바로 앞에 시트 "분석 by PIAPIA"를 넣는다.
     오류는 ReportHtmlError 하위 예외(DataFolderError · AssetError · OutputLocationError · OutputExistsError)."""
     return default_builder().build(data_dir, out, overwrite)

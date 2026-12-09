@@ -11,6 +11,11 @@
   /* ITEM 모드: partition 이 1개 = 모든 ITEM 이 같은 슬롯 좌표계(사내 구조: 사내 partition 1개 = 평가 ITEM 1개 → 여기선 metric 이 ITEM).
      카드 = ITEM. partition 표시(카드 머리 · 필터 · 정렬 · 간략 막대 · 산점 문구)는 숨김. partition 이 여러 개면 기존 동작 그대로 */
   var ONEP = NP === 1;
+  /* 선별 결과(sig.js → sigscreen.js 가 시작 전에 만든 RK.sig, ITEM 모드만): 있으면 패턴차 대신 유의차(판정 · 순서)를 쓴다. 없으면 모두 지금 식.
+     SL = 표준 단계 결과(vd 판정 0–4 · best · est · ord · pos · rank) */
+  var SIG = ONEP && RK.sig && RK.sig.n === NM ? RK.sig : null, SL = SIG ? SIG.level(SIG.L0) : null;
+  var SG_CHIP = '<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg>';   // PIAPIA 아이콘(칩, 변마다 다리 3개, 가운데 R · G · B 세 줄) — 트리의 추천 수 앞
+  function sigIc(v) { return '<span class="sg-ic" style="color:var(' + SIG.VI[v].v + ')" aria-hidden="true">' + SIG.VI[v].ic + "</span>"; }
   function pLab(p, sep) { return ONEP ? "" : M.partitions[p].id + (sep || ""); }   // 문구용 partition 이름(ITEM 모드면 빈 문자열)
   var esc = RK.esc;
   function fmt(v) { return v === null || v === undefined || isNaN(v) ? "—" : (Math.abs(v) >= 1000 ? v.toFixed(0) : String(+(+v).toPrecision(4))); }
@@ -28,7 +33,7 @@
     return { tab: "grids", sort: "pm", q: "", part: "", fac: "", st: {}, af: false, exS: {}, exG: [], aWidth: "", scale: "clamp", mode: "raw", dmap: true, dplot: true,
       amode: "full", fsub: "cards", bsub: "tree", node: "", topen: [], tchk: false, tfold: false, tclu: false, tsort: "score", tq: "" };   // A 보기: 전수/간략 · 전수 하위(서머리카드/리스트) · 간략 하위(트리/서머리카드) · 선택 노드 · 펼친 노드 · 칩 · 정렬 · 검색
   };
-  DashStore.ONE_OF = { sort: ["pm", "mp", "drank", "status"], tab: ["grids", "sc1", "sc2", "ec3"], scale: ["clamp", "quantile", "z"], mode: ["raw", "tile"],
+  DashStore.ONE_OF = { sort: ["pm", "mp", "drank", "status"], tab: ["grids", "sc1", "sc2", "ec3"].concat(SIG ? ["sig"] : []), scale: ["clamp", "quantile", "z"], mode: ["raw", "tile"],
     amode: ["full", "brief"], fsub: ["cards", "list"], bsub: ["tree", "cards"], tsort: ["score", "name"] };   // 허용값 밖 → 기본값
   DashStore.TYPES = { dmap: "boolean", dplot: "boolean", tchk: "boolean", tfold: "boolean", tclu: "boolean", node: "string", tq: "string" };   // 타입이 다르면 기본값
   DashStore.prototype.load = function () { try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key) || "{}")); } catch (e) { } this.validate(); };
@@ -91,6 +96,7 @@
     return v;
   };
   Lru.prototype.clear = function () { this.m.clear(); this.bytes = 0; };
+  Lru.prototype.has = function (k) { return this.m.has(k); };                              // 순서를 바꾸지 않는 확인
 
   /* ================= 청크 로드: MX.chunk(id, b64) — file:// 에서 <script src> 로 ================= */
   /* 일괄 로드(사내 방식): 페이지가 부트스트랩으로 window.MX = { _raw: {이미 받은 청크}, _pending: {받는 중인 청크 id: 1} } 를 먼저 만들 수 있다.
@@ -318,7 +324,20 @@
     if (dstate.scale === "quantile") { var ed = this.qEdges(k, v); return function (r) { var x = vals[r]; if (isNaN(x)) return null; var b = 0; while (b < 9 && x >= ed[b]) b++; return lutAt(LS, b / 9); }; }
     return function (r) { var x = vals[r]; return isNaN(x) ? null : lutAt(LS, (x - m.dlo) / ((m.dhi - m.dlo) || 1)); };
   };
-  ValueModel.prototype.diffColor = function (k, v) { var palette = this.deps.palette; var d = this.diff(k, v), D = this.diffDom(k, v), LD = palette.lut(palette.div); return function (r) { return isNaN(d[r]) ? null : lutAt(LD, (d[r] / D + 1) / 2); }; };
+  /* 선별 결과가 있으면 B DIFF 맵 = PIAPIA 차이 맵과 같은 그림(SIG.dsmooth 한 곳의 계산: 튀는 값을 자른 뒤 주변 h×h 평균 ÷σ, −1σ ~ +1σ 7단계, 색 변수 --sg-d0…6).
+     값 = 원값(맵 표시 · 색 스케일 옵션은 gA · gB 맵에만). 제외 슬롯은 지금처럼 칸만 비움(평균에는 들어감 — PIAPIA 판정과 같은 값) */
+  ValueModel.prototype.sigZ = function (k, v) { var data = this.deps.data, frameIndex = this.deps.frameIndex; var F = data.F, PAIR = frameIndex.PAIR;   // 행 → 주변 평균 차이(σ), gA 행 자리만
+    var key = "z" + k, h = this.c.get(key); if (h) return h;
+    var y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = deq(v[r], k);
+    var Q = SIG.dsmooth(k, y, F.g, F.sx, F.sy, PAIR), o = new Float64Array(v.length).fill(NaN);
+    for (r = 0; r < v.length; r++) if (F.g[r] === 0 && PAIR[r] >= 0) o[r] = Q.Z[(F.sy[r] - Q.y0) * Q.W + (F.sx[r] - Q.x0)];
+    o.sw = Q.sw; return this.c.set(key, o);   // sw ≤ 0 · 없음 = σ 없음(판정 불가) → 맵 전체 결측
+  };
+  ValueModel.prototype.sigDiffColor = function (k, v) { var theme = this.deps.theme; var z = this.sigZ(k, v), C = [];
+    for (var n = 0; n < 7; n++) C.push(theme.hex("--sg-d" + n));
+    return function (r) { var x = z[r]; return x === x ? C[SIG.dbin(x)] : null; };
+  };
+  ValueModel.prototype.diffColor = function (k, v) { if (SIG) return this.sigDiffColor(k, v); var palette = this.deps.palette; var d = this.diff(k, v), D = this.diffDom(k, v), LD = palette.lut(palette.div); return function (r) { return isNaN(d[r]) ? null : lutAt(LD, (d[r] / D + 1) / 2); }; };
   ValueModel.prototype.grid = function (p, g) { var data = this.deps.data; var F = data.F;
     var key = p + "|" + g, h = this.gi.get(key); if (h) return h; var P = M.partitions[p], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, a = new Int32Array(W * H).fill(-1);
     for (var r = g ? P.gs : P.r0; r < (g ? P.r1 : P.gs); r++) a[(F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)] = r; return this.gi.set(key, { a: a, W: W, H: H });
@@ -336,6 +355,14 @@
   function CanvasKit(deps) { this.deps = deps; this.off = document.createElement("canvas"); }   // off = 그리드 1:1 픽셀 그림판(확대 복사용)
   CanvasKit.prototype.dpr = function (cv) { return cv._dpr || Math.min(cv.dataset.full === "1" ? 2 : 1, window.devicePixelRatio || 1); };
   CanvasKit.prototype.measure = function (cv) { if (!cv._W) { cv._W = cv.clientWidth; cv._H = cv.clientHeight; } return cv._W && cv._H; };   // CSS 크기는 카드 생성 시 1번만 읽음
+  /* 썸네일 · 리스트 막대용: 캔버스 픽셀 크기를 (pw, ph) 로 맞추고 빈 그림판을 돌려줌.
+     크기가 같으면 다시 넣지 않음(넣을 때마다 메모리를 새로 잡고 레이아웃이 무효가 됨) — 변환 · 투명도만 기본값으로 돌리고 지움. 그리는 쪽은 색 · 글꼴을 매번 직접 정함 */
+  CanvasKit.fit = function (cv, pw, ph) {
+    var ctx = cv._ctx || (cv._ctx = cv.getContext("2d"));
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, pw, ph); }
+    return ctx;
+  };
   CanvasKit.prototype.prep = function (cv) {                                        // width/height 는 바뀔 때만(설정할 때마다 캔버스 메모리를 새로 잡고 레이아웃을 무효화)
     if (!this.measure(cv)) return null;
     var dpr = this.dpr(cv), W = cv._W, H = cv._H, pw = Math.round(W * dpr), ph = Math.round(H * dpr);
@@ -681,7 +708,7 @@
   ThumbCache.prototype.restore = function (cv, modelKey, cw, ch) {   // cw · ch = 미리 읽은 CSS 크기(여러 캔버스를 읽기 → 쓰기 순서로 처리해 강제 레이아웃 반복을 피함)
     var dpr = ThumbCache.dpr(), w = Math.round(cw * dpr), h = Math.round(ch * dpr); if (!w || !h) return false;
     var e = this.lru.get(this.key(cv, modelKey, w, h)); if (!e) return false;
-    cv.width = w; cv.height = h; cv.getContext("2d").drawImage(e.c, 0, 0); cv.title = e.title;
+    CanvasKit.fit(cv, w, h).drawImage(e.c, 0, 0); cv.title = e.title;
     this.st.hits++; delete cv.dataset.dirty; return true;
   };
   ThumbCache.prototype.store = function (cv, modelKey) {
@@ -689,6 +716,8 @@
     this.lru.set(this.key(cv, modelKey, cv.width, cv.height), { c: c, title: cv.title }, c.width * c.height * 4);
   };
   ThumbCache.prototype.clear = function () { this.lru.clear(); };
+  ThumbCache.prototype.has = function (cv, modelKey, w, h) { return this.lru.has(this.key(cv, modelKey, w, h)); };
+  ThumbCache.prototype.room = function () { return this.lru.maxB - this.lru.bytes; };     // 남은 바이트(유휴 선그리기는 남은 만큼만 — 캐시를 밀어내며 끝없이 돌지 않게)
   function Counters() { this.rebuilds = 0; this.refreshes = 0; this.fills = 0; }         // 갱신 계측(테스트: 조작마다 목록 재구성 · 전체 갱신 · 카드 채움 횟수)
   /* 그리기 스케줄러
      · 빠른 스크롤 중(속도 > FAST px/ms)에는 새로 그리지 않고 캐시 복사만. 멈추고 IDLE ms 지나면 남은 것만 그림
@@ -778,10 +807,11 @@
   QueryMatcher.prototype.describe = function () {            // 해석 결과(사용자 확인용): (a 그리고 b) 또는 c
     return this.groups.map(function (g) { return g.length > 1 ? "(" + g.join(" 그리고 ") + ")" : g[0]; }).join(" 또는 ");
   };
-  function CardOrder(deps) { this.deps = deps; this.crank = { ver: -1, r: null }; this.q = new QueryMatcher(""); this.rankOf = (function () { var a = M.metrics.map(function (m, k) { return k; }).filter(function (k) { return M.metrics[k].score !== null; }); a.sort(function (x, y) { return M.metrics[y].score - M.metrics[x].score || x - y; }); var r = {}; a.forEach(function (k, i) { r[k] = i + 1; }); return r; })(); }
+  function CardOrder(deps) { this.deps = deps; this.crank = { ver: -1, r: null }; this.q = new QueryMatcher(""); this.rankOf = SIG ? SL.rank : (function () { var a = M.metrics.map(function (m, k) { return k; }).filter(function (k) { return M.metrics[k].score !== null; }); a.sort(function (x, y) { return M.metrics[y].score - M.metrics[x].score || x - y; }); var r = {}; a.forEach(function (k, i) { r[k] = i + 1; }); return r; })(); }
   CardOrder.prototype.sortMode = function () { var dstate = this.deps.store.data; var self = this; return dstate.amode === "brief" ? "dscore" : dstate.sort; };
   CardOrder.prototype.score = function (c) { var brief = this.deps.brief; var self = this; return brief.score.get((c / NP) | 0, c % NP); };
   CardOrder.prototype.rank = function (c) { var brief = this.deps.brief; var self = this; // 전체 카드 중 패턴차 순위(1 = 가장 큼) — 뷰·노드와 무관하게 같은 번호
+    if (SIG) return SL.rank[(c / NP) | 0];                    // 선별 결과: 유의차 순위(판정 불가 = 0)
     if (self.crank.ver !== brief.score.ver || !self.crank.r) {
       var n = NM * NP, sc = new Float32Array(n), ord = new Int32Array(n), r = new Int32Array(n), i;
       for (i = 0; i < n; i++) { sc[i] = self.score(i); ord[i] = i; }
@@ -810,26 +840,33 @@
       status: function (a, b) { return StatusStore.RANK[status.of((a / NP) | 0)] - StatusStore.RANK[status.of((b / NP) | 0)] || (a % NP) - (b % NP) || a - b; },
       dscore: function (a, b) { return (RK_[a] || Infinity) - (RK_[b] || Infinity) || a - b; }   // 간략 모드 자동: 패턴차 큰 순(점수 없음 = 맨 뒤)
     }[mode];
-    if (mode === "dscore") { self.rank(0); var RK_ = self.crank.r; }   // 순위표를 한 번 만들어 비교에 씀
+    if (SIG && (mode === "drank" || mode === "dscore")) cmp = CardOrder.sigCmp;   // 선별 결과: 정렬 diff rank · 간략 자동 = 유의차 큰 순
+    else if (mode === "dscore") { self.rank(0); var RK_ = self.crank.r; }   // 순위표를 한 번 만들어 비교에 씀
     out.sort(cmp);
     return Int32Array.from(out);
   };
+
+  CardOrder.sigCmp = function (a, b) { return SL.pos[(a / NP) | 0] - SL.pos[(b / NP) | 0] || a - b; };   // 유의차 큰 순(SL.ord 순서)
 
   /* ================= 카드 HTML ================= */
   function CardTemplate(order, deps) { this.deps = deps; this.order = order; }
   CardTemplate.DL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
+  CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
+    [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
   CardTemplate.AF_TIP = "auto-filter: 중앙값 ± 10σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 S01~S03 · B S01~S03";
   CardTemplate.JUDGE_TIP = " — 눌러서 변경 · 단축키 1 PENDING / 2 CHECK / 3 PASS · Z 되돌리기";   // 판정 배지 title 끝(카드 · 리스트 공통)
   CardTemplate.cv = function (kind, k, p, g, full, tab) { return '<canvas data-kind="' + kind + '" data-mk="' + k + '" data-p="' + p + '"' + (g !== undefined ? ' data-g="' + g + '"' : "") + ' data-full="' + (full ? 1 : 0) + '"' + (tab ? ' data-tab="' + tab + '"' : "") + "></canvas>"; };
   CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
   CardTemplate.prototype.head = function (k, p, isA) { var status = this.deps.status; var self = this; // .nm 안쪽 HTML(카드 틀은 재사용)
     var st = status.of(k), mm = M.metrics[k], mode = self.order.sortMode(), rk = mode === "dscore" ? self.order.rank(k * NP + p) : mode === "drank" ? self.order.rankOf[k] : 0;
-    return (rk ? '<span class="rank"' + (mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
+    return (rk ? '<span class="rank"' + (SIG ? ' title="유의차 순위' + (mode === "dscore" ? " (간략 모드 자동 정렬)" : "") + " · " + SIG.VI[SL.vd[k]].lab + " · 기준 대비 " + SIG.times(SL.best[k], 2) + '"' : mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
       (ONEP ? '<b class="ik" title="' + esc(mm.key) + '">' + esc(mm.key) + "</b>" : "<b>" + esc(M.partitions[p].id) + "</b><span class=\"mk\">" + esc(mm.key) + "</span>") +   // ITEM 모드: 머리 = ITEM 이름
       '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.LABEL[st] + "</button>" +   // A·B 카드 모두 판정 변경 가능
       self.tags(k, p, isA) +
-      '<button type="button" class="dl" tabindex="-1" aria-label="이미지 다운로드" title="이미지 다운로드 (PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"; };
+      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="B 패널 판정 탭에서 이 ITEM 보기">판정</button>' : "") +   // 선별 결과: A → B 판정 카드
+      (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
+      '<button type="button" class="dl" tabindex="-1" aria-label="이미지 다운로드" title="이미지 다운로드 (PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
     if (!F || !data.bun[bundleOf(k)]) return "";
     var h = "", t = dstate.tab;
@@ -837,19 +874,22 @@
     var n = excl.count(k, p); if (n) h += '<span class="xtag" title="이 partition 에서 제외된 행 (화면 표시만)">제외 ' + n + (excl.hasSingle(k) ? '<button type="button" class="xone" data-mk="' + k + '" aria-label="이 metric 단일 제외 초기화">×</button>' : "") + "</span>";
     return h; };
   CardTemplate.prototype.bodyA = function (k, p) { var self = this; // 왼쪽 열 = 맵 gA·gB, 오른쪽 열 = B 의 통합 차트 미니(S01 · S02 · S03). 산점 탭은 고정(B 탭과 무관)
-    return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) + CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false)) + "</div>" +
+    var dmap = this.deps.store.data.dmap;                      // diff map 켜짐 → 둘째 맵 = DIFF(gA − gB), 꺼짐 → gB
+    return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) +
+      (dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, false) + "</figure>" : CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false))) + "</div>" +
       '<div class="pcol">' + CardTemplate.figA("S01 산점", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('S02 산점 <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
       CardTemplate.figA("S03 ecdf", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
       '<div class="mtr"></div>'; };
-  CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · 패턴차 <b>" + fmt(mm.score) + "</b>"; };
-  CardTemplate.prototype.dzCap = function (k, t) { var self = this; var z = (M.metrics[k].rk || [])[t === "sc2" ? 1 : 0]; return typeof z === "number" ? " · 패턴차 " + fmt(z) : ""; };
+  CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · " + (SIG ? (SL.vd[k] ? "기준 대비 <b>" + SIG.times(SL.best[k], 1) + "</b>" : "판정 불가") : "패턴차 <b>" + fmt(mm.score) + "</b>"); };
+  CardTemplate.prototype.dzCap = function (k, t) { if (SIG) return ""; var self = this; var z = (M.metrics[k].rk || [])[t === "sc2" ? 1 : 0]; return typeof z === "number" ? " · 패턴차 " + fmt(z) : ""; };
   CardTemplate.prototype.bodyB = function (k, p) { var dstate = this.deps.store.data; var self = this; // diff map / diff plot 은 사이드바 옵션(기본 ON)
     var t = dstate.tab;
-    if (t === "grids") return '<div class="gpair' + (dstate.dmap ? " g3" : "") + '"><figure><figcaption>' + GR[0] + "</figcaption>" + CardTemplate.cv("grid", k, p, 0, true) + "</figure><figure><figcaption>" + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 1, true) + "</figure>" +
-      (dstate.dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, true) + "</figure>" : "") + "</div>";
+    if (t === "sig") return '<div class="sgb"></div>';          // 판정 탭: 본문은 CardFiller 가 SIG.panelEl 로 채움
+    if (t === "grids") return '<div class="gpair' + (dstate.dmap ? " g3" + (SIG ? " sgd" : "") : "") + '"><figure><figcaption>' + GR[0] + "</figcaption>" + CardTemplate.cv("grid", k, p, 0, true) + "</figure><figure><figcaption>" + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 1, true) + "</figure>" +
+      (dstate.dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, true) + "</figure>" + CardTemplate.SGDSC : "") + "</div>";
     var kind = t === "ec3" ? "ec" : "sc", main = CardTemplate.cv(kind, k, p, undefined, true, t);
     if (!(dstate.dplot && kind === "sc")) return '<div class="chart">' + main + "</div>";
-    return '<div class="spair"><figure><figcaption>' + GR[0] + " · " + GR[1] + "</figcaption>" + main + '</figure><figure class="diff"><figcaption>' + CardTemplate.DTAG + "중심 맞춤 비교 (기준 = 대조군 " + GR[REF] + ")" +
+    return '<div class="spair"><figure><figcaption>' + GR[0] + " · " + GR[1] + "</figcaption>" + main + '</figure><figure class="diff"><figcaption title="기준 = 대조군 ' + esc(GR[REF]) + '">' + CardTemplate.DTAG + "중심 맞춤 비교" +
       '<span class="dleg" title="아래 띠: 구간별 gA − gB(중심 맞춤 후). 회색 = gB 1σ 안(정상), 주홍 = gB 1σ 밖, ◆ = 산포(σ 비) 차">띠: <i class="sw"></i>1σ 밖 · ◆ 산포</span>' +
       '<span class="dz">' + self.dzCap(k, t) + "</span></figcaption>" + CardTemplate.cv("sd", k, p, undefined, true, t) + "</figure></div>"; };
   CardTemplate.prototype.selInfo = function (k, p) { var data = this.deps.data, selection = this.deps.selection;
@@ -865,13 +905,16 @@
   function CardFiller(tpl, deps) { this.deps = deps; this.tpl = tpl; }
   CardFiller.prototype.fill = function (el) { var counters = this.deps.counters, data = this.deps.data, dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; var tpl = this.tpl; var F = data.F;
     counters.fills++;
-    var code = +el.dataset.code, k = (code / NP) | 0, p = code % NP, isA = el.dataset.pane === "a", sk = isA ? "a" : "b:" + dstate.tab + (dstate.dmap ? "D" : "") + (dstate.dplot ? "P" : "");
+    var code = +el.dataset.code, k = (code / NP) | 0, p = code % NP, isA = el.dataset.pane === "a", sk = isA ? "a" + (dstate.dmap ? "D" : "") : "b:" + dstate.tab + (dstate.dmap ? "D" : "") + (dstate.dplot ? "P" : "");
     el.dataset.mk = k;
     if (el._sk !== sk) {
-      el.innerHTML = '<div class="nm"></div>' + (isA ? "" : '<div class="selslot"></div>') + (isA ? tpl.bodyA(k, p) : tpl.bodyB(k, p));
+      el.innerHTML = '<div class="nm"></div>' + (SIG ? '<div class="sgv"></div>' : "") + (isA ? "" : '<div class="selslot"></div>') + (isA ? tpl.bodyA(k, p) : tpl.bodyB(k, p));
       el._sk = sk; el._nm = el.firstChild; el._sel = el.querySelector(".selslot"); el._mtr = el.querySelector(".mtr"); el._cv = $$("canvas", el);
+      el._sgv = el.querySelector(".sgv"); el._sgb = el.querySelector(".sgb");
     }
     el._nm.innerHTML = tpl.head(k, p, isA);
+    if (el._sgv) { el._sgv.replaceChildren(SIG.lineEl(k, SL)); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
+    if (el._sgb) el._sgb.replaceChildren(SIG.panelEl(k, SL));   // ⑥ 판정 탭
     if (el._sel) el._sel.innerHTML = tpl.selInfo(k, p);
     if (el._mtr) el._mtr.innerHTML = tpl.mtrA(k);
     $$(".dz", el).forEach(function (z) { z.textContent = tpl.dzCap(k, dstate.tab); });
@@ -941,7 +984,7 @@
   /* A 카드(서머리 카드) 크기 규칙 — 목록 · 대표 카드 공용. 열 폭 × MAP_RATIO → 맵 한 변(8px 단위 · 상한) → 그 맵이 들어가는 카드 높이.
      CHROME 은 실제 머리 · 수치 줄보다 크게 잡아 맵 캔버스 높이 ≥ 맵 한 변 보장 */
   function ACardGeom() {}
-  ACardGeom.MIN_W = 340; ACardGeom.GAP = 8; ACardGeom.PAD_X = 18; ACardGeom.COL_GAP = 5; ACardGeom.CAP = 13; ACardGeom.MAP_GAP = 5; ACardGeom.CHROME = 60; ACardGeom.STEP = 8; ACardGeom.MAP_RATIO = 0.8; ACardGeom.MAP_MAX = 208;
+  ACardGeom.MIN_W = 340; ACardGeom.GAP = 8; ACardGeom.PAD_X = 18; ACardGeom.COL_GAP = 5; ACardGeom.CAP = 13; ACardGeom.MAP_GAP = 5; ACardGeom.CHROME = SIG ? 76 : 60; ACardGeom.STEP = 8; ACardGeom.MAP_RATIO = 0.8; ACardGeom.MAP_MAX = 208;
   ACardGeom.mapSide = function (cardW) { var c = (cardW - ACardGeom.PAD_X - ACardGeom.COL_GAP) / 2 * ACardGeom.MAP_RATIO; return Math.max(84, Math.min(ACardGeom.MAP_MAX, Math.ceil(c / ACardGeom.STEP) * ACardGeom.STEP)); };   // 열 폭의 80%(사용자: 꽉 채움은 너무 큼), 8px 올림
   ACardGeom.height = function (cardW) { return 2 * (ACardGeom.mapSide(cardW) + ACardGeom.CAP) + ACardGeom.MAP_GAP + ACardGeom.CHROME; };   // 최소폭 340 → 347, 상한 → 507
   ACardGeom.forList = function (W) {                          // 목록 기하(열 수 · 카드 높이) — VList 는 g.cols 를 그대로 씀
@@ -949,16 +992,15 @@
     return { minW: ACardGeom.MIN_W, cols: cols, cardH: ACardGeom.height(colW) };
   };
   function DashView(pre, filter, deps, spec) { this.deps = deps; this.pre = pre; this.filter = filter; this.spec = spec || {}; this.mounted = false; this.A = null; this.B = null; this.T = null; this.L = null; this.AV = null; this.codes = null; }
-  DashView.prototype.tagText = function () { return this.spec.tag ? " (" + this.spec.tag + ")" : ""; };   // 개수 문구의 뷰 표시(CHECK · PASS)
   DashView.prototype.hiddenNote = function () { var status = this.deps.status, h = this.spec.hides;   // 분석: PASS 로 빠진 개수 안내
-    var n = h ? status.counts()[h] : 0; return n > 0 ? " · " + StatusStore.LABEL[h] + " " + n.toLocaleString() + "개 제외 (Pass + 에서 보기)" : "";
+    var n = h ? status.counts()[h] : 0; return n > 0 ? " · " + StatusStore.LABEL[h] + " " + n.toLocaleString() + "개 제외" : "";
   };
   DashView.geomA = function (W) { return ACardGeom.forList(W); };   // 맵 2 + 미니 산점 3
   DashView.prototype.gridSub = function () { var dstate = this.deps.store.data; return dstate.tab === "grids" ? "map" : "plot"; };   // 셸의 N×M 선택 상자가 저장하는 키: state.grid["b:map" | "b:plot"]
   DashView.prototype.geomB = function () { var dstate = this.deps.store.data;
     var cfg = (RK.state.grid || {})["b:" + this.gridSub()] || {};
-    var t = dstate.tab, minW = t === "grids" ? (dstate.dmap ? 600 : 420) : (dstate.dplot && t !== "ec3" ? 720 : 380);   // diff 가 붙으면 카드가 넓어짐
-    return { minW: minW, cardH: t === "grids" ? 300 : 270, cols: +cfg.n || 0, rows: +cfg.m || 0 };
+    var t = dstate.tab, minW = t === "sig" ? 440 : t === "grids" ? (dstate.dmap ? 600 : 420) : (dstate.dplot && t !== "ec3" ? 720 : 380);   // diff 가 붙으면 카드가 넓어짐
+    return { minW: minW, cardH: (t === "grids" ? 300 : t === "sig" ? 230 : 270) + (SIG ? 16 : 0) + (SIG && t === "grids" && dstate.dmap ? 16 : 0), cols: +cfg.n || 0, rows: +cfg.m || 0 };
   };
   DashView.prototype.el = function (id) { return document.getElementById(this.pre + id); };
   DashView.prototype.mount = function () { var dstate = this.deps.store.data, tabBar = this.deps.tabBar;
@@ -966,9 +1008,6 @@
     if (dstate.aWidth) V.el("split").style.setProperty("--a-width", dstate.aWidth);
     V.A = new VList({ scroller: V.el("a-body"), inner: V.el("a-list"), pane: "a", cls: "wa", geom: DashView.geomA }, V.deps);
     V.B = new VList({ scroller: V.el("b-body"), inner: V.el("b-grid"), pane: "b", cls: "wb", geom: function () { return V.geomB(); } }, V.deps);
-    if (ONEP) Array.prototype.forEach.call(V.el("a-count").parentNode.childNodes, function (n) {   // A 머리 제목: 카드 단위 = ITEM
-      if (n.nodeType === 3) n.textContent = n.textContent.replace("(partition × metric)", "(ITEM)").replace("metric 카드", "ITEM 카드");   // CHECK · PASS 공통
-    });
     var deps = V.deps;                                     // 간략 뷰도 DashView 가 받은 의존성 묶음
     V.T = new TreeView(V, deps);                                   // 간략 분석(트리) · B 경로 표시
     V.L = new ListView(V, deps);                                   // 전수 · 리스트(모든 ITEM 목록 + 고급 검색)
@@ -983,7 +1022,8 @@
     var codes = cardOrder.build(brief.viewFilter(V));                    // 뷰 필터(Check +) + 선택 노드(간략 분석)
     V.codes = codes; V.A.setCodes(codes, keep); V.B.setCodes(codes, keep);
     var nm = 0, seen = {}; for (var i = 0; i < codes.length; i++) { var kk = (codes[i] / NP) | 0; if (!seen[kk]) { seen[kk] = 1; nm++; } }
-    V.el("a-count").textContent = (ONEP ? "ITEM " + codes.length.toLocaleString() + "개" + V.tagText() : codes.length.toLocaleString() + "장 = metric " + nm.toLocaleString() + V.tagText() + " × partition " + (dstate.part ? 1 : NP)) + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "") + V.hiddenNote();
+    V.el("a-count").title = ONEP ? "" : "metric " + nm.toLocaleString() + " × partition " + (dstate.part ? 1 : NP);
+    V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "") + V.hiddenNote();
     if (V.T) { V.T.renderCrumb(); V.T.render(); }
     if (V.L) V.L.render();
     var e = V.el("a-list").parentNode.querySelector(".vempty");
@@ -998,9 +1038,9 @@
     this.cur = this.m["sec-analysis"];
   }
   ViewRegistry.SPECS = [
-    { page: "sec-analysis", pre: "", tag: "", hides: "pass" },
-    { page: "sec-check", pre: "ck-", tag: "CHECK", only: "check" },
-    { page: "sec-pass", pre: "ps-", tag: "PASS", only: "pass" }
+    { page: "sec-analysis", pre: "", hides: "pass" },
+    { page: "sec-check", pre: "ck-", only: "check" },
+    { page: "sec-pass", pre: "ps-", only: "pass" }
   ];
   ViewRegistry.filterOf = function (spec, status) {
     if (spec.only) return function (k) { return status.of(k) === spec.only; };
@@ -1021,20 +1061,24 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "그리드 gA·gB" }, { id: "sc1", label: "S01 산점 (x=slot_x)" }, { id: "sc2", label: "S02 산점 (x=구분인자 값)" }, { id: "ec3", label: "S03 ecdf" }];
+  TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "S01 산점", tip: "x = slot_x" }, { id: "sc2", label: "S02 산점", tip: "x = 구분인자 값" }, { id: "ec3", label: "S03 ecdf", tip: "누적 분포" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "타일 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
+  TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
+    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = PIAPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
+      " 평균 ÷ σ · 보라 = " + GR[1] + " 높음, 주황 = " + GR[0] + " 높음 · −1σ ~ +1σ 7단계") + '">' + s + "</span>"; };
   TabBar.prototype.legend = function (V) { var dstate = this.deps.store.data;                                   // B 그리드 탭: 색 스케일 범례 + diff 범례 + 맵 표시 + 결측
     var L = V.el("d-legend"); if (!L) return;
     if (dstate.tab !== "grids") { L.innerHTML = ""; return; }
-    var rng = dstate.scale === "z" ? "−3σ ~ +3σ" : dstate.scale === "quantile" ? "하위10% ~ 상위10%" : "metric 별 p1 ~ p99";
+    var rng = dstate.scale === "z" ? "−3σ ~ +3σ" : dstate.scale === "quantile" ? "하위10% ~ 상위10%" : "p1 ~ p99";
     L.innerHTML = TabBar.grad(V.pre + "lg", dstate.scale === "z" ? Palette.DIV : Palette.SEQ) + "<span>" + rng + "</span>" +
-      (dstate.dmap ? '<span style="margin-left:6px"></span>' + TabBar.grad(V.pre + "lgd", Palette.DIV) + "<span>diff ±p98|" + GR[0] + "−" + GR[1] + "|</span>" : "") +
+      (dstate.dmap ? '<span style="margin-left:6px"></span>' + (SIG ? TabBar.sigSteps() + "<span>diff ±1σ</span>"
+        : TabBar.grad(V.pre + "lgd", Palette.DIV) + "<span>diff ±p98</span>") : "") +
       (dstate.mode !== "raw" && HAS_T ? '<b class="mode" title="슬롯 값 대신 같은 타일 슬롯들의 중앙값">' + TabBar.MODE_LBL[dstate.mode] + "</b>" : "") + '<i class="nul" title="결측"></i>';
   };
   TabBar.prototype.render = function (V) { var dstate = this.deps.store.data, tabBar = this, toolbar = this.deps.toolbar;
     tabBar.legend(V);
-    V.el("tabs").innerHTML = TabBar.TABS.map(function (t) { return '<button type="button" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === dstate.tab) + '" tabindex="' + (t.id === dstate.tab ? 0 : -1) + '">' + t.label + "</button>"; }).join("");
+    V.el("tabs").innerHTML = TabBar.TABS.map(function (t) { return '<button type="button" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === dstate.tab) + '" tabindex="' + (t.id === dstate.tab ? 0 : -1) + '" title="' + t.tip + '">' + t.label + "</button>"; }).join("");
     toolbar.render(V);
   };
   TabBar.prototype.legendAll = function () { var tabBar = this, views = this.deps.views; views.each(function (V) { tabBar.legend(V); }); };
@@ -1114,11 +1158,14 @@
     var R = el.getBoundingClientRect(), S = 2, out = document.createElement("canvas"); out.width = Math.ceil(R.width) * S; out.height = Math.ceil(R.height) * S;
     var g = out.getContext("2d"); g.scale(S, S); g.fillStyle = theme.css("--card"); g.fillRect(0, 0, R.width, R.height);
     cvs.forEach(function (c) { var r = c.getBoundingClientRect(); g.drawImage(c, r.left - R.left, r.top - R.top, r.width, r.height); });
-    $$(".nm, figcaption, .mtr, .badge, .ftag, .xtag, .selinfo, .rank, .dtag, .dz", el).forEach(function (t) {
+    $$(".nm, figcaption, .mtr, .badge, .ftag, .xtag, .selinfo, .rank, .dtag, .dz, .sgdsc", el).forEach(function (t) {
       var cs = getComputedStyle(t);
       if (/badge|ftag|xtag|rank|dtag/.test(t.className)) { var r = t.getBoundingClientRect(); g.fillStyle = cs.backgroundColor; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); }
       g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; g.fillStyle = cs.color; g.textBaseline = "middle";
       Array.prototype.forEach.call(t.childNodes, function (n) { if (n.nodeType !== 3 || !n.textContent.trim()) return; var rg = document.createRange(); rg.selectNodeContents(n); var q = rg.getBoundingClientRect(); g.fillText(n.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
+      if (t.classList.contains("sgdsc")) $$("span, i", t).forEach(function (s) { var q = s.getBoundingClientRect(), c2 = getComputedStyle(s);   // DIFF 색 눈금: 칸 색 · 글
+        if (s.tagName === "I") { g.fillStyle = c2.backgroundColor; g.fillRect(q.left - R.left, q.top - R.top, q.width, q.height); }
+        else if (!s.children.length) { g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(s.textContent, q.left - R.left, q.top - R.top + q.height / 2); } });
       $$("b, span.mk, span.fcap", t).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
     });
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
@@ -1192,6 +1239,7 @@
     var L = [pLab(F.p[r], " · ") + GR[g] + " · (" + F.sx[r] + ", " + F.sy[r] + ")",
       m.key + " = " + fmt(raw[r]) + "  ·  " + GR[1 - g] + (b >= 0 ? " = " + fmt(raw[b]) : " 짝 없음")];
     if (b >= 0) { var a0 = g === 0 ? r : b, b0 = g === 0 ? b : r; L.push(GR[0] + " − " + GR[1] + " = " + fmt(raw[a0] - raw[b0])); }
+    if (SIG && cv.dataset.g === "2" && b >= 0) { var Zk = values.sigZ(k, v), z = Zk[g === 0 ? r : b]; L.push("주변 " + SIG.dwin + "×" + SIG.dwin + " 평균 차이 = " + (z === z ? (z > 0 ? "+" : z < 0 ? "−" : "") + Math.abs(z).toFixed(2) + "σ" : Zk.sw > 0 ? "– (주변 값 부족)" : "– (σ 없음 · 판정 불가)")); }   // 선별 결과: DIFF 맵 칸 값
     if (HAS_T && F.t[r] !== NULL16) L.push("타일 " + M.tiles[F.t[r]] + (dstate.mode === "tile" ? " (" + values.tileN(r) + "슬롯) 중앙값 = " + fmt(values.tile(k, v)[r]) : ""));
     if (ex[r] || (cv.dataset.g === "2" && b >= 0 && ex[b])) L.push("✕ 제외됨 — 화면에서만 숨김");
     var Sk = selection.of(k, F.p[r]); if (Sk) L.push(Sk.mask[r] ? "● 선택 영역 안" : "○ 선택 영역 밖");
@@ -1371,12 +1419,11 @@
     if (ONEP) {                                               // ITEM 모드: partition 필터 숨김, 정렬 "partition → metric / metric → partition" → "ITEM 이름순" 하나로
       $("#dpart").closest("label").hidden = true;
       var o1 = $('#dsort option[value="pm"]'), o2 = $('#dsort option[value="mp"]'); if (o1) o1.textContent = "ITEM 이름순"; if (o2) o2.remove();
-      $("#dq").placeholder = "ITEM 이름…";
     }
     $("#dq").value = dstate.q; $("#dsort").value = dstate.sort;
     this.syncSortUI();
     $("#dpart").innerHTML = '<option value="">전체 partition</option>' + M.partitions.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.id) + "</option>"; }).join(""); $("#dpart").value = dstate.part;
-    $("#dq").placeholder = "ITEM 검색 — AND: , &  ·  OR: @ |"; $("#dq").title = "AND = \",\" 또는 \"&\", OR = \"@\" 또는 \"|\" (AND 가 먼저 묶임) · 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD";
+    $("#dq").placeholder = "ITEM 검색"; $("#dq").title = "AND = \",\" 또는 \"&\", OR = \"@\" 또는 \"|\" (AND 가 먼저 묶임) · 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD";
     var self = this, qT; $("#dq").addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { self.setQuery(v); }, 200); });
     $("#dsort").addEventListener("change", function () { store.set({ sort: this.value }); });
     $("#dfac").innerHTML = FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join(""); $("#dfac").value = FAC[frameIndex.facIdx()].name;
@@ -1390,6 +1437,10 @@
     $("#dpart").addEventListener("change", function () { store.set({ part: this.value }); });
     // B 패널 N×M: 셸의 .gridsel 이 값을 저장(state.grid) → 셸 핸들러 다음에 실행되는 이 핸들러가 가상 리스트를 다시 배치
     $$('.gridsel[data-grid="b"] select').forEach(function (s) { s.addEventListener("change", function () { views.each(function (W) { W.B.clear(); W.B.layout(); }); }); });
+    if (SIG) {                                                // 선별 결과: diff rank 자리 = 유의차 큰 순(값 drank 그대로)
+      var od = $('#dsort option[value="drank"]'); if (od) od.textContent = "유의차 큰 순";
+      $("#dsort-auto").textContent = "간략: 유의차 순 자동";
+    }
   }
   SidebarOptions.prototype.syncSortUI = function () { var dstate = this.deps.store.data; var b = dstate.amode === "brief"; $("#dsort").disabled = b; $("#dsort-auto").hidden = !b; };   // 간략 모드: 사이드바 정렬 잠금 + 자동 정렬 안내
   SidebarOptions.prototype.setQuery = function (v) { var dstate = this.deps.store.data, store = this.deps.store;          // 검색어 한 곳(dstate.q) — 사이드바 · 리스트 상단 박스 양방향 연동(입력 중인 상자는 건드리지 않음)
@@ -1522,6 +1573,7 @@
     this.cache.set(key, o); return o;
   };
   NodeStats.prototype.compute = function (node, cx) { var status = this.deps.status;   // 캐시 없는 순수 집계(of · audit 공용)
+    if (SIG) return this.computeSig(node, cx);
     var S = this.S, sc = [], codes = [], pmax = new Float32Array(NP).fill(-1), chk = 0, items = 0, ibest = [], exact = true;
     for (var i = 0; i < node.items.length; i++) {
       var k = node.items[i]; if (!cx.m(k)) continue;
@@ -1541,6 +1593,23 @@
       o.top = ibest.sort(function (a, b) { return b[0] - a[0]; }).slice(0, nTop).map(function (x) { return x[1]; });    }
     return o;
   };
+  /* 선별 결과 집계(NP = 1 → 카드 = ITEM). rec = 추천(표준 유의 이상) 수 · look = 볼 것(CHECK, 또는 추천인데 PASS 아님 — Pass + 는 추천) 수
+     vmax = 가장 강한 판정 · bmax = 최대 best · 대표 = 유의차 순서 첫(가장 강한) · 가운데(전형) · 맵 = 순서 앞 10%(최소 1, 최대 64) */
+  NodeStats.prototype.computeSig = function (node, cx) { var status = this.deps.status;
+    var a = [], chk = 0, rec = 0, look = 0, vmax = 0, bmax = -1;
+    for (var i = 0; i < node.items.length; i++) {
+      var k = node.items[i]; if (!cx.m(k) || !cx.p(k, 0)) continue;
+      a.push(k); var s = status.of(k), v = SL.vd[k];
+      if (s === "check") chk++;
+      if (v >= 3) rec++;
+      if (s === "check" || (v >= 3 && (s !== "pass" || cx.only === "pass"))) look++;
+      if (v > vmax) vmax = v; if (SL.best[k] > bmax) bmax = SL.best[k];
+    }
+    a.sort(function (x, y) { return SL.pos[x] - SL.pos[y]; });
+    var n = a.length;
+    return { items: n, cards: n, score: n ? bmax : -1, pmax: [n ? bmax : -1], chk: chk, rec: rec, look: look, vmax: vmax, bmax: n ? bmax : -1,
+      worst: n ? a[0] : -1, typical: n ? a[n >> 1] : -1, top: a.slice(0, Math.min(NodeStats.MAP_ITEMS, Math.max(1, Math.ceil(n * NodeStats.TOP_SHARE)))), exact: true };
+  };
   NodeStats.prototype.normalBar = function (root, cx) {     // 정상 기준 = (필터 적용) 전체 카드 점수의 p90 — 노드 점수가 이보다 낮고 CHECK 가 없으면 "정상". 키 = 뷰 소속 버전(판정은 점수를 안 바꿈)
     var key = cx.mid + "|" + this.S.ver, h = this.thr.get(key); if (h !== undefined) return h;
     var v = this.barOf(root, cx); this.thr.clear(); this.thr.set(key, v); return v;
@@ -1549,14 +1618,14 @@
     var a = [], S = this.S; root.items.forEach(function (k) { if (!cx.m(k)) return; for (var p = 0; p < NP; p++) if (cx.p(k, p)) a.push(S.get(k, p)); });
     a.sort(function (x, y) { return x - y; }); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * .9))] : 0;
   };
-  NodeStats.FIELDS = ["items", "cards", "score", "chk", "worst", "typical", "exact"];
+  NodeStats.FIELDS = ["items", "cards", "score", "chk", "worst", "typical", "exact", "rec", "look", "vmax", "bmax"];   // 뒤 넷 = 선별 결과(없으면 둘 다 undefined)
   NodeStats.prototype.audit = function (nodes, root, cx) {   // 검증용: 캐시 값 = 새 계산인지(다른 노드 path 목록). 운영 경로에서는 호출 안 함
     var self = this, bad = [];
     nodes.forEach(function (n) { var a = self.of(n, cx), b = self.compute(n, cx);
       var same = NodeStats.FIELDS.every(function (f) { return Object.is(a[f], b[f]); }) && a.top.join() === b.top.join() && Array.prototype.join.call(a.pmax) === Array.prototype.join.call(b.pmax);
       if (!same) bad.push(n.path || "(root)");
     });
-    if (!Object.is(this.normalBar(root, cx), this.barOf(root, cx))) bad.push("(normalBar)");
+    if (!SIG && !Object.is(this.normalBar(root, cx), this.barOf(root, cx))) bad.push("(normalBar)");
     return { n: nodes.length, bad: bad };
   };
 
@@ -1604,9 +1673,9 @@
     if (n < 3) return 0; var d = Math.sqrt((n * saa - sa * sa) * (n * sbb - sb * sb)); return d ? (n * sab - sa * sb) / d : 0;
   };
   PatternMap.prototype.draw = function (cv, map) { var palette = this.deps.palette, theme = this.deps.theme;           // 썸네일: 발산 색(diff map 과 같은 보라-주황), 결측 = --null
-    var w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
-    var dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    var ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    var w = cv._w || cv.clientWidth, h = cv._h || cv.clientHeight; if (!w || !h) return;   // _w · _h = 부르는 쪽이 미리 읽어 둔 CSS 크기(TreeThumbs.flush · ListView.update) → 그리는 도중 레이아웃 읽기 없음
+    var dpr = Math.min(2, window.devicePixelRatio || 1), ctx = CanvasKit.fit(cv, Math.round(w * dpr), Math.round(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!map) { ctx.fillStyle = theme.css("--muted"); ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("…", w / 2, h / 2 + 3); return; }
     var s = Math.min(w / this.W, h / this.H), ox = (w - s * this.W) / 2, oy = (h - s * this.H) / 2, a = map.a, D = map.dom || 1;
     var LD = palette.lut(palette.div);
@@ -1663,9 +1732,9 @@
      gB ±1σ 안(정상) = 기준선 근처 짧은 회색, 밖 = 주홍. 교차(기울기 차)는 위 → 아래로, 한 방향 차이는 한쪽으로만 솟음. 띠·상자·산포는 그리지 않음(간략용) */
   NodeDiff.FULL = 3;
   NodeDiff.prototype.draw = function (cv, D) { var style = this.deps.style, theme = this.deps.theme;
-    var w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
-    var dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    var ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    var w = cv._w || cv.clientWidth, h = cv._h || cv.clientHeight; if (!w || !h) return;   // _w · _h = 부르는 쪽이 미리 읽어 둔 CSS 크기(TreeThumbs.flush · ListView.update) → 그리는 도중 레이아웃 읽기 없음
+    var dpr = Math.min(2, window.devicePixelRatio || 1), ctx = CanvasKit.fit(cv, Math.round(w * dpr), Math.round(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!D || D.none) { ctx.fillStyle = theme.css("--muted"); ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillText(D ? "점 부족" : "…", w / 2, h / 2 + 3); cv.title = ""; return; }
     var gap = 1, bw = (w - gap * (D.nb - 1)) / D.nb, hot = style.col(CMP), mut = theme.css("--muted"), c0 = Math.round(h / 2), half = c0 - 1, up = 0, dn = 0;
     for (var j = 0; j < D.nb; j++) {
@@ -1675,7 +1744,7 @@
       ctx.fillStyle = out ? hot : mut; ctx.globalAlpha = out ? 1 : .45; ctx.fillRect(j * (bw + gap), v >= 0 ? c0 - bh : c0, bw, bh);
     }
     ctx.globalAlpha = .55; ctx.fillStyle = theme.css("--fg"); ctx.fillRect(0, c0 - .5, w, 1); ctx.globalAlpha = 1;   // gB 기준선
-    cv.title = "상위 10% ITEM " + D.items + "개 평균 diff (기준선 = 대조군 gB, ÷σ, 수준 차 포함)\n막대 = slot_x " + D.nb + "구간 · 위 = gA 높음 / 아래 = gA 낮음 (대표 ITEM 방향 기준) · 끝까지 = ±" + NodeDiff.FULL + "σ · 주홍 = gB ±1σ 밖\n" +
+    cv.title = (SIG ? "유의차 상위 10% ITEM " : "상위 10% ITEM ") + D.items + "개 평균 diff (기준선 = 대조군 gB, ÷σ, 수준 차 포함)\n막대 = slot_x " + D.nb + "구간 · 위 = gA 높음 / 아래 = gA 낮음 (대표 ITEM 방향 기준) · 끝까지 = ±" + NodeDiff.FULL + "σ · 주홍 = gB ±1σ 밖\n" +
       "gB ±1σ 밖 구간 " + D.out + " / " + D.has + " (위 " + up + " · 아래 " + dn + ") · 최대 " + fmt(D.mx) + "σ";
   };
 
@@ -1694,43 +1763,97 @@
   BriefModel.cardOk = function (k, p, Q, pf) { return (!pf || M.partitions[p].id === pf) && Q.test(M.partitions[p].id.toLowerCase() + " " + M.metrics[k].key.toLowerCase()); };
   BriefModel.prototype.scoreCtx = function (V) { var cardOrder = this.deps.order, dstate = this.deps.store.data;              // 트리 집계 범위 = 뷰 필터(Check +) · partition 필터 · 항목 검색 (노드 선택은 제외: 트리는 전체를 보여줌)
     var Q = cardOrder.query(), pf = dstate.part, f = V.filter, id = V.pre + "|" + pf + "|" + Q.text;   // id = 판정 무관 범위(노드 집계는 그 노드 ITEM 판정에만 의존 → 노드 판정 버전과 함께 키) · mid = + 뷰 소속 버전(전체 정상 기준 키)
-    return { id: id, mid: id + "|" + this.sv.member(V.spec), pf: pf, m: function (k) { return !f || f(k); }, p: function (k, p) { return BriefModel.cardOk(k, p, Q, pf); } };
+    return { id: id, mid: id + "|" + this.sv.member(V.spec), pf: pf, only: V.spec.only || "", m: function (k) { return !f || f(k); }, p: function (k, p) { return BriefModel.cardOk(k, p, Q, pf); } };
   };
 
   /* 트리 썸네일(tmap · tdiff) 그리기 일정 · 캐시 연결 — 캐시에 있으면 복사로 끝, 없으면 썸네일 스케줄러(화면 가운데 행부터, 프레임 예산)에 넣음.
      그리기 함수는 PatternMap/NodeDiff.draw 그대로(픽셀 불변). 모델이 null(데이터 전 "…")이면 캐시하지 않음 → 묶음이 오면 repaint 가 다시 넣음 */
-  function TreeThumbs(deps) { this.deps = deps; this.sc = null; this.st = { byKind: { tmap: 0, tdiff: 0 } }; }
+  function TreeThumbs(deps) { this.deps = deps; this.sc = null; this.st = { byKind: { tmap: 0, tdiff: 0 } }; this.size = {}; }   // size = 종류별 CSS 크기 [w, h](처음 잰 값) → attr() 가 width · height 속성으로
+  TreeThumbs.kind = function (cv) { return cv.classList.contains("tdiff") ? "tdiff" : "tmap"; };
+  TreeThumbs.MARGIN = 1;                                       // 트리 화면 위아래로 이만큼(화면 높이의 배수)까지만 채움. 그 밖의 행은 대기 목록(scroller._pend)에 두었다가 스크롤로 다가오면 채움
   TreeThumbs.POLICY = {
     prio: function (cv) { var sc = cv._sc; return sc ? Math.abs(cv._y - (sc._top + sc._vh / 2)) : 0; },   // 행 위치(큐에 넣을 때 기록) ↔ 트리 화면 가운데
-    warm: function () { }
+    warm: function () { var t = this.deps.thumbs; if (t) t.scheduleWarm(); }   // this = 썸네일 스케줄러(큐가 비었을 때 · 스크롤이 멈췄을 때 부름)
   };
+  TreeThumbs.WARM = 16;                                        // 유휴 선그리기 1단계에 큐로 보내는 썸네일 수
   TreeThumbs.prototype.modelKey = function (cv, n, st, pf) { var brief = this.deps.brief; return cv.classList.contains("tdiff") ? brief.ndiff.nodeKey(n, st, pf) : brief.pmap.nodeKey(n, st, pf); };
-  TreeThumbs.prototype.queue = function (tree, cx, scroller) { var brief = this.deps.brief, cache = this.deps.cache, scheduler = this.deps.scheduler;
-    var self = this; this.sc = scroller;
-    if (scroller._vh === undefined) { scroller._top = scroller.scrollTop; scroller._vh = scroller.clientHeight; }   // 첫 스크롤 전 우선순위 기준
-    var list = [];                                            // 1) 읽기만: 모델 키 · 크기 · 행 위치(레이아웃 1번)
-    $$("canvas.tmap, canvas.tdiff", tree).forEach(function (cv) {
+  TreeThumbs.prototype.queue = function (tree, cx, scroller) { var brief = this.deps.brief;
+    var self = this, pend = []; this.sc = scroller;
+    $$("canvas.tmap, canvas.tdiff", tree).forEach(function (cv) {   // 모델 키만 적어 대기 목록에(문서 순서 = 위 → 아래). 크기 · 위치는 flush 가 화면 근처 것만 읽음
       var n = brief.tree.get(cv.dataset.path); if (!n) return;
-      list.push({ cv: cv, mk: self.modelKey(cv, n, brief.stats.of(n, cx), cx.pf), w: cv.clientWidth, h: cv.clientHeight, y: cv.parentNode.offsetTop });
+      cv._cx = cx; cv._sc = scroller; cv._mk = self.modelKey(cv, n, brief.stats.of(n, cx), cx.pf); pend.push(cv);
     });
-    list.forEach(function (t) {                               // 2) 쓰기만: 캐시 복사 또는 스케줄러
-      var cv = t.cv; cv._cx = cx; if (cache.restore(cv, t.mk, t.w, t.h)) return;
-      cv._y = t.y; cv._sc = scroller; scheduler.enqueue(cv);
-    });
+    if (pend.length && !this.size.tmap) this.learn(pend);
+    scroller._pend = pend; this.flush(scroller); this.scheduleWarm();
   };
+  /* 유휴 선그리기: 화면 근처를 다 채우고 쉬는 동안, 캐시에 없는 나머지 썸네일을 화면에서 가까운 것부터 WARM 장씩 그려 캐시에 넣음 → 트리를 스크롤하면 복사로 바로 보임.
+     캐시에 이미 있는 것은 대기 목록에 그대로(다가오면 flush 가 복사). 카드 · 썸네일 스케줄러가 바쁘거나 빠른 스크롤 중이면 쉬고, 캐시에 남은 자리가 없으면 끝 */
+  TreeThumbs.prototype.scheduleWarm = function () { var self = this;
+    clearTimeout(this.warmT); this.warmT = setTimeout(function () { self.warm(); }, this.warming ? 30 : 250);
+  };
+  TreeThumbs.prototype.warm = function () { var cache = this.deps.cache, scheduler = this.deps.scheduler, after = scheduler.deps.after;
+    var self = this, sc = this.sc, pend = sc && sc._pend, size = this.size; this.warming = false;
+    if (!pend || !pend.length || !size.tmap || !sc.clientHeight) return;
+    if (scheduler.fast || scheduler.q.size || (after && (after.fast || after.q.size))) { this.scheduleWarm(); return; }   // 바쁨 → 잠시 뒤 다시 봄
+    var d = ThumbCache.dpr(), px = function (cv) { var s = size[TreeThumbs.kind(cv)]; return [Math.round(s[0] * d), Math.round(s[1] * d)]; };
+    if (cache.room() < TreeThumbs.WARM * size.tdiff[0] * size.tdiff[1] * d * d * 4) return;
+    var R = sc.getBoundingClientRect(), mid = R.top + sc.clientHeight / 2, a = 0, b = pend.length;
+    while (a < b) { var m = (a + b) >> 1; if (pend[m].parentNode.getBoundingClientRect().top < mid) a = m + 1; else b = m; }   // a = 화면 가운데보다 아래에 있는 첫 대기 썸네일
+    var up = a - 1, dn = a, idx = [];
+    while (idx.length < TreeThumbs.WARM && (up >= 0 || dn < pend.length)) {              // 가운데에서 위아래로 번갈아 가며 캐시에 없는 것을 고름
+      var i = dn < pend.length && (up < 0 || dn - a <= a - 1 - up) ? dn++ : up--, p = px(pend[i]);
+      if (!cache.has(pend[i], pend[i]._mk, p[0], p[1])) idx.push(i);
+    }
+    if (!idx.length) return;
+    var top = sc.scrollTop, take = idx.map(function (j) { var cv = pend[j], s = size[TreeThumbs.kind(cv)]; cv._w = s[0]; cv._h = s[1]; cv._y = cv.parentNode.getBoundingClientRect().top - R.top + top; return cv; });
+    idx.sort(function (x, y) { return y - x; }).forEach(function (j) { pend.splice(j, 1); });
+    take.forEach(function (cv) { scheduler.enqueue(cv); });
+    this.warming = true;                                       // 다음 단계는 바로(30 ms) — 이번 것을 다 그리면 pump 가 다시 부름
+  };
+  /* 캔버스 픽셀 크기를 미리 맞춰 둠 → 그릴 때 크기를 넣지 않아 레이아웃이 무효가 되지 않음(값이 틀려도 그릴 때 CanvasKit.fit 이 바로잡으므로 그림은 같음).
+     learn = 첫 표시 때 종류별 CSS 크기를 1번 읽고 모든 썸네일에 한꺼번에 넣음 · attr = 그 뒤 rowHTML 이 속성으로 씀 */
+  TreeThumbs.prototype.learn = function (pend) {
+    var size = {}, d = ThumbCache.dpr(), i, cv, s;
+    for (i = 0; i < pend.length && !(size.tmap && size.tdiff); i++) { cv = pend[i]; s = TreeThumbs.kind(cv); if (!size[s]) size[s] = [cv.clientWidth, cv.clientHeight]; }
+    if (!size.tmap || !size.tdiff || !size.tmap[0] || !size.tdiff[0]) return;   // 숨은 시트(크기 0): 다음 표시 때
+    this.size = size;
+    for (i = 0; i < pend.length; i++) { cv = pend[i]; s = size[TreeThumbs.kind(cv)]; cv.width = Math.round(s[0] * d); cv.height = Math.round(s[1] * d); }
+  };
+  TreeThumbs.prototype.attr = function (kind) { var s = this.size[kind]; if (!s) return ""; var d = ThumbCache.dpr(); return ' width="' + Math.round(s[0] * d) + '" height="' + Math.round(s[1] * d) + '"'; };
+  /* 대기 썸네일 중 트리 화면 ± MARGIN 화면 안의 것만 캐시 복사 또는 스케줄러로. 1) 읽기만(레이아웃 1번) → 2) 쓰기만.
+     숨은 시트(높이 0)면 그대로 둠 → 보일 때 resume. 대기 목록이 위 → 아래 순서라 범위의 첫 행은 이분 탐색으로 찾음 */
+  TreeThumbs.prototype.flush = function (scroller) { var cache = this.deps.cache, scheduler = this.deps.scheduler;
+    var pend = scroller._pend; if (!pend || !pend.length) return;
+    var vh = scroller.clientHeight; if (!vh) return;
+    var R = scroller.getBoundingClientRect(), top = scroller.scrollTop, lo = R.top - vh * TreeThumbs.MARGIN, hi = R.top + vh * (1 + TreeThumbs.MARGIN);
+    scroller._top = top; scroller._vh = vh;
+    var a = 0, b = pend.length, i, cv;
+    while (a < b) { var m = (a + b) >> 1; if (pend[m].parentNode.getBoundingClientRect().bottom < lo) a = m + 1; else b = m; }
+    var take = [], row = null, y = 0;
+    for (i = a; i < pend.length; i++) {
+      cv = pend[i];
+      if (cv.parentNode !== row) { row = cv.parentNode; y = row.getBoundingClientRect().top; if (y > hi) break; }
+      cv._w = cv.clientWidth; cv._h = cv.clientHeight; cv._y = y - R.top + top; take.push(cv);
+    }
+    if (!take.length) return;
+    pend.splice(a, take.length);
+    for (i = 0; i < take.length; i++) { cv = take[i]; if (!cache.restore(cv, cv._mk, cv._w, cv._h)) scheduler.enqueue(cv); }
+  };
+  TreeThumbs.prototype.pending = function () { var n = 0; $$(".tbody").forEach(function (sc) { n += (sc._pend || []).length; }); return n; };   // 계측: 아직 대기 중인 썸네일 수
   TreeThumbs.prototype.draw = function (cv) { var brief = this.deps.brief, cache = this.deps.cache;
-    if (!cv.isConnected || !cv.clientWidth) return;           // 숨은 시트(크기 0): 그리지 않고 dirty 유지 → 보일 때 resume 이 다시 넣음
+    if (!cv.isConnected || !cv._w) return;                    // 크기 = flush 가 읽어 둔 값
     var n = brief.tree.get(cv.dataset.path); if (!n) return;
     var cx = cv._cx, st = brief.stats.of(n, cx), diff = cv.classList.contains("tdiff");
     var model = diff ? brief.ndiff.of(n, st, cx.pf) : brief.pmap.nodeMap(n, st, cx.pf);
     if (diff) brief.ndiff.draw(cv, model); else brief.pmap.draw(cv, model);
     delete cv.dataset.dirty; cache.st.draws++; this.st.byKind[diff ? "tdiff" : "tmap"]++;
-    if (model && cv.clientWidth && cv.clientHeight) cache.store(cv, this.modelKey(cv, n, st, cx.pf));
+    if (model) cache.store(cv, this.modelKey(cv, n, st, cx.pf));
   };
-  TreeThumbs.prototype.resume = function (tree) { var scheduler = this.deps.scheduler;   // 숨어 있어 못 그린 썸네일(dirty)을 다시 큐에(행 위치 · 집계 범위는 queue 때 기록값)
+  TreeThumbs.prototype.resume = function (tree, scroller) { var scheduler = this.deps.scheduler;   // 시트가 다시 보임: 숨은 동안 대기하던 것을 지금 위치로 채우고, 큐에서 빠진 dirty 는 다시 큐에
+    this.flush(scroller);
     $$("canvas[data-dirty]", tree).forEach(function (cv) { if (cv._cx) scheduler.enqueue(cv); });
   };
-  TreeThumbs.prototype.onScroll = function (sc) { this.deps.scheduler.onScroll(sc); };
+  TreeThumbs.prototype.onScroll = function (sc) { this.deps.scheduler.onScroll(sc); this.flush(sc); };
 
   function TreeView(V, deps) {
     this.V = V; this.deps = deps; this.reps = []; this.normOpen = {}; this.cluOpen = {};
@@ -1738,13 +1861,16 @@
     var tb = this.body = document.createElement("div"); tb.className = "pane-body tbody" + (ONEP ? " onep" : ""); /* onep: partition 막대 열 없음 */ tb.id = V.pre + "a-tree"; tb.hidden = true;
     tb.innerHTML = '<div class="ttool" role="toolbar" aria-label="간략 보기 도구">' +
       '<button type="button" class="chip" data-tf="tchk" title="CHECK 판정 metric 이 있는 가지만">판정만</button>' +
-      '<button type="button" class="chip" data-tf="tfold" title="점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 노드를 한 줄로 접기">정상 접기</button>' +
+      '<button type="button" class="chip" data-tf="tfold" title="' + (!SIG ? "점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 노드를 한 줄로 접기"
+        : V.spec.only === "pass" ? "추천 ITEM 이 없는 노드를 한 줄로 접기 · 추천 = 표준 기준 차이 있음 이상"
+        : "볼 것(CHECK ITEM, 또는 추천인데 PASS 가 아닌 ITEM)이 없는 노드를 한 줄로 접기 · 추천 = 표준 기준 차이 있음 이상") + '">정상 접기</button>' +
       '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff 맵이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
-      '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">점수 높은 순</option><option value="name">이름순</option></select></label>' +
-      '<input type="search" class="tq" placeholder="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
-      '<div class="tlegend">' + (ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
+      '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
+      '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
+      '<div class="tlegend" title="' + esc((SIG ? "n = PIAPIA 추천 ITEM 수(표준 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
         : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
-      " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖</div>" +
+        " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
+        (SIG ? SG_CHIP + "추천 수" : "점수") + " · 맵 · 막대 = 상위 10% 평균 diff</div>" +
       '<div class="tree" role="tree" aria-label="ITEM 트리"></div>';
     aBody.parentNode.insertBefore(tb, aBody.nextSibling); this.tree = tb.querySelector(".tree");
     var cr = this.crumb = document.createElement("div"); cr.className = "crumb"; cr.id = V.pre + "crumb"; cr.hidden = true; cr.setAttribute("aria-label", "선택 노드 경로");
@@ -1766,10 +1892,11 @@
       if (!x.s.items) return false; if (dstate.tchk && !x.s.chk) return false;
       return !q || self.matches(x.n, q);
     });
-    a.sort(dstate.tsort === "name" ? function (x, y) { return x.n.path < y.n.path ? -1 : x.n.path > y.n.path ? 1 : 0; } : function (x, y) { return y.s.score - x.s.score || (x.n.path < y.n.path ? -1 : 1); });
+    a.sort(dstate.tsort === "name" ? function (x, y) { return x.n.path < y.n.path ? -1 : x.n.path > y.n.path ? 1 : 0; } : SIG ? TreeView.sigCmp : function (x, y) { return y.s.score - x.s.score || (x.n.path < y.n.path ? -1 : 1); });
     function pin(x) { return x.n.self ? 0 : x.n.solo ? 2 : 1; }   // (자신) 행 = 맨 위, 단독 ITEM 묶음 = 맨 아래 (sort 는 안정 정렬)
     return a.sort(function (x, y) { return pin(x) - pin(y); });
   };
+  TreeView.sigCmp = function (x, y) { return y.s.vmax - x.s.vmax || y.s.rec - x.s.rec || y.s.bmax - x.s.bmax || (x.n.path < y.n.path ? -1 : x.n.path > y.n.path ? 1 : 0); };   // 유의차 순: 가장 강한 판정 → 추천 수 → 최대 best → 경로
   TreeView.prototype.matches = function (n, q) {            // 자신 또는 하위 경로에 검색어
     if (n.path.toLowerCase().indexOf(q) >= 0) return true;
     for (var i = 0; i < n.children.length; i++) if (this.matches(n.children[i], q)) return true; return false;
@@ -1777,14 +1904,15 @@
   TreeView.prototype.isOpen = function (n) { var dstate = this.deps.store.data; var q = (dstate.tq || "").trim(); return dstate.topen.indexOf(n.path) >= 0 || (!!q && n.children.length && n.path.toLowerCase().indexOf(q.toLowerCase()) < 0); };   // 검색 중에는 일치 노드까지 자동으로 펼침
   TreeView.prototype.render = function (keepScroll) { var data = this.deps.data, dstate = this.deps.store.data, brief = this.deps.brief; var F = data.F;
     if (!this.brief() || !F) return;
-    var cx = this.scoreCtx(), thr = brief.stats.normalBar(brief.tree.root, cx), out = [], self = this, gmax = 1e-9;
+    var cx = this.scoreCtx(), thr = SIG ? 0 : brief.stats.normalBar(brief.tree.root, cx), out = [], self = this, gmax = 1e-9;
     brief.tree.root.children.forEach(function (c) { var pm = brief.stats.of(c, cx).pmax; for (var p = 0; p < pm.length; p++) if (pm[p] > gmax) gmax = pm[p]; });   // 막대 최댓값 = 뿌리 집계(전체 카드)와 같음 — 뿌리 ITEM = 자식 ITEM 합(뿌리 own 없음), 판정마다 바뀌는 뿌리 집계를 피함
     this.rowsN = 0; this.repSlots = [];
     function rows(node, depth) {
       var list = self.kids(node, cx), normal = [], groups = list.map(function (x) { return [x]; });
       if (dstate.tclu && list.length > 1) groups = self.cluster(list, cx);
       groups.forEach(function (g) {
-        var x = g[0], isNormal = dstate.tfold && !x.s.chk && x.s.score < thr && g.every(function (y) { return !y.s.chk && y.s.score < thr; });
+        var x = g[0], isNormal = dstate.tfold && (SIG ? g.every(function (y) { return y.s.look === 0; })   // 선별 결과: 볼 것이 없는 노드(묶음은 모두)
+          : !x.s.chk && x.s.score < thr && g.every(function (y) { return !y.s.chk && y.s.score < thr; }));
         if (isNormal && !self.normOpen[node.path]) { normal.push(g); return; }
         emit(g, depth);
       });
@@ -1801,23 +1929,24 @@
     }
     rows(brief.tree.root, 0);
     var st = this.body.scrollTop;
-    this.tree.innerHTML = out.length ? out.join("") : '<p class="vempty">표시할 노드가 없습니다.</p>';
+    this.tree.innerHTML = out.length ? out.join("") : '<p class="vempty">노드 없음</p>';
     if (keepScroll !== false) this.body.scrollTop = st;
     this.fillReps(); this.queueThumbs(cx);
     var f = this.tree.querySelector('.trow[tabindex="0"]') || this.tree.querySelector(".trow"); if (f) f.tabIndex = 0;
   };
   TreeView.prototype.rowHTML = function (n, s, depth, open, sel, more, gmax, thr) {
     var bars = ONEP ? "" : this.partBars(s, gmax, thr);       // ITEM 모드: partition 이 1개라 막대 없음
-    var nm = n.name;
-    return '<div class="trow' + (sel ? " sel" : "") + (s.score >= thr ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
+    var nm = n.name, thumbs = this.deps.thumbs;
+    return '<div class="trow' + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
       ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + '">' +
       (n.children.length ? '<button type="button" class="tg" data-tg tabindex="-1" aria-label="' + (open ? "접기" : "펼치기") + '">' + (open ? "▾" : "▸") + "</button>" : '<span class="tg" aria-hidden="true">·</span>') +
       '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff 맵이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
       '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
-      '<b class="ts" title="카드 점수 상위 10% 평균' + (s.exact ? "" : " (데이터 준비 전: metric 점수로 임시 계산)") + '">' + fmt(s.score < 0 ? NaN : s.score) + (s.exact ? "" : "*") + "</b>" +
-      '<canvas class="tmap" data-path="' + esc(n.path) + '" aria-hidden="true"></canvas>' +
-      '<canvas class="tdiff" data-path="' + esc(n.path) + '" role="img" aria-label="상위 10% ITEM 평균 diff (기준 = 대조군 gB)"></canvas>' +
+      (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="PIAPIA 추천(표준 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
+        : '<b class="ts" title="카드 점수 상위 10% 평균' + (s.exact ? "" : " (데이터 준비 전: metric 점수로 임시 계산)") + '">' + fmt(s.score < 0 ? NaN : s.score) + (s.exact ? "" : "*") + "</b>") +
+      '<canvas class="tmap" data-path="' + esc(n.path) + '" aria-hidden="true"' + thumbs.attr("tmap") + "></canvas>" +
+      '<canvas class="tdiff" data-path="' + esc(n.path) + '" role="img" aria-label="상위 10% ITEM 평균 diff (기준 = 대조군 gB)"' + thumbs.attr("tdiff") + "></canvas>" +
       bars + "</div>";
   };
   TreeView.prototype.barH = function (v, gmax) { return v < 0 ? 0 : Math.max(6, Math.round(100 * Math.min(1, v / gmax))); };
@@ -1827,7 +1956,7 @@
   };
   TreeView.prototype.cluster = function (list, cx) { var dstate = this.deps.store.data, brief = this.deps.brief;        // 점수순 탐욕 묶기: 대표(점수 높은 쪽)와 상관 ≥ PatternMap.SIM_R 인 형제를 같은 묶음으로. 맵 준비 전 노드는 혼자
     var maps = list.map(function (x) { return x.n.solo ? null : brief.pmap.nodeMap(x.n, x.s, cx.pf); }), used = [], out = [];   // 단독 ITEM 묶음 = 서로 무관한 ITEM 평균 → 묶기 대상 아님
-    var ord = list.map(function (x, i) { return i; }).sort(function (a, b) { return list[b].s.score - list[a].s.score; });
+    var ord = list.map(function (x, i) { return i; }).sort(SIG ? function (a, b) { return TreeView.sigCmp(list[a], list[b]); } : function (a, b) { return list[b].s.score - list[a].s.score; });
     ord.forEach(function (i) {
       if (used[i]) return; used[i] = 1; var g = [list[i]];
       if (maps[i]) ord.forEach(function (j) { if (!used[j] && maps[j] && brief.pmap.corr(maps[i], maps[j]) >= PatternMap.SIM_R) { used[j] = 1; g.push(list[j]); } });
@@ -1840,12 +1969,12 @@
     var self = this, cards = []; this.reps = [];
     this.repSlots.forEach(function (t) {
       var n = t[0], s = t[1], box = self.tree.querySelector('.treps[data-rep="' + cssEsc(n.path) + '"]'); if (!box || s.worst < 0) return;
-      var list = [["가장 튀는 카드", s.worst]]; if (s.typical >= 0 && s.typical !== s.worst) list.push(["전형 카드 (점수 중앙값)", s.typical]);
+      var list = [[SIG ? "가장 강한 차이" : "가장 튀는 카드", s.worst]]; if (s.typical >= 0 && s.typical !== s.worst) list.push([SIG ? "전형 (유의차 순서 가운데)" : "전형 카드 (점수 중앙값)", s.typical]);
       var h = 0;                                                // 카드 높이 = ACardGeom(격자 칸 폭) — 노드마다 폭을 한 번만 읽음
       list.forEach(function (L) {
         var w = document.createElement("div"); w.className = "repw";
         var k = (L[1] / NP) | 0, p = L[1] % NP;
-        w.innerHTML = '<div class="repcap">' + L[0] + " · 점수 " + fmt(brief.score.get(k, p)) + "</div>";
+        w.innerHTML = '<div class="repcap">' + L[0] + (SIG ? "" : " · 점수 " + fmt(brief.score.get(k, p))) + "</div>";   // 선별 결과: 제목만(판정은 카드 안 ① 줄)
         var el = document.createElement("article"); el.className = "wcard wa rep"; el.dataset.pane = "a"; el.tabIndex = -1; el.dataset.code = L[1]; el.dataset.node = n.path; el.dataset.idx = -1;
         w.appendChild(el); box.appendChild(w);
         if (!h) h = ACardGeom.height(w.getBoundingClientRect().width);
@@ -1854,7 +1983,7 @@
     });
     if (cards.length) painter.paint(cards);
   };
-  TreeView.prototype.resumeThumbs = function () { if (this.brief()) this.deps.thumbs.resume(this.tree); };
+  TreeView.prototype.resumeThumbs = function () { if (this.brief()) this.deps.thumbs.resume(this.tree, this.body); };
   TreeView.prototype.queueThumbs = function (cx) { this.deps.thumbs.queue(this.tree, cx, this.body); };   // 썸네일 = TreeThumbs(캐시 복사 또는 스케줄러)
   TreeView.prototype.repaint = function () { var cardFill = this.deps.filler, painter = this.deps.painter; if (!this.brief()) return; this.queueThumbs(this.scoreCtx()); this.reps.forEach(function (el) { cardFill.fill(el); }); painter.paint(this.reps); };
   TreeView.prototype.select = function (path) { var store = this.deps.store, brief = this.deps.brief;              // 노드 선택 = A(전수)·B 카드 목록 필터. "" = 해제
@@ -1872,7 +2001,7 @@
     var cx = this.scoreCtx(), s = brief.stats.of(n, cx);
     cr.hidden = false;
     cr.innerHTML = '<span class="lbl">노드</span>' + brief.tree.chain(n).map(function (x, i) { return (i ? '<span class="sep">›</span>' : "") + '<button type="button" data-crumb="' + esc(x.path) + '"' + (x === n ? ' aria-current="true"' : "") + ">" + esc(x.name) + "</button>"; }).join("") +
-      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + " · 점수 " + fmt(s.score < 0 ? NaN : s.score) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
+      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="PIAPIA 추천(표준 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
       '<button type="button" class="clr" data-crumb="">← 전체</button>';
   };
   TreeView.prototype.bind = function () { var store = this.deps.store, dstate = this.deps.store.data, brief = this.deps.brief, nav = this.deps.nav;
@@ -1930,7 +2059,7 @@
   }
   AViewBar.SUBS = {
     full: [["cards", "서머리카드", "모든 ITEM 의 서머리 카드"], ["list", "리스트", "모든 ITEM 목록 + 고급 검색(AND , & · OR @ |) · 행을 누르면 B 가 그 ITEM 으로 이동"]],
-    brief: [["tree", "트리", "ITEM 이름 트리 요약 — 노드를 누르면 그 노드의 ITEM 만(A 서머리카드 · B)"], ["cards", "서머리카드", "트리에서 고른 노드의 ITEM 서머리 카드(노드 없으면 전체) · 패턴차 큰 순"]]
+    brief: [["tree", "트리", "ITEM 이름 트리 요약 — 노드를 누르면 그 노드의 ITEM 만(A 서머리카드 · B)"], ["cards", "서머리카드", "트리에서 고른 노드의 ITEM 서머리 카드(노드 없으면 전체) · " + (SIG ? "유의차" : "패턴차") + " 큰 순"]]
   };
   AViewBar.prototype.subKey = function () { var dstate = this.deps.store.data; return dstate.amode === "brief" ? "bsub" : "fsub"; };
   AViewBar.prototype.shows = function () { var dstate = this.deps.store.data;                    // 보일 본문: "cards" | "tree" | "list"
@@ -1958,11 +2087,11 @@
   function ListView(V, deps) {
     this.V = V; this.deps = deps; this.items = new Int32Array(0); this.pool = new Map(); this.cur = -1; this.dirty = true;
     var aBody = V.el("a-body"), el = this.el = document.createElement("div"); el.className = "lview"; el.hidden = true; el.id = V.pre + "a-listv";
-    el.innerHTML = '<div class="ltool"><input type="search" class="lq" placeholder="ITEM 검색 — AND: , &  ·  OR: @ |  (예: temp10,DC10|YIELD)" aria-label="ITEM 고급 검색"' +
+    el.innerHTML = '<div class="ltool"><input type="search" class="lq" placeholder="ITEM 검색" aria-label="ITEM 고급 검색"' +
       ' title="AND = &quot;,&quot; 또는 &quot;&amp;&quot;, OR = &quot;@&quot; 또는 &quot;|&quot; (AND 가 먼저 묶임). 사이드바 항목 검색과 같은 값 · B 패널에도 적용"><span class="lcnt" role="status"></span></div>' +
       '<div class="lhint"></div>' +
-      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>판정</span><span class="lsc">패턴차</span><span class="lmn">평균</span><span>diff (gA − gB)</span></div>' +
-      '<div class="lscroll" role="listbox" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색에 맞는 ITEM 이 없습니다.</p></div>';
+      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>판정</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn">평균</span><span>diff (gA − gB)</span></div>' +
+      '<div class="lscroll" role="listbox" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색 결과 없음</p></div>';
     aBody.parentNode.insertBefore(el, aBody.nextSibling);
     this.q = el.querySelector(".lq"); this.cnt = el.querySelector(".lcnt"); this.hint = el.querySelector(".lhint");
     this.sc = el.querySelector(".lscroll"); this.inner = el.querySelector(".linner"); this.empty = el.querySelector(".vempty");
@@ -1976,8 +2105,9 @@
     this.items = Int32Array.from(a);
     if (this.q !== document.activeElement && this.q.value !== (dstate.q || "")) this.q.value = dstate.q || "";
     var Q = cardOrder.query();
-    this.cnt.textContent = "ITEM " + a.length.toLocaleString() + (Q.empty() ? "개" : " / " + NM.toLocaleString() + "개 일치") + this.V.tagText();
-    this.hint.innerHTML = Q.empty() ? "AND = <b>,</b> 또는 <b>&amp;</b> · OR = <b>@</b> 또는 <b>|</b> · AND 가 먼저 묶임 — 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD"
+    this.cnt.textContent = a.length.toLocaleString() + (Q.empty() ? "개" : " / " + NM.toLocaleString() + "개");
+    this.hint.title = Q.empty() ? "AND 가 먼저 묶임 — 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD" : "";
+    this.hint.innerHTML = Q.empty() ? "AND <b>,</b> <b>&amp;</b> · OR <b>@</b> <b>|</b>"
       : "검색: " + esc(Q.describe());
     this.inner.style.height = a.length * ListView.ROW_H + "px"; this.empty.hidden = a.length > 0;
     this.clear(); this.update();
@@ -1996,7 +2126,7 @@
     r.dataset.i = i; r.dataset.k = k; r.style.top = i * ListView.ROW_H + "px";
     r.innerHTML = '<span class="ln">' + (i + 1).toLocaleString() + '</span><span class="lnm" title="' + esc(mm.key) + '">' + esc(mm.key) + "</span>" +
       '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="판정' + CardTemplate.JUDGE_TIP + '">' + StatusStore.LABEL[st] + "</button></span>" +
-      '<span class="lsc">' + fmt(mm.score) + '</span><span class="lmn">' + fmt(mm.mean) + '</span><canvas class="ldiff" aria-hidden="true"></canvas>';
+      (SIG ? '<span class="lsc" title="' + esc(SIG.lineText(k, SL)) + '">' + sigIc(SL.vd[k]) + (SL.vd[k] ? SIG.times(SL.best[k], 1) : "–") + "</span>" : '<span class="lsc">' + fmt(mm.score) + "</span>") + '<span class="lmn">' + fmt(mm.mean) + '</span><canvas class="ldiff" aria-hidden="true"></canvas>';
     return r;
   };
   ListView.prototype.diffOf = function (k) { var dstate = this.deps.store.data, brief = this.deps.brief;                 // ITEM 하나의 구간 diff → NodeDiff.draw 가 받는 모양. 데이터 전 = null("…", 묶음이 오면 refresh)
@@ -2043,15 +2173,16 @@
     bus.on("status", this.onStatus.bind(this), "Refresher"); bus.on("bundle", this.onBundle.bind(this), "Refresher");
   }
   Refresher.ACTIONS = { q: ["rebuild"], sort: ["rebuild"], part: ["rebuild"], node: ["rebuild"], amode: ["sortUI", "rebuild", "aview"], fsub: ["aview"], bsub: ["aview"],
-    scale: ["legend", "refresh"], mode: ["legend", "refresh"], dmap: ["legend", "relayoutB"], dplot: ["relayoutB"], fac: ["refresh"], af: ["refresh"], tab: ["tab"],
+    scale: ["legend", "refresh"], mode: ["legend", "refresh"], dmap: ["legend", "relayoutB", "refreshA"], dplot: ["relayoutB"], fac: ["refresh"], af: ["refresh"], tab: ["tab"],
     tchk: ["treeMode"], tfold: ["treeMode"], tclu: ["treeMode"], tsort: ["treeMode"], tq: ["treeMode"], topen: ["treeRender"] };
-  Refresher.ORDER = ["sortUI", "legend", "tab", "rebuild", "relayoutB", "refresh", "aview", "treeMode", "treeRender"];
+  Refresher.ORDER = ["sortUI", "legend", "tab", "rebuild", "relayoutB", "refreshA", "refresh", "aview", "treeMode", "treeRender"];
   Refresher.RUN = {
     sortUI: function () { var sidebar = this.deps.sidebar; sidebar.syncSortUI(); },
     legend: function () { var tabBar = this.deps.tabBar; tabBar.legendAll(); },
     tab: function () { var tabBar = this.deps.tabBar, views = this.deps.views; RK.applyGrid("b"); views.each(function (W) { tabBar.render(W); W.B.clear(); W.B.layout(); }); },
     rebuild: function () { var views = this.deps.views; views.rebuildAll(); },
     relayoutB: function () { var views = this.deps.views; views.each(function (W) { W.B.clear(); W.B.layout(); }); },
+    refreshA: function () { var views = this.deps.views; views.each(function (W) { W.A.refresh(); }); },   // A 카드 틀 다시(둘째 맵 gB ↔ DIFF)
     refresh: function () { var views = this.deps.views; views.refreshAll(); },
     aview: function () { var views = this.deps.views; views.each(function (W) { W.AV.apply(); }); },
     treeMode: function () { var views = this.deps.views; views.each(function (W) { W.T.applyMode(); }); },
@@ -2079,7 +2210,7 @@
   };
   Refresher.prototype.onBundle = function (e) { var brief = this.deps.brief, cardOrder = this.deps.order, dstate = this.deps.store.data, painter = this.deps.painter, views = this.deps.views, pace = this.deps.pace;                // 묶음이 풀림: 그 묶음 metric 의 화면 카드 + 간략 점수·맵(모아서 400ms 뒤 한 번)
     var b = e.b; painter.redraw(function (kk) { return bundleOf(kk) === b; });
-    function stale() { return dstate.amode === "brief" && !brief.score.hasPs && cardOrder.crank.ver !== brief.score.ver; }   // 간략 + 점수를 계산하는 데이터(ps 없음) + 순위가 낡음
+    function stale() { return !SIG && dstate.amode === "brief" && !brief.score.hasPs && cardOrder.crank.ver !== brief.score.ver; }   // 간략 + 점수를 계산하는 데이터(ps 없음) + 순위가 낡음
     function rerank() { if (stale()) views.rebuildAll(true); }  // 실행 때 다시 확인(그 사이 다른 재구성이 순위를 갱신했으면 생략)
     clearTimeout(this.dataT); this.dataT = setTimeout(function () {
       if (stale()) { if (pace.busy()) pace.defer(rerank); else rerank(); return; }   // 키 판정 연속 중이면 순서를 바꾸지 않고 끝난 뒤 한 번
@@ -2103,7 +2234,7 @@
     var excl = new ExclusionStore(store, function () { return data.F; }, bus);
     var autoFilter = new AutoFilter(excl, bus);
     var selection = new SelectionStore(function () { return data.F; }, bus);
-    var values = new ValueModel({ data: data, frameIndex: frameIndex, palette: palette, store: store });
+    var values = new ValueModel({ data: data, frameIndex: frameIndex, palette: palette, store: store, theme: theme });
     var fits = new FitModel({ data: data, frameIndex: frameIndex });
     var kit = new CanvasKit({ theme: theme });
     var style = new PlotStyle({ theme: theme });
@@ -2138,6 +2269,7 @@
       .on(".xone", function (e, el) { excl.reset(+el.dataset.mk); })
       .on(".pctl button", function (e, el) { toolbar.onClick(el); })
       .on(".wcard .dl", function (e, el) { downloader.save(el.closest(".wcard")); })
+      .on(".wcard .sgj", function (e, el) { var card = el.closest(".wcard"); nav.setTab("sig"); nav.jump(views.of(card), true, +card.dataset.idx); card.focus({ preventScroll: true }); })   // A [판정] → B 판정 탭 · 같은 카드
       .on(".dtabs [role=tab]", function (e, el) { nav.setTab(el.dataset.tab); })
       .on(".wcard", function (e, el) { nav.cardClick(e, el); });
     var toast = new Toast(document), help = new ShortcutHelp(document), cursor = new ItemCursor({ views: views });
@@ -2172,20 +2304,40 @@
       debug: function () { return { bundles: Object.keys(data.bun).length, loading: Object.keys(data.pend).length, cards: $$(".wcard").length,
         draws: images.st.draws, imgHits: images.st.imgHits, imgMiss: images.st.imgMiss, imgMB: +(images.lru.bytes / 1048576).toFixed(1), queue: scheduler.q.size,
         rebuilds: counters.rebuilds, refreshes: counters.refreshes, fills: counters.fills, listeners: JSON.parse(JSON.stringify(bus.tags)),
-        thumbDraws: thumbCache.st.draws, thumbHits: thumbCache.st.hits, thumbKinds: { tmap: thumbs.st.byKind.tmap, tdiff: thumbs.st.byKind.tdiff }, thumbQueue: thumbSch.q.size }; },
+        thumbDraws: thumbCache.st.draws, thumbHits: thumbCache.st.hits, thumbKinds: { tmap: thumbs.st.byKind.tmap, tdiff: thumbs.st.byKind.tdiff }, thumbQueue: thumbSch.q.size, thumbPend: thumbs.pending() }; },
       dropImageCache: function () { images.clear(); thumbCache.clear(); },               // 테스트용
       treeAudit: function () { var V = views.shown() || views.cur, t = V.el("a-tree"), root = brief.tree.root;   // 테스트용: 보이는 트리 행 노드 + 뿌리의 집계 캐시 = 새 계산
         var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
         return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
       showKeys: function () { help.open(); },                                            // 셸 사이드바 "단축키" 버튼
+      /* 선별 결과 시트(sigscreen.js)용: 검토 판정 읽기 · 판정(같은 저장 · 기록 · 알림) · 되돌리기 · 키 해석 · ITEM 원값 */
+      statusOf: function (k) { return status.of(k); },
+      judge: function (k, s) { if (!(k >= 0 && k < NM) || !StatusStore.RANK.hasOwnProperty(s)) return false;
+        var ch = status.set(k, s); if (ch) toast.show(JudgeShortcut.MSG.stay(M.metrics[k].key, s)); return ch; },
+      undo: function () { pace.mark(); var r = history.undo(); if (r) toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to)); return r; },
+      keyAction: function (e) {                                   // 대시보드와 같은 키 표 · 조건 → "pending" | "check" | "pass" | "undo" | null
+        if (e.repeat) return null; if (JudgeShortcut.isUndo(e)) return "undo";
+        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return null; return JudgeShortcut.KEYS[e.code] || null; },
+      itemRows: function (k) {                                    // → Promise { y: Float64Array(결측 NaN), g · sx · sy(frame, 읽기만), pair(Int32Array) }
+        return data.loadFrame().then(function () {
+          if (!data.F) throw new Error("frame 을 읽지 못했습니다");
+          var v = data.metric(k); if (v) return v;
+          var pr = data.pend[bundleOf(k)]; if (!pr) throw new Error("값 묶음을 읽지 못했습니다");
+          return pr.then(function () { var w = data.metric(k); if (!w) throw new Error("값 묶음을 읽지 못했습니다"); return w; });
+        }).then(function (v) {
+          var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
+          return { y: y, g: F.g, sx: F.sx, sy: F.sy, pair: frameIndex.PAIR };
+        });
+      },
       test: {                                                                             // 테스트용 조회(계산 없음 — 정답 대조가 독립이 되도록 원값 · 결과만 읽음)
         rows: function (k) { var v = data.metric(k), F = data.F, ex = excl.mask(k), o = { v: [], p: [], g: [], t: [], ex: [] };
           for (var r = 0; r < M.rows; r++) { o.v.push(v[r] === NULL16 ? null : deq(v[r], k)); o.p.push(F.p[r]); o.g.push(F.g[r]); o.t.push(HAS_T && F.t[r] !== NULL16 ? F.t[r] : null); o.ex.push(!!ex[r]); }
           return o; },
         af: function (k, p) { return autoFilter.info(k, data.metric(k), p); },
-        tile: function (k) { return Array.prototype.map.call(values.tile(k, data.metric(k)), function (x) { return isNaN(x) ? null : x; }); }
+        tile: function (k) { return Array.prototype.map.call(values.tile(k, data.metric(k)), function (x) { return isNaN(x) ? null : x; }); },
+        nodeItems: function (path) { var n = brief.tree.get(path); return n ? Array.prototype.slice.call(n.items) : null; }
       },
-      total: NP * NM, slots: M.rows, rows: M.src_rows || M.rows, totalLabel: ONEP ? "ITEM(카드 · 판정 단위) 수" : "metric(판정 단위) " + NM.toLocaleString() + "개 · 카드 수"
+      total: NP * NM, slots: M.rows, rows: M.src_rows || M.rows, totalLabel: ONEP ? "ITEM" : "카드"
     };
     // 순환 의존 연결(생성 뒤) — 이 시점 전에는 화면 이벤트가 없음
     painter.deps.filler = cardFill;
@@ -2194,6 +2346,7 @@
     cardOrder.deps.brief = brief;
     views.deps.brief = brief;
     views.deps.thumbs = thumbs;
+    thumbSch.deps.thumbs = thumbs;
     views.deps.nav = nav;
     views.deps.sidebar = sidebar;
     views.deps.tabBar = tabBar;
