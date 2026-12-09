@@ -1,13 +1,13 @@
 {
  "format": 1,
- "app": "2026.12.10+fad1673e",
+ "app": "2026.12.10+1dc50408",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
   "head.html": "34b09c2851d60114b899895b16444b083b03eee12e2ff4d39dc389e99d9b47ac",
   "app.css": "aa4b5f4e1552cec56626c2e70ce0b899db80945903a08b0009d8def8a78b30b6",
   "body.html": "9ea9b1abbb000e1530d437c591142f733216836b9b7e215807c5e2f8e808ff21",
-  "shell.js": "4214ff6502fcd07bfd3d0d831cc0edc641efbaffa4b0e998ee8607fd9f32617c",
+  "shell.js": "5c67529250bb85e0b9e9e54ba87c3a190c8e8ee986fc45368b0667f490ec1629",
   "widedash.js": "7a6b3b292dfc29ffd61e07220b1fdbddd12c6d2882453d29cb7c0b2e9c045859",
   "tables.js": "9c9405f76525dd388c2a0e79bda67f529f1a6a06fef33bfc9060af156ce5c5b9",
   "dynpages.css": "f6c31353ae895e3becceb45e96eb714941112cb3df5a61f0c108c18b1ce34a12",
