@@ -168,8 +168,9 @@
   function meters(i, L, tip) {                                  // 지표 5개(이름 · 막대 · 값) 요소 — tip(wrap, c) 가 없으면 도움말을 title 글로
     var f = document.createDocumentFragment();
     COMP.forEach(function (c) {
-      var n = el("div", "n", CN[c]); n.title = CDESC[c] || ""; f.appendChild(n);
       var cs = cstate(i, c, L), T = L.T[c], lo = num(S.lo[c][i]), e = Math.abs(num(S.e[c][i]));
+      var n = el("div", "n"), cb = el("i", "sg-cb c" + (L.vd[i] ? cs : 0), c); cb.setAttribute("aria-hidden", "true");
+      n.appendChild(cb); n.appendChild(document.createTextNode(CN[c])); n.title = CN[c] + " — " + (CDESC[c] || "") + " · " + VI[cs].lab; f.appendChild(n);
       var wrap = el("div", "mwrap"); wrap.appendChild(meter((lo || 0) / T, (e || 0) / T, cs)); f.appendChild(wrap);
       var cv = cval(c, i), v = el("div", "f", cv[0]); if (cs !== 1 && cv[1]) v.appendChild(el("small", null, cv[1])); f.appendChild(v);
       if (tip) tip(wrap, c);

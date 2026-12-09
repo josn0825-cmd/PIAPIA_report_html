@@ -98,8 +98,17 @@
     if (!on) this.show(state.page); else { if (D()) D().mount(); this.setCurrent(state.page); document.getElementById(state.page).scrollIntoView({ block: "start" }); }
     requestAnimationFrame(function () { app.diag(); });
   };
+  PageNav.subSheets = function () {                             // 메뉴에서 Check + · Pass + 를 분석의 하위로(바로 아래에 붙임). 본문 시트 순서는 그대로
+    var an = $('.rk-navlist > li > .rk-navbtn[data-page="sec-analysis"]'); if (!an) return;
+    var at = an.parentNode;
+    ["sec-check", "sec-pass"].forEach(function (id) {
+      var b = $('.rk-navlist > li > .rk-navbtn[data-page="' + id + '"]'); if (!b) return;
+      var li = b.parentNode; li.classList.add("rk-subnav"); at.after(li); at = li;
+    });
+  };
   PageNav.prototype.bind = function () {
     var self = this, app = this.app, state = app.state;
+    PageNav.subSheets();
     $$(".rk-navbtn").forEach(function (b) {
       b.addEventListener("click", function () {
         var again = state.page === b.dataset.page && b.dataset.opts;

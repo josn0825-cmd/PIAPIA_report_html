@@ -522,3 +522,5 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
   content: ""; position: absolute; left: 18px; top: 6px; width: 8px; height: calc(50% - 6px); border-left: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong); border-bottom-left-radius: 6px; pointer-events: none; }
 .rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-analysis"]) + li > .rk-navbtn[data-page="sec-check"]::before,
 .rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-check"]) + li > .rk-navbtn[data-page="sec-pass"]::before { top: -4px; height: calc(50% + 4px); }
+.rk-shell:not([data-side="rail"]) .rk-navlist > li.rk-subnav { position: relative; }   /* 분석 하위(메뉴만 옮김, shell.js PageNav.subSheets) */
+

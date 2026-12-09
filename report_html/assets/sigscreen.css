@@ -279,3 +279,17 @@
 .wcard .sgv { display: flex; align-items: center; gap: 0; }
 .wcard .sgv .sg-cells { margin-right: 6px; }
 .wcard .sgv .sg-cells i { width: 13px; height: 13px; font-size: 8px; border-radius: 3px; }
+
+/* 지표 막대 앞 머리글자 배지(L S T P F): 판정 칸과 같은 색 — 시트 판정 카드 · 분석 시트 B 판정 탭 */
+.sg-cb { font-style: normal; display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; margin-right: 8px; border-radius: 6px; font-size: 11px; font-weight: 700; vertical-align: middle; }
+.sg-cb.c0 { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.sg-cb.c1 { background: color-mix(in srgb, var(--sg-v1) 22%, transparent); color: var(--muted); }
+.sg-cb.c2 { background: color-mix(in srgb, var(--sg-v2) 38%, transparent); color: var(--fg); }
+.sg-cb.c3 { background: var(--sg-v3); color: #fff; }
+.sg-cb.c4 { background: var(--sg-v4); color: #fff; }
+[data-theme="dark"] .sg-cb.c3, [data-theme="dark"] .sg-cb.c4 { color: #1f1e1d; }
+.sg-page .sg-mlist { grid-template-columns: 100px minmax(0, 1fr) 140px; }
+.sg-page .sg-mlist .n { display: flex; align-items: center; }
+.sgb .sgb-m { grid-template-columns: 84px minmax(0, 1fr) 120px; }
+.sgb .sgb-m .n { flex-direction: row; justify-content: flex-start; align-items: center; }
+.sgb .sgb-m .sg-cb { width: 18px; height: 18px; font-size: 10px; margin-right: 6px; border-radius: 5px; }
