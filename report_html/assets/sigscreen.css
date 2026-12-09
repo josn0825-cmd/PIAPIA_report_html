@@ -495,7 +495,7 @@
 .sg-page .sg-fprog .pl span { display: inline-flex; align-items: center; gap: 4px; }
 .sg-page .sg-fprog .pl i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
 .sg-page .sg-fprog .pl .check i { background: var(--warn); } .sg-page .sg-fprog .pl .pass i { background: var(--ok); }
-.sg-page .sg-fprog { max-width: none; }
+.sg-page .sg-fprog { flex: 0 1 300px; min-width: 220px; max-width: 320px; }   /* 진행 칸 = 다른 단계와 비슷한 폭 */
 .sg-page .sg-fgo { display: inline-flex; gap: 6px; align-items: center; margin-left: 6px; }
 .sg-page .sg-fgob { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-strong, var(--line)); background: var(--card); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
 .sg-page .sg-fgob:hover { background: var(--bg-hover, var(--panel)); }
