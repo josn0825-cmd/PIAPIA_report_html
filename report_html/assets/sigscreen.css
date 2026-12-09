@@ -1,4 +1,4 @@
-/* sigscreen.css — 시트 "분석 by PIAPIA"(유의차 자동 선별). sig.js 가 있을 때만 html 에 들어간다. 셀렉터는 .sg-page · .sg- 접두로 한정(대시보드에서도 쓰는 .sg-ic · .sg-vb · .sg-meter 와 .wcard .sgv · .sgb 는 범위 밖).
+/* sigscreen.css — 시트 "피아피아 제안"(유의차 자동 선별). sig.js 가 있을 때만 html 에 들어간다. 셀렉터는 .sg-page · .sg- 접두로 한정(대시보드에서도 쓰는 .sg-ic · .sg-vb · .sg-meter 와 .wcard .sgv · .sgb 는 범위 밖).
    판정 색(한 색상 순서쌍, 블록 바탕 #faf9f5 / #262624 에서 검사 통과): 강함 = 진하게(라이트) · 밝게(다크), 유의 = 그 반대 쪽 한 단계.
    경계 = 호박색(2026-12-09, 시안 — 한 번 볼 만한 것), 없음 · 불가 = 회색. 판정은 늘 아이콘 + 글자로도 보인다(색만으로 구분하지 않음). */
 :root { --sg-v4: #a8321f; --sg-v3: #e0844a; --sg-v2: #c98a1e; --sg-v1: #9c9a92; --sg-v0: #9c9a92; }
@@ -505,7 +505,7 @@
 .sg-page .sg-fprog .pl { gap: 8px; }
 
 /* ===== 2026-12-09 단계 줄(두 시트 공통): 1 추천 검토 → 2 필수 분석 → 3 그 외 | 참고 Check + · Pass +
-   분석 by PIAPIA(#sg-flow) · 분석 시트(#sg-anbar) 머리에 같은 모양 — 지금 단계만 펼침, 다음 단계 칸 = 그 자리 버튼 ===== */
+   피아피아 제안(#sg-flow) · 분석 시트(#sg-anbar) 머리에 같은 모양 — 지금 단계만 펼침, 다음 단계 칸 = 그 자리 버튼 ===== */
 .sg-anbar { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
 .sg-rail, .sg-page .sg-flow.sg-rail { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md, 12px); }
 .sg-page .sg-flow.sg-rail { margin: 2px 0 12px; }
@@ -546,7 +546,7 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-anbar .sg-fgob .sg-ico { width: 15px; height: 15px; }
 .sg-anbar .sg-fgob .sg-ico:first-child { color: var(--warn); } .sg-anbar .sg-fgob.pass .sg-ico:first-child { color: var(--ok); }
 .sg-anbar .sg-fgob .sg-ico:last-child { width: 13px; height: 13px; color: var(--muted); }
-/* 도착 안내(분석 by PIAPIA → 분석) */
+/* 도착 안내(피아피아 제안 → 분석) */
 .sg-arrive { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }
 .sg-arrive[hidden] { display: none; }
 .sg-arrive .sg-ico { width: 15px; height: 15px; color: var(--accent); flex: none; }

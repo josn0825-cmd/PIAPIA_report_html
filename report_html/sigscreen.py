@@ -4,7 +4,7 @@
 - 만드는 쪽 = 데이터 파이프라인의 선별 도구(이 저장소에서는 tools/sig_screen.py, numpy). 판정(민감도 단계마다 ITEM × 지표)까지
   파일에 들어 있다. 이 모듈과 화면은 계산하지 않고 보여 주기만 한다(판정 규칙 사본 없음).
 - 없으면 아무 일도 하지 않는다(결과 html = 기존과 바이트 단위로 같음).
-- 있으면 시트 "분석 by PIAPIA"를 분석 시트 바로 앞에 넣는다(틀 = assets/sigscreen.html · .css · .js). 다른 시트는 그대로.
+- 있으면 시트 "피아피아 제안"를 분석 시트 바로 앞에 넣는다(틀 = assets/sigscreen.html · .css · .js). 다른 시트는 그대로.
   화면은 로더 머리의 동기 <script src> 로 sig.js 를 읽는다(대시보드보다 먼저). html 을 만든 뒤 sig.js 만 새로 써도 열 때 반영된다.
 - 검증은 문제를 전부 모은다: 오류 = Issue(html 을 만들지 않음, 규칙 이름 sig-*), 경고 = 문자열(result.warnings).
 """

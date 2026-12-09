@@ -5,7 +5,7 @@
 만드는 것:
     data/sig.js     리포트용 선별 결과(window.SG_SCREEN, schema sig-1 — 계약은 report_html/INTEGRATION.md).
                     판정은 민감도 3단계(엄격 ×1.6 · 표준 ×1 · 민감 ×0.6) 모두 여기서 계산해 넣는다(리포트에는 판정 규칙이 없다).
-                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "분석 by PIAPIA"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
+                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "피아피아 제안"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
 --default-check 를 주면 data 폴더의 manifest.js 도 고친다:
     표준 민감도에서 추천(강함 + 유의)인 ITEM 을 status0 = "check" 로 기록한다. status0 은 리포트의 빌드 초기 판정이라
     대시보드는 브라우저에 저장된 판정이 없는 ITEM 을 CHECK 로 보여 준다(분석 · Check + · 요약 개수). 엔지니어가 바꾼 판정이 항상 우선.
@@ -331,7 +331,7 @@ def default_check(data_dir, keys):
 
 def main():
     global LEVEL0
-    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 '분석 by PIAPIA' 시트용)")
+    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 '피아피아 제안' 시트용)")
     ap.add_argument("data"); ap.add_argument("--truth", help="생성 샘플의 정답표(truth.csv) — 혼동표를 출력")
     ap.add_argument("--window", type=int, default=0, help="패턴 평활 창(홀수). 기본 = 타일 크기")
     ap.add_argument("--level0", choices=[lid for lid, _, _ in LEVELS], default=LEVEL0,
@@ -382,7 +382,7 @@ def main():
         else:
             print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
     p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", sig1(M, R, keys, levels, factor, int(len(ia)), h))
-    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 '분석 by PIAPIA' 시트가 들어감")
+    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 '피아피아 제안' 시트가 들어감")
     if T:
         tt = np.array([T[k]["tier"] or "none" for k in keys]); VS = ("강함", "유의", "경계", "없음", "불가")
         print("\n정답표와 비교(행 = 심은 세기, 열 = 판정)\n" + f"{'':8s}{'n':>6s}" + "".join(f"{x:>6s}" for x in VS))

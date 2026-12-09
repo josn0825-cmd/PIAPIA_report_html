@@ -47,7 +47,7 @@ class HtmlComposer:
     def __init__(self, assets, loader: LoaderStrategy, filler: SlotFiller, decorators: Sequence[DocumentDecorator] = (),
                  pages_renderer=None, sig_renderer=None):
         """assets = get(name) -> str 를 가진 틀 묶음(AssetBundle). pages_renderer = body(body, model) -> str.
-        sig_renderer = body(body, template) -> str (시트 "분석 by PIAPIA" 넣기)."""
+        sig_renderer = body(body, template) -> str (시트 "피아피아 제안" 넣기)."""
         self.assets, self.loader, self.filler, self.decorators = assets, loader, filler, tuple(decorators)
         self.pages_renderer, self.sig_renderer = pages_renderer, sig_renderer
 
