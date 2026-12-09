@@ -1138,8 +1138,9 @@
     var plot = !!PlotToolbar.PLOT_TABS[dstate.tab], dis = !(plot || dstate.tab === "grids");
     box.hidden = false;
     var dm = this.mode, nEx = excl.total(), nSel = selection.count();
-    var hlOn = dm === "hl" || dm === "hlg", exOn = plot && (dm === "ex1" || dm === "exg");
-    var hlFace = hlOn ? dm : (this.hlLast || "hl"), exFace = exOn ? dm : (this.exLast || "ex1");
+    var exOn = plot && (dm === "ex1" || dm === "exg"), exAsHl = !plot && (dm === "ex1" || dm === "exg");   // 제외가 없는 탭(그리드)에서 제외 모드 = 단일 강조로 동작(BrushController) → 강조로 보임
+    var hlOn = dm === "hl" || dm === "hlg" || exAsHl;
+    var hlFace = exAsHl ? "hl" : hlOn ? dm : (this.hlLast || "hl"), exFace = exOn ? dm : (this.exLast || "ex1");
     box.innerHTML = '<span class="dmode" role="group" aria-label="드래그 박스">' + this.iconBtn("none", 'role="radio" aria-checked="' + (dm === "none") + '"' + (dis ? " disabled" : ""), null, "nonebtn") +
       this.split("hl", "hlm", hlFace, hlOn, this.openGrp === "hl", dis, "강조") + this.split("ex", "ex", exFace, exOn, this.openGrp === "ex", dis || !plot, "제외") + "</span>" +
       '<span class="tsep" aria-hidden="true"></span>' +
