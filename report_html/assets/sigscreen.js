@@ -59,7 +59,7 @@
   var M = null, S = null, NM = 0, NC = 5, KEYS = [], KEYL = [], COMP = [], CI = {}, CN = CNAME, STRONG = 2.5, MIN_N = 30, GA = "gA", GB = "gB";
   var LV = {}, LVIDS = [], L0 = "", CACHE = {}, DWIN = 7;
   var FAMI = null, FAMN = null, FAMTOT = null;
-  var MUST = null, NMUST = 0;                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
+  var MUST = null, NMUST = 0, NREST = 0;                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
 
   /* ================= 수 · 글자 ================= */
   function num(x) { return x == null ? NaN : x; }
@@ -97,7 +97,8 @@
       MU.keys.forEach(function (k) { var n = at[String(k)]; if (n != null && !MUST[n]) { MUST[n] = 1; NMUST++; } });
       if (!NMUST) MUST = null;
     }
-    level(L0);                                                  // 대시보드가 바로 쓰는 표준 단계만 미리(나머지는 시트가 고를 때)
+    var L00 = level(L0);                                        // 대시보드가 바로 쓰는 표준 단계만 미리(나머지는 시트가 고를 때)
+    NREST = 0; if (MUST) for (var r = 0; r < NM; r++) if (!MUST[r] && !L00.rec[r]) NREST++;   // 3 그 외(필수 · 제안 밖)가 비면 단계 3 없음
     return null;
   }
 
@@ -246,7 +247,7 @@
     n: NM, keys: KEYS, comp: COMP, cn: CN, L0: L0, ids: LVIDS, lv: LV, level: level, VI: VI, times: times,
     why: whyText, badgeText: badgeText, lineEl: lineEl, cells: cells, lineText: lineText, says: says, meters: meters, panelEl: panelEl,
     dsmooth: dsmooth, dbin: dbin, dwin: DWIN,                  // 차이 맵(분석 시트 B DIFF 맵도 이것으로 그림)
-    star: star, must: function (i) { return !!(MUST && MUST[i]); }   // 분석 시트 카드: ★ = PIAPIA 추천 · 필수 여부
+    star: star, must: function (i) { return !!(MUST && MUST[i]); }, rec: function (i) { return !!level(L0).rec[i]; }   // 분석 시트 카드: ★ = PIAPIA 추천 · 필수 여부
   };
 
   /* ================= 시트 상태 ================= */
@@ -342,21 +343,21 @@
 
   /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(PIAPIA 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
-     필수 목록(must.js)이 없으면 2 = 분석(전체 ITEM), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
+     필수 목록(must.js)이 없으면 2 = 분석(제안 외 ITEM 전체), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
     var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 제안 = 강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개" },
-      { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "전체 ITEM — 분석 시트" }];
-    if (MUST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
+      { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "제안 외 ITEM 전체 — 분석 시트" }];
+    if (MUST && NREST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
     for (var i = 0; i < NM; i++) {
       var s = stOf(i); if (s !== "pending") tot[s]++;
-      var hit = [!!J.rec[i], MUST ? !!MUST[i] : true, MUST ? !MUST[i] : false];
+      var rc = !!J.rec[i], hit = [rc, !rc && (MUST ? !!MUST[i] : true), !rc && MUST ? !MUST[i] : false];   // 2 · 3 = 제안 밖(2026-12-10: 1 과 겹치지 않게 — 필수 목록이 없으면 2 = 제안 외 전체)
       for (var n = 0; n < o.length; n++) if (hit[n]) { o[n].n++; if (s === "check") o[n].ck++; else if (s === "pass") o[n].ps++; }
     }
     o.forEach(function (g, n) { g.num = n + 1; g.done = g.ck + g.ps; g.left = g.n - g.done; g.fin = !g.res && g.left === 0; });   // 1 추천 = 처음부터 기본 CHECK → 진행 · 완료 없이 결과만
     o.tot = tot; return o;
   }
-  function curStage(where) { return where === "sum" ? -1 : where === "sig" ? 0 : MUST && st.sc === "rest" ? 2 : 1; }
+  function curStage(where) { return where === "sum" ? -1 : where === "sig" ? 0 : MUST && NREST && st.sc === "rest" ? 2 : 1; }
   function fmtN(n) { return n.toLocaleString("en-US"); }
   function drawRail(host, where) {
     if (!host) return; host.textContent = "";
@@ -429,7 +430,8 @@
     var G = stages(), g = G[0], cnt = J.cnt;
     c.innerHTML = ""; var t = el("div", "t");
     t.appendChild(el("span", "k", "다음 단계")); var b = el("b"); b.appendChild(el("span", "num", "1")); b.appendChild(document.createTextNode(" PIAPIA 제안")); t.appendChild(b);
-    t.appendChild(el("span", "d", "제안 " + fmtN(g.n) + "개 · 강한 차이 " + fmtN(cnt[4]) + " · 차이 있음 " + fmtN(cnt[3]) + " — 자동 선별 결과를 먼저 확인"));
+    t.appendChild(el("span", "d", g.n ? "제안 " + fmtN(g.n) + "개 — 차이 있음 이상 " + fmtN(cnt[4] + cnt[3]) + "개 중 갈래마다 상위 " + REC_FAM + "개 · 자동 선별 결과를 먼저 확인"
+      : "제안된 ITEM 이 없습니다 — 2단계부터 직접 봅니다"));
     c.appendChild(t);
     var go = el("button", "go", "PIAPIA 제안 보기 →"); go.type = "button"; c.appendChild(go);
   }
@@ -544,7 +546,8 @@
   }
   function J0vd(k) { return level(L0).vd[k]; }
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
-    if (MUST && (st.sc === "rest" ? MUST[k] : !MUST[k])) return false;
+    if (level(L0).rec[k]) return false;                         // 제안 ITEM = 1단계(PIAPIA 제안 · Check +) — 2 · 3 단계는 제안 밖만
+    if (MUST && (st.sc === "rest" && NREST ? MUST[k] : !MUST[k])) return false;
     return st.rf !== "todo" || stOf(k) === "pending";
   }
   function rescope() { if (RK.dash && RK.dash.rescope) RK.dash.rescope(); }

@@ -1407,7 +1407,8 @@
   JudgeShortcut.isUndo = function (e) { return e.code === "KeyZ" && !e.shiftKey && !e.altKey; };   // Z · Ctrl+Z · Cmd+Z
   JudgeShortcut.MSG = {
     stay: function (name, s) { return name + ": " + StatusStore.LABEL[s] + " · Z 되돌리기"; },
-    move: function (name, s) { return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : s === "check" ? " → Check + 로 이동" : " → " + (($("#sec-analysis") || {}).dataset || {}).title + "으로 이동") + " · Z 되돌리기"; },
+    move: function (name, s, k) { var inSig = s === "pending" && k != null && RK.sig && RK.sig.rec && RK.sig.rec(k);   // 제안 ITEM 의 PENDING = 분석 시트 아님(PIAPIA 제안 목록에 남음, 2026-12-10)
+      return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : s === "check" ? " → Check + 로 이동" : inSig ? " → PIAPIA 제안 목록에 남음" : " → " + (($("#sec-analysis") || {}).dataset || {}).title + "으로 이동") + " · Z 되돌리기"; },
     undo: function (name, s) { return "되돌림: " + name + " → " + StatusStore.LABEL[s]; }
   };
   JudgeShortcut.prototype.handle = function (e, el) { var status = this.deps.status, history = this.deps.history, cursor = this.deps.cursor, toast = this.deps.toast, views = this.deps.views;
@@ -1416,7 +1417,7 @@
     this.deps.pace.mark();                                     // 연속 키 판정 중 = 묶음 도착에 따른 재정렬 미룸
     e.preventDefault(); var k = cursor.metricOf(ctx), changed = status.set(k, act);   // 동기: 이 안에서 Refresher 가 목록 재구성까지 끝냄
     cursor.advance(ctx);
-    if (changed) toast.show((!ctx.V.filter || ctx.V.filter(k) ? JudgeShortcut.MSG.stay : JudgeShortcut.MSG.move)(M.metrics[k].key, act));
+    if (changed) toast.show((!ctx.V.filter || ctx.V.filter(k) ? JudgeShortcut.MSG.stay : JudgeShortcut.MSG.move)(M.metrics[k].key, act, k));
     return true;
   };
   JudgeShortcut.prototype.undo = function (V) { var history = this.deps.history, toast = this.deps.toast, cursor = this.deps.cursor;   // V = 포커스를 옮길 뷰
