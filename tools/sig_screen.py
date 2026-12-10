@@ -356,6 +356,24 @@ def pick_rec(out, keys):
     return sorted(rec)
 
 
+def read_must(path, keys):
+    """must.js(window.SG_MUST = {"schema": "must-1", "keys": [...]}) → ITEM 마스크(없으면 None). 리포트에 없는 이름은 무시, 맞는 ITEM 이 없으면 None(전부 판정)."""
+    if not Path(path).is_file():
+        return None
+    t = Path(path).read_text(encoding="utf-8")
+    m = re.match(r'\s*window\.SG_MUST\s*=\s*(\{.*\})\s*;?\s*$', t, re.S) or re.match(r'\s*window\.SG_MUST\s*=\s*JSON\.parse\((".*")\)\s*;?\s*$', t, re.S)
+    if not m:
+        raise SystemExit(f"{path}: 형식이 window.SG_MUST = {{\"schema\": \"must-1\", \"keys\": [...]}}; 가 아님")
+    d = json.loads(m.group(1)); d = json.loads(d) if isinstance(d, str) else d
+    want = set(d.get("keys") or []); mask = np.array([k in want for k in keys])
+    if not mask.any():
+        print(f"판정 범위: must.js 에 리포트 ITEM 과 맞는 이름이 없음 — 전체 ITEM 을 판정"); return None
+    miss = len(want - set(keys))
+    if miss:
+        print(f"  must.js 의 {miss}개 이름은 리포트에 없어 무시")
+    return mask
+
+
 def write_js(path, name, obj):
     """window.<name> = {…}; 를 임시 파일에 쓴 뒤 바꿔 끼운다."""
     p = Path(path); tmp = p.with_name(p.name + ".tmp")
@@ -469,6 +487,7 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--default-check", action="store_true", help=f"기본 단계(--level0) 제안(강함+유의 중 갈래마다 상위 {REC_FAM}개) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
     g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
+    ap.add_argument("--all-items", action="store_true", help="data/must.js 가 있어도 전체 ITEM 을 판정(기본: 필수 목록이 있으면 그 ITEM 만 판정)")
     ap.add_argument("--frank", metavar="CSV", help="ML 상관 랭크(item, factor, score, rank — ITEM × 인자 전체 한 줄 순위). "
                     f"인자 지표가 ITEM 마다 순위 높은 인자 {FR_K}개를 봄. 형식 · 연결 방법은 이 파일 머리 설명 참고")
     ap.add_argument("--frank-method", metavar="이름", help="상관 랭크를 만든 방법 이름(화면 도움말에 표시, 기본 = CSV 파일 이름)")
@@ -504,17 +523,28 @@ def main():
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
     R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
     levels = [(lid, label, x, judge(R, x)) for lid, label, x in LEVELS]
+    scope = None if a.all_items else read_must(Path(a.data) / "must.js", keys)   # 필수 목록이 있으면 판정 = 그 ITEM 만(2026-12-10) — 기준 T 는 전체 ITEM 에서
+    if scope is not None:
+        for _, _, _, Jl in levels:
+            Jl["valid"] = Jl["valid"] & scope; Jl["verdict"] = np.where(scope, Jl["verdict"], "불가")
+            Jl["best"] = np.where(scope, Jl["best"], 0)
+        print(f"판정 범위: must.js 필수 ITEM {int(scope.sum())}/{len(keys)}개만 판정(나머지는 '판정 안 함') · 기준은 전체 ITEM 에서 · 전부 판정하려면 --all-items")
     J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]
     print(f"\rITEM {len(keys)}개 · 그룹당 {gs}/{rows - gs}행 · 같은 슬롯 짝 {len(ia)}개 · 평활 창 {h}×{h} · {time.time() - t0:.1f}s")
     print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + f"   적용 기준({LEVEL0}): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
     for lid, label, x, Jl in levels:
-        print(f"판정({label} ×{x:g}): " + " · ".join(f"{s} {int((Jl['verdict'] == s).sum())}" for s in ("강함", "유의", "경계", "없음", "불가")))
+        inn = scope if scope is not None else np.ones(len(keys), bool)
+        print(f"판정({label} ×{x:g}): " + " · ".join(f"{s} {int(((Jl['verdict'] == s) & inn).sum())}" for s in ("강함", "유의", "경계", "없음", "불가"))
+              + (f" · 판정 안 함 {int((~inn).sum())}" if scope is not None else ""))
     factor = (M["factors"][0].get("name") or M["factors"][0].get("key") or "구분인자 1") if M.get("factors") else None
 
     T = None
     if a.truth:
         T = {r["key"]: r for r in csv.DictReader(open(a.truth, encoding="utf-8"))}
-    out = sig1(M, R, keys, levels, factor, int(len(ia)), h, fr); rec_i = pick_rec(out, keys)
+    out = sig1(M, R, keys, levels, factor, int(len(ia)), h, fr)
+    if scope is not None:                                       # 판정 범위 = 필수 ITEM(리포트: 범위 밖 = '판정 안 함', PIAPIA 제안 시트에서 빠짐)
+        out["scope"] = dict(kind="must", n=int(scope.sum()), inn="".join("1" if b else "0" for b in scope))   # levels[].cnt 는 state 그대로(범위 밖 = 0 에 셈) — 리포트가 범위 안만 다시 셈
+    rec_i = pick_rec(out, keys)
     print(f"제안: 강함 + 유의 {int(((v == '강함') | (v == '유의')).sum())}개 중 갈래마다 상위 {REC_FAM}개 = {len(rec_i)}개")
     if a.default_check or a.clear_default_check:                # judge() 기본 = 표준(×1.0)
         rec = [keys[i] for i in rec_i] if a.default_check else []

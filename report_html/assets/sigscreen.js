@@ -59,7 +59,9 @@
   var M = null, S = null, NM = 0, NC = 5, KEYS = [], KEYL = [], COMP = [], CI = {}, CN = CNAME, STRONG = 2.5, MIN_N = 30, GA = "gA", GB = "gB";
   var LV = {}, LVIDS = [], L0 = "", CACHE = {}, DWIN = 7;
   var FAMI = null, FAMN = null, FAMTOT = null;
-  var MUST = null, NMUST = 0, NREST = 0;                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
+  var MUST = null, NMUST = 0, NREST = 0, SCOPE = null;          // SCOPE = sig.js 판정 범위(없으면 전체) — 밖 = '판정 안 함'
+  function inScope(i) { return !SCOPE || !!SCOPE[i]; }
+  var OUT_LAB = "판정 안 함", OUT_TIP = "판정 안 함 — 필수 ITEM 이 아니라 PIAPIA 판정 범위 밖";                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
 
   /* ================= 수 · 글자 ================= */
   function num(x) { return x == null ? NaN : x; }
@@ -69,7 +71,8 @@
     var d = Math.max(0, n - 1 - Math.floor(Math.log10(a))); return x.toLocaleString("en-US", { maximumFractionDigits: Math.min(d, 9) });
   }
   function sgn(x, d) { return (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d == null ? 2 : d); }
-  function pct(n) { return (NM ? n / NM * 100 : 0).toFixed(1) + "%"; }
+  function nIn() { if (!SCOPE) return NM; var c = 0; for (var i = 0; i < NM; i++) c += SCOPE[i]; return c; }   // 판정한 ITEM 수
+  function pct(n) { var d = nIn(); return (d ? n / d * 100 : 0).toFixed(1) + "%"; }
   function unit(c, x, d) { if (x == null || !isFinite(x)) return "–"; return c === "S" ? "×" + Math.exp(x).toFixed(d == null ? 3 : d) : c === "T" ? (x * 100).toFixed(d == null ? 2 : d - 1) + "%p" : x.toFixed(d == null ? 3 : d) + "σ"; }
   function fl(x, d) { var k = Math.pow(10, d); return (Math.floor(x * k + 1e-9) / k).toFixed(d); }   // 기준 배수는 내림(0.996배를 "1.0배"로 보이지 않게)
   function times(x, d) { return x == null || !isFinite(x) ? "–" : fl(x, d == null ? 2 : d) + "배"; }
@@ -83,7 +86,9 @@
     if (!M || S.schema !== "sig-1") return "선별 결과의 형식이 이 리포트와 다릅니다 (sig.js schema " + (S && S.schema) + ", 기대 sig-1).";
     if (S.created !== M.created || S.n !== M.metrics.length || M.partitions.length !== 1 || (M.groups || []).length !== 2)
       return "선별 결과(sig.js)가 지금 데이터와 짝이 맞지 않습니다 — 데이터를 다시 만든 뒤 선별 도구(tools/sig_screen.py)를 다시 돌리지 않았을 수 있습니다. 도구를 다시 돌리면 리포트를 다시 만들지 않아도 반영됩니다.";
-    NM = S.n; KEYS = M.metrics.map(function (m) { return String(m.key); }); KEYL = KEYS.map(function (k) { return k.toLowerCase(); });
+    NM = S.n; SCOPE = null;
+    if (S.scope && typeof S.scope.inn === "string" && S.scope.inn.length === S.n) { SCOPE = new Uint8Array(NM); for (var z = 0; z < NM; z++) SCOPE[z] = S.scope.inn.charCodeAt(z) === 49 ? 1 : 0; }   // 판정 범위(필수 목록, 2026-12-10)
+    KEYS = M.metrics.map(function (m) { return String(m.key); }); KEYL = KEYS.map(function (k) { return k.toLowerCase(); });
     COMP = S.comp; NC = COMP.length; COMP.forEach(function (c, n) { CI[c] = n; }); CN = Object.assign({}, CNAME, S.name || {});
     STRONG = S.rule && +S.rule.STRONG > 1 ? +S.rule.STRONG : 2.5; MIN_N = S.rule && S.rule.MIN_N != null ? S.rule.MIN_N : 30;
     GA = gname(M.groups[0], "gA"); GB = gname(M.groups[1], "gB"); DWIN = Math.max(1, +S.window || 7);
@@ -114,11 +119,11 @@
         var r = lo == null ? 0 : lo / T[c]; if (r > b) { b = r; w = c; }
         var re = e == null ? 0 : Math.abs(e) / T[c]; if (re > eb) { eb = re; wn = c; }
       }
-      vd[i] = m; cnt[m]++;
+      vd[i] = m; if (inScope(i)) cnt[m]++;
       if (m) { best[i] = b; est[i] = eb; why[i] = b > 0 ? w : wn; } else why[i] = "";
     }
     var want = LV[id].cnt, keys = ["na", "none", "border", "sig", "strong"];
-    if (want && keys.some(function (k, n) { return want[k] !== cnt[n]; }) && window.console) console.warn("[sigscreen] " + id + " 개수가 데이터 cnt 와 다름", cnt, want);
+    if (want && !SCOPE && keys.some(function (k, n) { return want[k] !== cnt[n]; }) && window.console) console.warn("[sigscreen] " + id + " 개수가 데이터 cnt 와 다름", cnt, want);
     // 유의차 큰 순 = 판정(강함 → … → 불가) → 확실한 최소 배수 → 추정 배수 → 이름. rank = 1부터, 판정 불가 = 0
     var o = []; for (i = 0; i < NM; i++) o.push(i);
     o.sort(function (a, b) { return vd[b] - vd[a] || best[b] - best[a] || est[b] - est[a] || byKey(a, b); });
@@ -180,12 +185,13 @@
     if (v === 2) return L.est[i] > 0 || L.best[i] > 0 ? " · " + CN[L.why[i]] : "";
     return "";
   }
-  function badgeText(i, L) { return VI[L.vd[i]].lab + badgeRest(i, L); }
-  function lineText(i, L) { var w = whyText(i, L); return VI[L.vd[i]].lab + (w ? " · " + w : ""); }
+  function badgeText(i, L) { return inScope(i) ? VI[L.vd[i]].lab + badgeRest(i, L) : OUT_LAB; }
+  function lineText(i, L) { if (!inScope(i)) return OUT_TIP; var w = whyText(i, L); return VI[L.vd[i]].lab + (w ? " · " + w : ""); }
   function icon(v) { var ic = el("span", "sg-ic"); ic.innerHTML = VI[v].ic; ic.style.color = "var(" + VI[v].v + ")"; ic.setAttribute("aria-hidden", "true"); return ic; }
   function vbadge(v) { var b = el("span", "sg-vb"); b.appendChild(icon(v)); b.appendChild(document.createTextNode(VI[v].lab)); return b; }
   function lineEl(i, L) {                                       // ① 판정 한 줄 요소: 아이콘 + 판정(굵게) + 지표 이름
     var f = document.createDocumentFragment(), v = L.vd[i];
+    if (!inScope(i)) { var o = el("span", "sg-out", OUT_LAB); o.title = OUT_TIP; f.appendChild(o); return f; }
     f.appendChild(icon(v)); f.appendChild(el("b", null, VI[v].lab)); var r = badgeRest(i, L); if (r) f.appendChild(document.createTextNode(r));
     return f;
   }
@@ -227,6 +233,7 @@
     return f;
   }
   function panelEl(i, L) {                                      // ⑥ B 판정 탭 카드 본문: ① 줄은 카드가 따로 — 문장(최대 2) + 막대
+    if (!inScope(i)) { var fo = document.createDocumentFragment(); fo.appendChild(el("p", "sg-outp", "필수 ITEM 이 아니라 PIAPIA 판정을 하지 않았습니다.")); return fo; }
     var f = document.createDocumentFragment(), ul = el("ul", "sgb-says");
     var SS = says(i, L), v = L.vd[i];                            // 2026-12-09: 경계 · 차이 없음 = 카드마다 같은 문장 → 한 줄 요약, 긴 문장은 도움말
     if ((v === 1 || v === 2) && SS.length) {
@@ -309,7 +316,7 @@
     host._sync = function () { $$("button", host).forEach(function (b) { b.setAttribute("aria-pressed", String(String(get()) === b.dataset.v)); }); };
   }
   function match(i) {
-    var v = J.vd[i];
+    var v = J.vd[i]; if (!inScope(i)) return false;            // 판정 범위 밖 ITEM 은 PIAPIA 제안 시트에 없음
     if (st.q) { if (KEYL[i].indexOf(st.q) < 0) return false; }
     else if (st.vf === "rec" ? !J.rec[i] : st.vf !== "all" && v !== +st.vf) return false;
     if (st.cf) { if (!v) return false; return v >= 3 ? cstate(i, st.cf, J) >= 3 : J.why[i] === st.cf; }
@@ -329,7 +336,7 @@
     }
     tile("rec", "제안", J.nrec, true);
     [4, 3, 2, 1, 0].forEach(function (v) { tile(String(v), VI[v].lab, J.cnt[v], false, v); });
-    tile("all", "전체", NM, false);
+    tile("all", SCOPE ? "필수 전체" : "전체", nIn(), false);
   }
   function basisTip(id) {                                      // 민감도 버튼 툴팁: 그 단계의 기준 · (기본 단계면) 리포트 기본 CHECK
     var lv = LV[id], s = lv.label + " — 실무 기준 ×" + lv.x + "\n";
@@ -598,7 +605,7 @@
     return r;
   }
   function cells(i, L) {                                        // 지표 5칸(L S T P F) — 칸 색 = 그 지표 판정(0–4), 글자 = 지표 머리글자
-    var w = el("span", "sg-cells"); w.setAttribute("aria-hidden", "true");
+    var w = el("span", "sg-cells"); w.setAttribute("aria-hidden", "true"); if (!inScope(i)) return w;   // 판정 범위 밖 = 칸 없음
     COMP.forEach(function (c) { var d = L.vd[i] ? cstate(i, c, L) : 0, k = cico(c, "c" + d); k.title = CN[c] + " · " + VI[d].lab; w.appendChild(k); });
     return w;
   }
@@ -1047,6 +1054,7 @@
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = ""; meta.classList.add("sg-mpills");
     meta.appendChild(el("span", null, "ITEM " + NM.toLocaleString("en-US")));
+    if (SCOPE) { var sp = el("span", "sg-scope", "판정 = 필수 " + nIn().toLocaleString("en-US")); sp.title = "must.js 필수 ITEM 만 판정 — 나머지 " + (NM - nIn()).toLocaleString("en-US") + "개는 '판정 안 함'(선별 도구 --all-items 로 전체 판정)"; meta.appendChild(sp); }
     // 짝(같은 슬롯 짝 수) 알약은 2026-12-10 뺌 — 수는 머리 도움말(meta.title)에만
     if (!$("#sg-grp")) {
       var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
