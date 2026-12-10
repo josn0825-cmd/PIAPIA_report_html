@@ -667,3 +667,20 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-ftag { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
   margin-left: 5px; padding: 0 6px; line-height: 17px; border-radius: 999px; background: var(--bg-hover, var(--panel)); border: 1px solid var(--line);
   color: var(--muted); font-size: 11px; font-weight: 500; font-family: var(--font-mono, ui-monospace, monospace); }
+
+/* 2026-12-10 PIAPIA 제안 목록: 검토 열 = 누르는 판정 버튼(▾) + 고르기 칸(PENDING · CHECK · PASS, 단축키 표시) */
+.sg-page .sg-lcols, .sg-page .sg-row { grid-template-columns: 12px minmax(0, 1fr) 92px 120px 78px; }
+.sg-page .sg-row .st .badge, .sg-page .sg-row .st .badge.none { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 74px; height: 24px; padding: 0 4px 0 8px;
+  font: inherit; font-size: 10px; font-weight: 700; letter-spacing: .02em; cursor: pointer; transition: filter .12s, box-shadow .12s; }
+.sg-page .sg-row .st .badge .bc { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .75; flex: none; }
+.sg-page .sg-row .st .badge:hover { filter: brightness(1.06); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.sg-page .sg-row .st .badge.none { background: var(--panel, var(--bg)); color: var(--muted); border: 1px solid var(--line); }
+.sg-page .sg-row .st .badge.none:hover { color: var(--fg); border-color: var(--accent); }
+.sg-pick { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 150px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(30, 20, 10, .14), 0 2px 6px rgba(30, 20, 10, .08); }
+.sg-pk { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sg-pk:hover, .sg-pk:focus-visible { background: var(--bg-hover, color-mix(in srgb, var(--fg) 6%, transparent)); outline: none; }
+.sg-pk.cur { font-weight: 700; }
+.sg-pk .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--muted); flex: none; }
+.sg-pk.check .dot { background: var(--warn); } .sg-pk.pass .dot { background: var(--ok); }
+.sg-pk .lb { flex: 1; }
+.sg-pk .kk { font-style: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 16px; }

@@ -7,7 +7,7 @@
                     판정은 민감도 3단계(엄격 ×1.6 · 표준 ×1 · 민감 ×0.6) 모두 여기서 계산해 넣는다(리포트에는 판정 규칙이 없다).
                     리포트를 다시 만들면 분석 시트 바로 앞에 시트 "PIAPIA 제안"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
 --default-check 를 주면 data 폴더의 manifest.js 도 고친다:
-    표준 민감도에서 추천(강함 + 유의)인 ITEM 을 status0 = "check" 로 기록한다. status0 은 리포트의 빌드 초기 판정이라
+    표준 민감도에서 제안(강함 + 유의 중 갈래 — 이름 앞 3토큰 — 마다 유의차 큰 순 상위 3개)인 ITEM 을 status0 = "check" 로 기록한다. status0 은 리포트의 빌드 초기 판정이라
     대시보드는 브라우저에 저장된 판정이 없는 ITEM 을 CHECK 로 보여 준다(분석 · Check + · 요약 개수). 엔지니어가 바꾼 판정이 항상 우선.
     html 은 다시 만들 필요 없다(열 때 manifest.js 를 읽는다). 이미 status0 에 있던 ITEM(데이터 쪽이 정한 초기 판정)은 그대로 두고,
     이 도구가 쓴 키는 status0_auto 에 적어 두었다가 다시 돌릴 때 바꿔 쓴다. --clear-default-check = 이 도구가 쓴 것만 지움.
@@ -51,6 +51,7 @@ NAME = dict(L="수준", S="산포", T="꼬리", P="패턴", F="인자")
 T0 = dict(L=0.30, S=round(math.log(1.25), 4), T=0.015, P=0.20, F=0.70)      # '차이 있음' 실무 기준
 STRONG, K, K_EQ, KB, MIN_N, K_TAIL = 2.5, 3.0, 2.0, 3.0, 30, 4.0
 FR_K = 3                                                                       # 상관 랭크에서 ITEM 마다 볼 인자 수
+REC_FAM = 3                                                                    # 제안 = 강함 + 유의 중 갈래(family)마다 유의차 큰 순 상위 몇 개(리포트 sigscreen.js REC_FAM 과 같게)
 C_HUB = 2.0
 _Phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
 _phi = lambda x: math.exp(-x * x / 2) / math.sqrt(2 * math.pi)
@@ -327,6 +328,34 @@ def sig1(M, R, keys, levels, factor, pairs, window, fr=None):
     return out
 
 
+def rec_of(out):
+    """제안(= 리포트 'PIAPIA 제안' · 기본 CHECK) ITEM 번호. 판정 ≥ 유의 중 갈래마다 유의차 큰 순 상위 REC_FAM 개.
+    순서 = 판정 → 확실한 최소 배수(lo/T 최대) → 추정 배수(|e|/T 최대) → 이름 → 번호. sig.js 에 쓴 값(반올림 뒤)으로 계산해 리포트와 똑같이 고른다."""
+    lv = next(L for L in out["levels"] if L["id"] == out["level0"]); T = lv["T"]; st = out["state"][out["level0"]]; nc = len(COMP)
+    keys_n = out["n"]; rows = []
+    for i in range(keys_n):
+        vd = max(int(ch) for ch in st[nc * i:nc * i + nc]); b = eb = 0.0
+        if vd:
+            for c in COMP:
+                lo, e = out["lo"][c][i], out["e"][c][i]
+                r = 0.0 if lo is None else lo / T[c]; b = max(b, r)
+                re_ = 0.0 if e is None else abs(e) / T[c]; eb = max(eb, re_)
+        rows.append((vd, b, eb, i))
+    return rows
+
+
+def pick_rec(out, keys):
+    rows = rec_of(out); fam = out["fam"]["idx"]
+    order = sorted(range(len(rows)), key=lambda i: (-rows[i][0], -rows[i][1], -rows[i][2], keys[i], i))
+    per, rec = {}, []
+    for i in order:
+        if rows[i][0] < 3:
+            break
+        if per.get(fam[i], 0) < REC_FAM:
+            per[fam[i]] = per.get(fam[i], 0) + 1; rec.append(i)
+    return sorted(rec)
+
+
 def write_js(path, name, obj):
     """window.<name> = {…}; 를 임시 파일에 쓴 뒤 바꿔 끼운다."""
     p = Path(path); tmp = p.with_name(p.name + ".tmp")
@@ -335,7 +364,7 @@ def write_js(path, name, obj):
     return p
 
 
-AUTO_RULE = "표준(×1.0) 강함+유의"
+AUTO_RULE = "표준(×1.0) 강함+유의 · 갈래마다 상위 3"
 _MAN_PARSE = re.compile(r'^(\s*window\.MX_MANIFEST\s*=\s*)JSON\.parse\((".*")\)(\s*;?\s*)$', re.S)
 _MAN_LITERAL = re.compile(r'^(\s*window\.MX_MANIFEST\s*=\s*)(\{.*\})(\s*;?\s*)$', re.S)
 
@@ -438,7 +467,7 @@ def main():
     ap.add_argument("--level0", choices=[lid for lid, _, _ in LEVELS], default=LEVEL0,
                     help="리포트가 쓰는 선별 기준(화면 추천 · 기본 CHECK): " + " · ".join(f"{lid} = {lab} ×{x:g}" for lid, lab, x in LEVELS) + f" (기본 {LEVEL0})")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--default-check", action="store_true", help="기본 단계(--level0) 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
+    g.add_argument("--default-check", action="store_true", help=f"기본 단계(--level0) 제안(강함+유의 중 갈래마다 상위 {REC_FAM}개) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
     g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
     ap.add_argument("--frank", metavar="CSV", help="ML 상관 랭크(item, factor, score, rank — ITEM × 인자 전체 한 줄 순위). "
                     f"인자 지표가 ITEM 마다 순위 높은 인자 {FR_K}개를 봄. 형식 · 연결 방법은 이 파일 머리 설명 참고")
@@ -485,8 +514,10 @@ def main():
     T = None
     if a.truth:
         T = {r["key"]: r for r in csv.DictReader(open(a.truth, encoding="utf-8"))}
+    out = sig1(M, R, keys, levels, factor, int(len(ia)), h, fr); rec_i = pick_rec(out, keys)
+    print(f"제안: 강함 + 유의 {int(((v == '강함') | (v == '유의')).sum())}개 중 갈래마다 상위 {REC_FAM}개 = {len(rec_i)}개")
     if a.default_check or a.clear_default_check:                # judge() 기본 = 표준(×1.0)
-        rec = [keys[i] for i in np.flatnonzero((v == "강함") | (v == "유의"))] if a.default_check else []
+        rec = [keys[i] for i in rec_i] if a.default_check else []
         n_add, n_kept = default_check(a.data, rec)
         if a.default_check:
             print(f"기본 CHECK: 추천 {len(rec)}개 → manifest.js status0 에 {n_add}개 기록"
@@ -494,7 +525,7 @@ def main():
                   + " · html 은 다시 만들 필요 없음 · 브라우저에 저장된 판정이 우선")
         else:
             print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
-    p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", sig1(M, R, keys, levels, factor, int(len(ia)), h, fr))
+    p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", out)
     print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 'PIAPIA 제안' 시트가 들어감")
     if T:
         tt = np.array([T[k]["tier"] or "none" for k in keys]); VS = ("강함", "유의", "경계", "없음", "불가")
