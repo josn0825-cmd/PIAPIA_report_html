@@ -31,7 +31,7 @@ ITEM_NUM = ("sw", "medA", "medB", "sA", "sB", "dL", "psup", "cA", "cB")   # ITEM
 ITEM_INT = ("nA", "nB", "nP", "ptype", "psign")                    # ITEM 별 정수
 REQUIRED = frozenset(("schema", "created", "n", "keys_sha", "comp", "rule", "levels", "level0", "state", "e", "lo", "hi")
                      + ITEM_NUM + ITEM_INT)
-OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam"))
+OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank"))   # frank = 상관 랭크로 고른 인자(선택)
 LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -231,6 +231,17 @@ class SigAnalyzer:
         for f in ITEM_NUM + ITEM_INT:
             if not isinstance(d[f], list):
                 bad(f"{f} 는 배열이어야 함")
+        fr = d.get("frank")                           # {method, k, n, factors: [이름…], top: ITEM 별 [[인자 번호, 순위, 점수, 기울기 차] …], sel: ITEM 별 고른 후보 번호(-1 없음)}
+        if fr is not None:
+            ok = (isinstance(fr, dict) and isinstance(fr.get("factors"), list) and all(isinstance(x, str) for x in fr["factors"])
+                  and isinstance(fr.get("top"), list) and isinstance(fr.get("sel"), list) and _int(d["n"])
+                  and len(fr["top"]) == d["n"] and len(fr["sel"]) == d["n"])
+            if ok:
+                nf = len(fr["factors"])
+                ok = all(isinstance(t, list) and all(isinstance(q, list) and len(q) == 4 and _int(q[0]) and 0 <= q[0] < nf for q in t) for t in fr["top"]) \
+                    and all(_int(j) and -1 <= j < len(t) for j, t in zip(fr["sel"], fr["top"]))
+            if not ok:
+                bad("frank 은 {factors: [인자 이름…], top: ITEM 별 [[인자 번호, 순위, 점수, 기울기 차] …], sel: ITEM 별 고른 후보 번호} 이어야 함(ITEM 수 n 과 길이가 같게)")
         fam = d.get("fam")
         if fam is not None and not (isinstance(fam, dict) and isinstance(fam.get("names"), list) and isinstance(fam.get("idx"), list)):
             bad("fam 은 {names: [계열 이름…], idx: [ITEM 별 계열 번호…]} 이어야 함")

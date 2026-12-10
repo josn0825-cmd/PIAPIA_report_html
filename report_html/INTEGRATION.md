@@ -515,3 +515,15 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 
 - 저장소 `PIAPIA_report_html` 의 `tools/sig_screen.py <data 폴더> [--level0 strict|std|loose] [--default-check]`(numpy, 모듈 밖)가 `data/sig.js` 를 씁니다. 사내 파이프라인에 넣을 때는 11.1 · 11.2 계약만 지키면 됩니다.
 - `--default-check` = 기본 단계 추천을 manifest `status0` 에 `"check"` 로 기록(6장). 데이터 쪽이 이미 정한 `status0` 는 건드리지 않습니다.
+- **상관 랭크 연결(`--frank`, 선택) — 2026-12-10.** 사내 ML 상관도 분석(모든 ITEM × 모든 구분인자, 전체 한 줄 순위)의 결과를 인자 지표에 씁니다.
+  1. 결과를 CSV 한 장으로 저장: UTF-8, 머리줄 `item,factor,score,rank`(열 순서 무관 · 다른 열 무시).
+     `item` = manifest `metrics[].key`(글자까지 같게) · `factor` = manifest `factors[].name`(없으면 `key`, 분석 시트 '구분인자' 목록의 이름) ·
+     `score` = 부호 있는 상관 점수(+ 같은 방향 · − 반대) · `rank` = ITEM × 인자 전체 한 줄 순위(1 = 가장 강함, 동순위 허용).
+  2. 선별 도구에 경로를 줍니다: `python tools/sig_screen.py <data 폴더> --frank <CSV> [--frank-method "모델 이름"]`.
+     ITEM 마다 순위가 높은 인자 **3개**(`FR_K`)를 골라 gA · gB 기울기 차(× 인자 범위 ÷ σ)를 재고, 가장 확실한 것(|크기| − 3·표준오차 최대)을 그 ITEM 의 인자 값으로 씁니다.
+     후보가 여럿이면 표준오차를 다중 비교만큼 늘립니다(단측 꼬리 확률 ÷ 후보 수, 3개면 ×1.11). 점수 부호는 판정에 쓰지 않고 근거 문장에만 씁니다.
+     CSV 에 없는 ITEM · 모르는 이름 · 숫자가 아닌 행은 무시하고 개수를 출력, 랭크가 없는 ITEM 은 구분인자 1번을 봅니다.
+  3. 결과는 `data/sig.js` 의 `frank`(`factors` · ITEM 별 후보 `[인자 번호, 순위, 점수, 기울기 차]` · 고른 후보 `sel`)에 들어갑니다.
+     리포트는 다시 만들 필요 없음(열 때 sig.js 를 읽음). ML 분석을 다시 돌렸으면 이 도구만 다시 돌립니다. CSV 를 주지 않으면 이전과 같은 결과(구분인자 1번).
+  4. 화면: PIAPIA 제안 카드 · 근거 · 요약 표에서 인자 지표 이름이 `인자 c4` 처럼 고른 인자와 함께 보이고, 도움말에 순위 · 점수 · 방향 · 후보 3개의 기울기 차가 나옵니다.
+     sig.js 검사: `frank` 형식이 틀리면 오류 `sig-schema`(ITEM 수 · 인자 번호 범위 · 고른 후보 번호).

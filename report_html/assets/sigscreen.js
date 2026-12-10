@@ -137,20 +137,33 @@
     if (c === "S") return ["×" + Math.exp(Math.abs(e)).toFixed(2), (e >= 0 ? GA : GB) + " 가 더 퍼짐"];
     if (c === "T") return [sgn(e * 100, 1) + "%p", "튀는 슬롯 " + GA + " " + Math.round(num(S.cA[i])) + " · " + GB + " " + Math.round(num(S.cB[i]))];
     if (c === "P") return [e.toFixed(2) + "σ", PTYPE[S.ptype[i]] || ""];
-    return [sgn(e) + "σ", (S.factor || "인자") + " 범위 전체에서"];
+    var f = frOf(i); return [sgn(e) + "σ", f ? f.name + " · 랭크 " + fmtN0(f.rank) + "위" : (S.factor || "인자") + " 범위 전체에서"];
   }
+  /* 2026-12-10 상관 랭크(sig.js frank, 선택): 인자 지표가 ITEM 마다 고른 구분인자 — 이름 · 순위 · 점수(부호) · 후보 */
+  function frOf(i) {
+    var R = S.frank; if (!R || !R.top || !R.top[i]) return null; var j = R.sel[i]; if (!(j >= 0)) return null;
+    var q = R.top[i][j]; return { name: R.factors[q[0]], rank: q[1], score: q[2], e: q[3], all: R.top[i], method: R.method || "상관 랭크" };
+  }
+  function cn(c, i) { var f = c === "F" && i != null ? frOf(i) : null; return CN[c] + (f ? " " + f.name : ""); }   // 지표 이름(인자 = 고른 인자 이름 붙임)
+  function frTxt(f) {
+    if (!f) return "";
+    var dir = f.score > 0 ? "인자가 커질수록 값이 커지는 관계" : f.score < 0 ? "인자가 커질수록 값이 작아지는 관계" : "방향 없음";
+    var cands = f.all.map(function (q) { return S.frank.factors[q[0]] + " " + (q[3] == null ? "–" : Math.abs(q[3]).toFixed(2) + "σ") + " (" + fmtN0(q[1]) + "위)"; }).join(" · ");
+    return " · " + f.method + " " + fmtN0(f.rank) + "위, 점수 " + (f.score > 0 ? "+" : "") + f.score + "(" + dir + ") · 볼 인자 후보: " + cands;
+  }
+  function fmtN0(x) { return x == null ? "–" : Math.round(x).toLocaleString("en-US"); }
   function say(c, i) {
     var e = num(S.e[c][i]);
     if (c === "L") return GA + " 가 " + GB + " 보다 전체적으로 " + (e >= 0 ? "높음" : "낮음") + " — " + fmt(Math.abs(num(S.dL[i])), 3) + " (" + Math.abs(e).toFixed(2) + "σ), 슬롯의 " + Math.round(num(S.psup[i]) * 100) + "%에서 " + GA + " > " + GB;
     if (c === "S") return (e >= 0 ? GA : GB) + " 의 산포가 " + (e >= 0 ? GB : GA) + " 의 " + Math.exp(Math.abs(e)).toFixed(2) + "배";
     if (c === "T") return "튀는 슬롯이 " + (e >= 0 ? GA : GB) + " 쪽에 더 많음 — " + GA + " " + Math.round(num(S.cA[i])) + "개 · " + GB + " " + Math.round(num(S.cB[i])) + "개 (" + (Math.abs(e) * 100).toFixed(1) + "%p)";
     if (c === "P") return "두 그룹의 맵 모양이 다름 — " + (PTYPE[S.ptype[i]] || "패턴") + ", 굴곡 크기 " + e.toFixed(2) + "σ";
-    return (S.factor || "구분인자") + " 에 대한 기울기가 다름 — 인자 범위 전체에서 " + Math.abs(e).toFixed(2) + "σ 벌어짐";
+    var f = frOf(i); return (f ? f.name : S.factor || "구분인자") + " 에 대한 기울기가 다름 — 인자 범위 전체에서 " + Math.abs(e).toFixed(2) + "σ 벌어짐" + frTxt(f);
   }
   function whyText(i, L) {                                      // 사유 글(수치 있음) — 시트 목록 · ① 도움말
     var v = L.vd[i]; if (!v) return "데이터 부족 또는 상수";
-    var t = overComps(i, L).map(function (c) { return CN[c] + " " + cval(c, i)[0]; }).join(" · ");
-    return t || (L.est[i] > 0 ? CN[L.why[i]] + " " + cval(L.why[i], i)[0] : "");
+    var t = overComps(i, L).map(function (c) { return cn(c, i) + " " + cval(c, i)[0]; }).join(" · ");
+    return t || (L.est[i] > 0 ? cn(L.why[i], i) + " " + cval(L.why[i], i)[0] : "");
   }
   function badgeRest(i, L) {                                    // ① 글의 판정 뒤 부분(지표 이름만, 수치 없음)
     var v = L.vd[i];
@@ -189,14 +202,14 @@
   }
   function meterInfo(i, c, L) {                                 // 막대 도움말 [제목, [[이름, 값]…]]
     var cs = cstate(i, c, L), T = L.T[c], lo = num(S.lo[c][i]), hi = num(S.hi[c][i]), e = Math.abs(num(S.e[c][i]));
-    return [CN[c] + " — " + VI[cs].lab, [["추정 크기", unit(c, e)], ["확실한 최소 크기", unit(c, lo)], ["최대 크기", unit(c, hi)], ["기준", unit(c, T)], ["기준 대비(최소)", times(lo / T)]]];
+    return [cn(c, i) + " — " + VI[cs].lab, [["추정 크기", unit(c, e)], ["확실한 최소 크기", unit(c, lo)], ["최대 크기", unit(c, hi)], ["기준", unit(c, T)], ["기준 대비(최소)", times(lo / T)]]];
   }
   function meters(i, L, tip) {                                  // 지표 5개(이름 · 막대 · 값) 요소 — tip(wrap, c) 가 없으면 도움말을 title 글로
     var f = document.createDocumentFragment();
     COMP.forEach(function (c) {
       var cs = cstate(i, c, L), T = L.T[c], lo = num(S.lo[c][i]), e = Math.abs(num(S.e[c][i]));
       var n = el("div", "n"), cb = cico(c, "sg-cb c" + (L.vd[i] ? cs : 0)); cb.setAttribute("aria-hidden", "true");
-      n.appendChild(cb); n.appendChild(document.createTextNode(CN[c])); n.title = CN[c] + " — " + (CDESC[c] || "") + " · " + VI[cs].lab; f.appendChild(n);
+      n.appendChild(cb); n.appendChild(document.createTextNode(cn(c, i))); n.title = cn(c, i) + " — " + (CDESC[c] || "") + " · " + VI[cs].lab + (c === "F" ? frTxt(frOf(i)) : ""); f.appendChild(n);
       var wrap = el("div", "mwrap"); wrap.appendChild(meter((lo || 0) / T, (e || 0) / T, cs)); f.appendChild(wrap);
       var cv = cval(c, i), lr = lo / T, er = e / T, v = el("div", "f" + (lr >= .05 ? "" : " est"), lr >= .05 && isFinite(lr) ? "×" + fl(lr, 1) : isFinite(er) && er >= .05 ? "≈×" + fl(er, 1) : "–"); v.title = cv[0] + (cv[1] ? " · " + cv[1] : ""); f.appendChild(v);
       if (tip) tip(wrap, c);
@@ -433,7 +446,7 @@
     if (top.length) {
       var rows = top.map(function (k, n) {
         var b = el("button", "sg-sname", KEYS[k]); b.type = "button"; b.title = KEYS[k] + " — PIAPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(k); });
-        var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); why.appendChild(el("b", null, (CNAME[w] || "") + " " + cv[0])); why.title = w ? say(w, k) : "";
+        var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); why.appendChild(el("b", null, (w ? cn(w, k) : "") + " " + cv[0])); why.title = w ? say(w, k) : "";
         var vb = vbadge(J.vd[k]); vb.style.color = "var(" + VI[J.vd[k]].v + ")";
         var no = el("span", n < ne ? "sg-sno c" : "sg-sno", String(n + 1)); if (n < ne) no.title = "오른쪽 차트 " + (n + 1);
         return [no, b, vb, why];
@@ -638,7 +651,7 @@
       [[1, "×1"], [STRONG, "×" + STRONG], [YMAX, "×" + YMAX]].forEach(function (t) { var x = el("span", null, t[1]); x.style.left = t[0] / YMAX * 100 + "%"; sc.appendChild(x); });
       ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div"));
       var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
-      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J))); k.appendChild(document.createTextNode(CN[c])); wy.appendChild(k); });
+      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J))); k.appendChild(document.createTextNode(cn(c, i))); wy.appendChild(k); });
     }
     drawTable(i, v);
     a1Show(i);
@@ -656,7 +669,7 @@
     bs.appendChild(el("b", null, "선별 기준 ")); bs.appendChild(document.createTextNode(COMP.map(function (c) { var raised = S.T0 && S.T0[c] != null && lv.T[c] > S.T0[c] * lv.x * (1 + 1e-6); return CN[c] + " " + unit(c, lv.T[c], 2) + (raised ? "*" : ""); }).join(" · ")));
     bs.title = "기준을 넘으면 차이 있음, " + STRONG + "배를 넘으면 강한 차이 · * = 평소 변동 상한이 실무 기준보다 커서 그 값이 기준"; host.appendChild(bs);
     table(["지표", "추정 크기", "최소", "최대", "기준", "기준 대비(최소)", "판정"], COMP.map(function (c) {
-      var lo = num(S.lo[c][i]); return [CN[c], unit(c, Math.abs(num(S.e[c][i]))), unit(c, lo), unit(c, num(S.hi[c][i])), unit(c, J.T[c]), times(lo / J.T[c]), VI[cstate(i, c, J)].lab];
+      var lo = num(S.lo[c][i]); return [cn(c, i), unit(c, Math.abs(num(S.e[c][i]))), unit(c, lo), unit(c, num(S.hi[c][i])), unit(c, J.T[c]), times(lo / J.T[c]), VI[cstate(i, c, J)].lab];
     }));
   }
 
