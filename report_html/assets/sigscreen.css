@@ -663,3 +663,7 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-sno { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sg-sno.c { border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 0 4px; }
 .sg-sitem .sg-stab td { padding-top: 6px; padding-bottom: 6px; }
+/* 2026-12-10 인자 지표의 구분인자 = 회색 꼬리표(A안): 긴 이름은 말줄임, 다섯 줄 정렬 유지 */
+.sg-ftag { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+  margin-left: 5px; padding: 0 6px; line-height: 17px; border-radius: 999px; background: var(--bg-hover, var(--panel)); border: 1px solid var(--line);
+  color: var(--muted); font-size: 11px; font-weight: 500; font-family: var(--font-mono, ui-monospace, monospace); }
