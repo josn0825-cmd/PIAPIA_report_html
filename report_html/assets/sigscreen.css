@@ -695,3 +695,7 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-hd .sg-grp i { width: 8px; height: 8px; border-radius: 50%; }
 .sg-hd .sg-grp i.ga { background: var(--sg-ga); } .sg-hd .sg-grp i.gb { background: var(--sg-gb); }
 .sg-hd .sg-grp .vs { font-size: 10px; opacity: .7; }
+/* 2026-12-10 판정 범위(필수 목록): 범위 밖 ITEM = '판정 안 함'(흐린 글자) · 머리 알약 */
+.sg-out { color: var(--muted); font-size: 12px; font-style: italic; }
+.sg-outp { color: var(--muted); font-size: 13px; margin: 8px 2px; }
+.sg-page .sg-mpills > .sg-scope { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

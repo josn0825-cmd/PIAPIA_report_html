@@ -31,7 +31,7 @@ ITEM_NUM = ("sw", "medA", "medB", "sA", "sB", "dL", "psup", "cA", "cB")   # ITEM
 ITEM_INT = ("nA", "nB", "nP", "ptype", "psign")                    # ITEM 별 정수
 REQUIRED = frozenset(("schema", "created", "n", "keys_sha", "comp", "rule", "levels", "level0", "state", "e", "lo", "hi")
                      + ITEM_NUM + ITEM_INT)
-OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank"))   # frank = 상관 랭크로 고른 인자(선택)
+OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope"))   # frank = 상관 랭크로 고른 인자(선택)
 LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -231,6 +231,10 @@ class SigAnalyzer:
         for f in ITEM_NUM + ITEM_INT:
             if not isinstance(d[f], list):
                 bad(f"{f} 는 배열이어야 함")
+        sc = d.get("scope")                           # 판정 범위(선택): {kind: "must", n, inn: ITEM 마다 "1"(판정) / "0"(안 함)}
+        if sc is not None and not (isinstance(sc, dict) and isinstance(sc.get("inn"), str) and _int(d["n"]) and len(sc["inn"]) == d["n"]
+                                   and set(sc["inn"]) <= {"0", "1"}):
+            bad("scope 는 {kind, n, inn: ITEM 수 길이의 '0' · '1' 문자열} 이어야 함")
         fr = d.get("frank")                           # {method, k, n, factors: [이름…], top: ITEM 별 [[인자 번호, 순위, 점수, 기울기 차] …], sel: ITEM 별 고른 후보 번호(-1 없음)}
         if fr is not None:
             ok = (isinstance(fr, dict) and isinstance(fr.get("factors"), list) and all(isinstance(x, str) for x in fr["factors"])
