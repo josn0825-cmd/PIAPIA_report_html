@@ -266,7 +266,36 @@
     var key = KEYS[i], s = HAS.call(sv, key) ? sv[key] : s0[key];
     return s === "check" || s === "pass" ? s : "pending";
   }
-  function rowChip(s) { var b = stChip(s); if (s === "pending") { b.textContent = "—"; b.classList.add("none"); } return b; }   // 목록 검토 열: 판정 전 = '—'
+  function rowChip(s, i) {                                      // 목록 검토 열 = 누르는 판정 버튼(2026-12-10: 이전엔 표시만 — 단축키로만 바뀜). 판정 전 = '—'
+    var b = el("button", "badge " + s + (s === "pending" ? " none" : "")); b.type = "button"; b.dataset.s = s; b.tabIndex = -1;
+    b.appendChild(document.createTextNode(s === "pending" ? "—" : STLAB[s]));
+    var cv = svg("svg", { viewBox: "0 0 24 24", class: "bc", "aria-hidden": "true" }); cv.appendChild(svg("path", { d: "M7 10l5 5 5-5" })); b.appendChild(cv);
+    b.title = "검토 판정: " + STLAB[s] + " — 눌러서 바꾸기(단축키 1 · 2 · 3)"; b.setAttribute("aria-label", KEYS[i] + " 판정 " + STLAB[s] + ", 바꾸기"); b.setAttribute("aria-haspopup", "menu");
+    b.addEventListener("click", function (e) { e.stopPropagation(); if (st.sel !== i) select(i); pickOpen(b, i); });
+    return b;
+  }
+  var PICK = null;                                              // 판정 고르기 칸(목록 판정 버튼 아래) — 바깥 클릭 · Esc · 스크롤 = 닫기
+  function pickClose() { if (!PICK) return; var p = PICK; PICK = null; var back = p.el.contains(document.activeElement); p.el.remove();
+    if (back) { var L = $("#sg-list"); if (L) L.focus({ preventScroll: true }); }   /* 닫은 뒤에도 단축키(1 · 2 · 3)가 이 시트에 가게 */ document.removeEventListener("mousedown", p.out, true); document.removeEventListener("keydown", p.key, true); window.removeEventListener("scroll", p.close, true); }
+  function pickOpen(btn, i) {
+    if (PICK && PICK.i === i) { pickClose(); return; } pickClose();
+    var cur = stOf(i), m = el("div", "sg-pick"); m.setAttribute("role", "menu"); m.setAttribute("aria-label", KEYS[i] + " 판정");
+    [["pending", "1"], ["check", "2"], ["pass", "3"]].forEach(function (q) {
+      var b = el("button", "sg-pk " + q[0] + (q[0] === cur ? " cur" : "")); b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", String(q[0] === cur));
+      b.appendChild(el("span", "dot")); b.appendChild(el("span", "lb", STLAB[q[0]])); b.appendChild(el("i", "kk", q[1])); b.title = STLAB[q[0]] + " (단축키 " + q[1] + ")";
+      b.addEventListener("click", function (e) { e.stopPropagation(); pickClose(); if (q[0] !== stOf(i)) judge(i, q[0]); });
+      m.appendChild(b);
+    });
+    document.body.appendChild(m);
+    var r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, top = r.bottom + 4;
+    if (top + h > window.innerHeight - 8) top = r.top - h - 4;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px"; m.style.top = top + "px";
+    var o = { i: i, el: m, close: pickClose,
+      out: function (e) { if (!m.contains(e.target) && e.target !== btn && !btn.contains(e.target)) pickClose(); },
+      key: function (e) { if (e.key === "Escape") { e.stopPropagation(); pickClose(); } } };
+    PICK = o; document.addEventListener("mousedown", o.out, true); document.addEventListener("keydown", o.key, true); window.addEventListener("scroll", o.close, true);
+    var f = $(".sg-pk.cur", m) || $(".sg-pk", m); if (f) f.focus();
+  }
   function stChip(s) { var b = el("span", "badge " + s, STLAB[s]); b.dataset.s = s; b.title = "검토 판정: " + STLAB[s]; return b; }
 
   /* ================= 필터 줄 ================= */
@@ -561,7 +590,7 @@
     r.appendChild(el("div", "nm", KEYS[i]));
     r.appendChild(cells(i, J));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[i], 1) : "")); r.appendChild(mx);
-    var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i))); r.appendChild(sc);
+    var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i), i)); r.appendChild(sc);
     r.addEventListener("click", function () { select(i); });
     return r;
   }
@@ -875,7 +904,7 @@
   function refreshStatus() {                                    // 검토 판정만 다시(대시보드 · 판정 버튼에서 바꾼 뒤)
     $$("#sg-list .sg-row").forEach(function (r) {
       var s = stOf(+r.dataset.i), b = $(".st .badge", r);
-      if (b && b.dataset.s !== s) b.replaceWith(rowChip(s));
+      if (b && b.dataset.s !== s) b.replaceWith(rowChip(s, +r.dataset.i));
     });
     drawFlow(); drawStatus();
   }
