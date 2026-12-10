@@ -1017,6 +1017,18 @@
       var a = el("div", "sg-arrive"); a.id = "sg-arrive"; a.setAttribute("role", "status"); a.hidden = true; bar.appendChild(a);
       an.insertBefore(bar, dr);
     })();
+    ["sec-analysis", "sec-check", "sec-pass"].forEach(function (id) {   // 분석 · Check + · Pass + 머리 = PIAPIA 제안과 같은 줄(이름 + 아이콘 · ITEM 수 · gA vs gB, 2026-12-10)
+      var sec = document.getElementById(id), nb = $('.rk-navbtn[data-page="' + id + '"]'); if (!sec || $(".sg-hd", sec)) return;
+      var hd = el("div", "ph sg-hd"), h = el("h2", null, sec.dataset.title || ""); h.setAttribute("aria-hidden", "true");   // 읽기 머리글은 기존 숨김 h2 가 맡음
+      var ic = nb && $("svg.ico", nb); if (ic) { var c = ic.cloneNode(true); c.setAttribute("class", "sgchip"); c.removeAttribute("id"); h.appendChild(c); }
+      hd.appendChild(h);
+      var mp = el("p", "sg-meta sg-mpills"); mp.appendChild(el("span", null, "ITEM " + fmtN(NM))); mp.title = $("#sg-meta") ? $("#sg-meta").title : ""; hd.appendChild(mp);
+      var g = el("span", "sg-grp"); g.title = GA + " · " + GB + " — 맵 제목 · 분포 색";
+      var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); g.appendChild(ga);
+      g.appendChild(el("span", "vs", "vs"));
+      var gb = el("span"); gb.appendChild(el("i", "gb")); gb.appendChild(document.createTextNode(GB)); g.appendChild(gb); hd.appendChild(g);
+      sec.insertBefore(hd, sec.firstChild);
+    });
     (function () {                                               // 요약 시트 머리: 0단계 안내 + 같은 단계 줄(2026-12-10)
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";

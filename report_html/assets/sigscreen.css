@@ -684,3 +684,14 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-pk.check .dot { background: var(--warn); } .sg-pk.pass .dot { background: var(--ok); }
 .sg-pk .lb { flex: 1; }
 .sg-pk .kk { font-style: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+
+/* 2026-12-10 분석 · Check + · Pass + 머리 = PIAPIA 제안과 같은 줄(이름 + 아이콘 · ITEM 수 · gA vs gB) */
+.sg-hd { flex-wrap: wrap; flex: none; }
+.sg-hd h2 .sgchip { width: 16px; height: 16px; margin-left: 5px; vertical-align: -2px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sg-hd .sg-meta.sg-mpills { display: inline-flex; gap: 6px; flex-wrap: wrap; margin: 0; }
+.sg-hd .sg-mpills > span { padding: 2px 10px; border-radius: 999px; background: var(--bg-hover, var(--panel)); font-size: 12px; color: var(--muted); }
+.sg-hd .sg-grp { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--bg-hover, var(--panel)); font-size: 12px; color: var(--muted); }
+.sg-hd .sg-grp > span { display: inline-flex; align-items: center; gap: 5px; }
+.sg-hd .sg-grp i { width: 8px; height: 8px; border-radius: 50%; }
+.sg-hd .sg-grp i.ga { background: var(--sg-ga); } .sg-hd .sg-grp i.gb { background: var(--sg-gb); }
+.sg-hd .sg-grp .vs { font-size: 10px; opacity: .7; }
