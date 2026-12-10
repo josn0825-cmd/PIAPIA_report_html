@@ -197,7 +197,68 @@
   var FAC = M.factors;
 
   /* frame 색인: PAIR[r] = 다른 그룹의 같은 슬롯 행(없으면 -1, frame 로드 후 1번) · 구분인자(저장값 = 구분인자 이름, 재빌드에도 유지) */
-  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.buildPairs(); }; }
+  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.fillTiles(); self.buildPairs(); }; }
+  /* 타일 빈칸 채우기(2026-12-10, 방어): tile 값이 없는 행을 같은 partition 의 shot 격자로 채움 — 짝 · 타일 경계 · Tile 중앙값 이 쓰기 전에 1번.
+     ① 같은 슬롯(sx, sy)의 다른 행(다른 그룹 포함)에 타일이 있으면 그 값
+     ② shot 격자: 피치(px, py) = 알려진 타일의 가장 큰 가로 · 세로 폭, 시작점(ox, oy) = 블록마다 타일 하나 · 타일마다 블록 하나(어긋남 0)가 되는 자리.
+        빈 칸의 블록에 알려진 타일이 있으면 그 값. 블록 전체가 비면 이름 규칙(예 T{열}_{행} — 알려진 블록에서 숫자 = 블록 좌표 + 상수로 맞는 경우만)으로 이름을 만들어
+        M.tiles 에 있으면 그 번호, 없으면 목록 끝에 붙임. 규칙을 못 찾으면 그 칸은 비워 둠. 타일 목록(M.tiles)이 비면 아무것도 하지 않음 */
+  FrameIndex.prototype.fillTiles = function () {
+    var F = this.data.F; if (!HAS_T || !F || !F.t) return;
+    var miss = 0, r; for (r = 0; r < M.rows; r++) if (F.t[r] === NULL16) miss++;
+    if (!miss) return;
+    var by1 = 0, by2 = 0, byName = 0, added = 0;
+    M.partitions.forEach(function (P) {
+      var W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, G = new Int32Array(W * H).fill(-1), i, x, y;
+      for (r = P.r0; r < P.r1; r++) if (F.t[r] !== NULL16) { i = (F.sy[r] - P.y0) * W + (F.sx[r] - P.x0); if (G[i] < 0) G[i] = F.t[r]; }
+      for (r = P.r0; r < P.r1; r++) if (F.t[r] === NULL16) { i = (F.sy[r] - P.y0) * W + (F.sx[r] - P.x0); if (G[i] >= 0) { F.t[r] = G[i]; by1++; } }   // ①
+      var left = []; for (r = P.r0; r < P.r1; r++) if (F.t[r] === NULL16) left.push(r);
+      if (!left.length) return;
+      var known = []; for (i = 0; i < W * H; i++) if (G[i] >= 0) known.push(i);
+      if (known.length < 2) return;
+      var ext = {}, px = 1, py = 1, best = null, q;              // ② 피치 = 알려진 타일의 가장 큰 가로 · 세로 폭(가장자리 shot 은 원 밖이 잘려 작음)
+      for (q = 0; q < known.length; q++) { i = known[q]; x = i % W; y = (i / W) | 0; var e = ext[G[i]] || (ext[G[i]] = [x, x, y, y]); if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; if (y < e[2]) e[2] = y; if (y > e[3]) e[3] = y; }
+      for (var tk in ext) { px = Math.max(px, ext[tk][1] - ext[tk][0] + 1); py = Math.max(py, ext[tk][3] - ext[tk][2] + 1); }
+      if (px * py <= 1) return;
+      for (var oy = 0; oy < py && !best; oy++) for (var ox = 0; ox < px && !best; ox++) {   // 시작점: 블록마다 타일 하나 · 타일마다 블록 하나(어긋남 0)
+        var nbx = Math.ceil((W + ox) / px), B = {}, T = {}, ok = true;
+        for (q = 0; q < known.length && ok; q++) {
+          i = known[q]; x = i % W; y = (i / W) | 0; var b = (((y + oy) / py) | 0) * nbx + (((x + ox) / px) | 0), t = G[i];
+          if (B[b] == null) B[b] = t; else if (B[b] !== t) ok = false;
+          if (ok) { if (T[t] == null) T[t] = b; else if (T[t] !== b) ok = false; }
+        }
+        if (ok) best = { px: px, py: py, ox: ox, oy: oy, nbx: nbx, B: B, T: T };
+      }
+      if (!best) return;
+      var namer = tileNamer(best);
+      left.forEach(function (rr) {
+        var xx = F.sx[rr] - P.x0, yy = F.sy[rr] - P.y0, bx = ((xx + best.ox) / best.px) | 0, by = ((yy + best.oy) / best.py) | 0, b = by * best.nbx + bx;
+        if (best.B[b] != null) { F.t[rr] = best.B[b]; by2++; return; }
+        if (!namer) return;
+        var nm = namer(bx, by), id = M.tiles.indexOf(nm);
+        if (id < 0) { if (M.tiles.length >= NULL16 - 1) return; M.tiles.push(nm); id = M.tiles.length - 1; added++; }
+        best.B[b] = id; F.t[rr] = id; byName++;
+      });
+    });
+    var left = miss - by1 - by2 - byName;
+    this.tileFill = { missing: miss, sameSlot: by1, shotBlock: by2, named: byName, newTiles: added, left: left };
+    if (window.console) console.info("[타일 채움] 빈 tile " + miss + "행 → 같은 슬롯 " + by1 + " · shot 블록 " + by2 + " · 이름 규칙 " + byName + (added ? "(새 타일 " + added + ")" : "") + " · 남음 " + left);
+  };
+  function tileNamer(best) {                                    // 알려진 블록 이름의 숫자 두 개 = 블록 좌표(열, 행 또는 행, 열) + 상수 인 규칙 → 새 블록 이름 함수(없으면 null)
+    var re = /^(\D*)(-?\d+)(\D+)(-?\d+)(\D*)$/, pre = null, mid, suf, S = [];
+    for (var b in best.B) {
+      var m = re.exec(M.tiles[best.B[b]] || ""); if (!m) return null;
+      if (pre == null) { pre = m[1]; mid = m[3]; suf = m[5]; } else if (pre !== m[1] || mid !== m[3] || suf !== m[5]) return null;
+      S.push([(+b) % best.nbx, ((+b) / best.nbx) | 0, +m[2], +m[4]]);
+    }
+    if (!S.length) return null;
+    function fit(sw) {                                           // sw = false: 앞 숫자 = 열 · 뒤 = 행, true: 반대
+      var a = S[0][2] - (sw ? S[0][1] : S[0][0]), c = S[0][3] - (sw ? S[0][0] : S[0][1]);
+      for (var q = 1; q < S.length; q++) if (S[q][2] - (sw ? S[q][1] : S[q][0]) !== a || S[q][3] - (sw ? S[q][0] : S[q][1]) !== c) return null;
+      return function (bx, by) { return pre + ((sw ? by : bx) + a) + mid + ((sw ? bx : by) + c) + suf; };
+    }
+    return fit(false) || fit(true);
+  }
   FrameIndex.prototype.buildPairs = function () {
     var F = this.data.F, PAIR = this.PAIR = new Int32Array(M.rows).fill(-1);   // 짝 찾기 = partition 격자 정수 인덱스(문자열 키 Map 대신; 행 수만큼 문자열 생성 제거)
     M.partitions.forEach(function (P) {
@@ -2425,7 +2486,8 @@
         draws: images.st.draws, imgHits: images.st.imgHits, imgMiss: images.st.imgMiss, imgMB: +(images.lru.bytes / 1048576).toFixed(1), queue: scheduler.q.size,
         rebuilds: counters.rebuilds, refreshes: counters.refreshes, fills: counters.fills, listeners: JSON.parse(JSON.stringify(bus.tags)),
         thumbDraws: thumbCache.st.draws, thumbHits: thumbCache.st.hits, thumbKinds: { tmap: thumbs.st.byKind.tmap, tdiff: thumbs.st.byKind.tdiff }, thumbQueue: thumbSch.q.size, thumbPend: thumbs.pending() }; },
-      dropImageCache: function () { images.clear(); thumbCache.clear(); },               // 테스트용
+      dropImageCache: function () { images.clear(); thumbCache.clear(); },
+      tileFill: function () { return frameIndex.tileFill || null; },                     // 타일 빈칸 채움 결과(없으면 null — 빈칸 없음)               // 테스트용
       treeAudit: function () { var V = views.shown() || views.cur, t = V.el("a-tree"), root = brief.tree.root;   // 테스트용: 보이는 트리 행 노드 + 뿌리의 집계 캐시 = 새 계산
         var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
         return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
@@ -2447,7 +2509,7 @@
           return pr.then(function () { var w = data.metric(k); if (!w) throw new Error("값 묶음을 읽지 못했습니다"); return w; });
         }).then(function (v) {
           var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
-          return { y: y, g: F.g, sx: F.sx, sy: F.sy, pair: frameIndex.PAIR };
+          return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR };
         });
       },
       test: {                                                                             // 테스트용 조회(계산 없음 — 정답 대조가 독립이 되도록 원값 · 결과만 읽음)
