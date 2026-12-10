@@ -342,15 +342,15 @@
 
   /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(PIAPIA 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
-     필수 목록(must.js)이 없으면 2 = 분석(전체 ITEM), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
+     필수 목록(must.js)이 없으면 2 = 분석(제안 외 ITEM 전체), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
     var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 제안 = 강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개" },
-      { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "전체 ITEM — 분석 시트" }];
+      { id: MUST ? "must" : "all", lab: MUST ? "필수 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "필수 ITEM — 분석 시트의 기본 보기" : "제안 외 ITEM 전체 — 분석 시트" }];
     if (MUST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "필수가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
     for (var i = 0; i < NM; i++) {
       var s = stOf(i); if (s !== "pending") tot[s]++;
-      var hit = [!!J.rec[i], MUST ? !!MUST[i] : true, MUST ? !MUST[i] : false];
+      var hit = [!!J.rec[i], MUST ? !!MUST[i] : !J.rec[i], MUST ? !MUST[i] : false];   // 필수 목록이 없으면 2 = 제안 외 ITEM 전체(2026-12-10, 1 과 겹치지 않게)
       for (var n = 0; n < o.length; n++) if (hit[n]) { o[n].n++; if (s === "check") o[n].ck++; else if (s === "pass") o[n].ps++; }
     }
     o.forEach(function (g, n) { g.num = n + 1; g.done = g.ck + g.ps; g.left = g.n - g.done; g.fin = !g.res && g.left === 0; });   // 1 추천 = 처음부터 기본 CHECK → 진행 · 완료 없이 결과만
@@ -544,7 +544,7 @@
   }
   function J0vd(k) { return level(L0).vd[k]; }
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
-    if (MUST && (st.sc === "rest" ? MUST[k] : !MUST[k])) return false;
+    if (MUST ? (st.sc === "rest" ? MUST[k] : !MUST[k]) : level(L0).rec[k]) return false;   // 필수 목록 없음 = 제안 외 ITEM(제안은 1단계 · Check +)
     return st.rf !== "todo" || stOf(k) === "pending";
   }
   function rescope() { if (RK.dash && RK.dash.rescope) RK.dash.rescope(); }

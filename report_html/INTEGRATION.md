@@ -485,7 +485,7 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - 필수 목록 파일 `data/must.js`: `window.SG_MUST = {"schema": "must-1", "keys": ["ITEM 이름", …]};`(`JSON.parse("…")` 형식도 됨).
   `sig.js` 다음 동기 `<script src>` 로 읽습니다 — **리포트를 만들 때 있어야** 태그가 들어갑니다(내용만 바꾸면 다시 만들 필요 없음).
   형식 오류 = 오류 `sig-must`(html 을 만들지 않음), 리포트에 없는 ITEM = 경고 `sig-must-unknown`(무시), 빈 목록 = 경고 `sig-must-empty`.
-  파일이 없거나 맞는 ITEM 이 없으면 단계 = 1 추천 검토 → 2 분석(전체 ITEM), 3 없음.
+  파일이 없거나 맞는 ITEM 이 없으면 단계 = 1 추천 검토 → 2 분석(제안 외 ITEM 전체 — 1 과 겹치지 않음, 2026-12-10), 3 없음.
 - `sig.js` 가 없으면(시트 없음) 단계 줄 · 보기 범위 · ★ 모두 없고 분석 시트는 이전 그대로입니다.
 
 - **제안 = 갈래마다 상위 3개(2026-12-10).** PIAPIA 제안(★ · 제안 목록 · 단계 1 · 시트 배지 · 요약 대표 ITEM · `--default-check` 기본 CHECK) =
