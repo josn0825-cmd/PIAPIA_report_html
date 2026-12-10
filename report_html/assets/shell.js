@@ -105,7 +105,7 @@
     if (!on) this.show(state.page); else { if (D()) D().mount(); this.setCurrent(state.page); document.getElementById(state.page).scrollIntoView({ block: "start" }); }
     requestAnimationFrame(function () { app.diag(); });
   };
-  /* 2026-12-10 사내 내장 tables 시트 = 측정 격자표 → 이름만 "측정표"(화면만: id · data-page · tables.js 그대로) */
+  /* 2026-12-10 기존 내장 tables 시트 = 측정 격자표 → 이름만 "측정표"(화면만: id · data-page · tables.js 그대로) */
   PageNav.tablesName = function () {
     var N = "측정표", sec = $("#sec-tables"), nb = $('.rk-navbtn[data-page="sec-tables"]'), h = $("#h-tb");
     if (sec) sec.dataset.title = N; if (h) h.textContent = N;
@@ -155,7 +155,7 @@
     document.addEventListener("click", function (e) { var s = e.target.closest && e.target.closest(".rk-block > summary"); if (s) { e.preventDefault(); s.parentNode.open = true; } }, true);
   };
   /* 2026-12-10 상세 데이터 = 참고 시트 묶음(화면만). 사이드바엔 이 시트 하나, 본문 = 하위 시트 카드(카드 전체가 버튼), 하위 시트 머리 = [← 상세 데이터].
-     하위 시트의 섹션 · 메뉴 버튼 · id · 검색은 그대로(메뉴 줄만 숨김). 묶을 시트 = HUB.pages(사내 id 가 다르면 이 줄만 고침, 없는 id 는 건너뜀) */
+     하위 시트의 섹션 · 메뉴 버튼 · id · 검색은 그대로(메뉴 줄만 숨김). 묶을 시트 = HUB.pages(실제 id 가 다르면 이 줄만 고침, 없는 id 는 건너뜀) */
   PageNav.HUB = { id: "sec-detail", title: "상세 데이터", pages: ["sec-rank", "sec-map", "sec-tables", "sec-base"] };
   PageNav.hub = function () {
     var H = PageNav.HUB; if (document.getElementById(H.id)) return;

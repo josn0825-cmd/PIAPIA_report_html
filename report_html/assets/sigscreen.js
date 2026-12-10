@@ -403,7 +403,7 @@
   }
   function drawRails() { drawFlow(); }
 
-  /* ================= 요약 시트 본문(2026-12-10, A안): 1줄 = 지도 □ □ + 대표 분류케이스 표(사내 summary.js, 선택) · 2줄 = 대표 유의차 ITEM 표 + ECDF □ □(자동)
+  /* ================= 요약 시트 본문(2026-12-10, A안): 1줄 = 지도 □ □ + 대표 분류케이스 표(summary.js, 선택) · 2줄 = 대표 유의차 ITEM 표 + ECDF □ □(자동)
      칸이 없으면 그 칸만 빠지고 나머지가 자리를 채움. '다음 단계' 카드는 늘 맨 아래 */
   var SUMMAX = 40, SUME = 6;                                   // ITEM 후보 최대 · ECDF 칸 수(3 × 2)
   function sumTok(name) { var t = String(name).split("_"); return t.length < 2 ? String(name) : t[0] + "_" + t[1]; }   // 이름 앞 두 토큰(없으면 이름 전체)
@@ -429,7 +429,7 @@
     var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
     var box = el("div", "sg-sum"); box.id = "sg-sum";
     var D = window.SG_SUMMARY, maps = D && D.schema === "summary-1" && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [], cs = D && D.cases && Array.isArray(D.cases.columns) ? D.cases : null;
-    if (maps.length || cs) {                                    // 1줄: 사내 칸
+    if (maps.length || cs) {                                    // 1줄: 데이터 칸
       var r1 = el("div", "sg-srow"); r1.style.gridTemplateColumns = maps.map(function () { return "minmax(0, 1fr)"; }).concat(cs ? ["minmax(0, 2fr)"] : []).join(" ");
       maps.forEach(function (m) {
         var c = sumCard("sg-smap", m.title), a = el("a", "sg-simg"); a.href = m.src; a.target = "_blank"; a.rel = "noopener"; a.title = m.title + " — 새 탭에서 원본";
@@ -1022,7 +1022,7 @@
     var anchor = document.getElementById("rk-diag"); (anchor && anchor.parentNode || side).insertBefore(c, anchor || null);   // 폭 진단이 [⚙ 더보기] 안으로 옮겨졌으면 그 옆
   }
   var start = RK.start;
-  function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: PIAPIA 제안 → USERPIA 분석(사내 body.html 은 그대로 "분석")
+  function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: PIAPIA 제안 → USERPIA 분석(기존 body.html 은 그대로 "분석")
     var sec = document.getElementById("sec-analysis"), nb = $('.rk-navbtn[data-page="sec-analysis"]');
     if (sec) sec.dataset.title = "USERPIA 분석";
     if (nb) { var ic = $("svg.ico", nb); if (ic) ic.innerHTML = '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.8 6.5-5.8 1.2 0 2.3.3 3.2.8"/><circle cx="17" cy="15.5" r="3"/><path d="M19.2 17.7L21.5 20"/>';   // 사람 + 돋보기 = 사용자가 직접 분석(PIAPIA 제안 = 반짝임)

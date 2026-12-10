@@ -37,7 +37,7 @@ STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
 PAGE_ID, ANCHOR_ID = "sec-sig", "sec-analysis"                    # 새 시트 · 그 바로 뒤에 올 시트(분석)
 MUST_FILE, MUST_NAME, MUST_SCHEMA = "must.js", "SG_MUST", "must-1"   # 필수 ITEM 목록(선택) — 분석 시트의 기본 보기 범위
-SUM_FILE, SUM_NAME, SUM_SCHEMA = "summary.js", "SG_SUMMARY", "summary-1"   # 요약 시트 사내 칸(선택) — 대표 지도 · 대표 분류케이스 표
+SUM_FILE, SUM_NAME, SUM_SCHEMA = "summary.js", "SG_SUMMARY", "summary-1"   # 요약 시트 데이터 칸(선택) — 대표 지도 · 대표 분류케이스 표
 SUM_MAPS = 2                                                       # 요약 첫 줄 지도 칸 수
 FIX = "데이터를 다시 만든 뒤 선별 도구(tools/sig_screen.py)를 다시 돌리거나, 선별 결과를 넣지 않으려면 sig.js 를 지우세요"
 
@@ -142,7 +142,7 @@ class SigAnalyzer:
         return path if doc is not None else None
 
     def _summary(self, c, path: Path, out_dir: Path):
-        """summary.js(요약 시트의 사내 칸) — 없으면 None. 형식이 틀리면 오류, 없는 이미지 · 빈 내용 · 넘치는 지도는 경고.
+        """summary.js(요약 시트의 데이터 칸) — 없으면 None. 형식이 틀리면 오류, 없는 이미지 · 빈 내용 · 넘치는 지도는 경고.
         maps = [{title, src(html 기준), alt?, caption?}] (앞 SUM_MAPS 장) · cases = {title?, columns: [{key, label, type?, format?, unit?}], rows: [[…]]}"""
         if not path.is_file():
             return None

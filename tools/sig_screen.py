@@ -26,7 +26,7 @@
 
 numpy 가 필요하다(report_html 모듈 자체는 표준 라이브러리만 쓴다). partition 1개(ITEM 모드) · 그룹 2개만 다룬다.
 
-상관 랭크 연결(--frank, 선택) — 사내 ML 상관도 분석(모든 ITEM × 모든 구분인자)의 결과를 인자 지표에 씁니다:
+상관 랭크 연결(--frank, 선택) — ML 상관도 분석(모든 ITEM × 모든 구분인자)의 결과를 인자 지표에 씁니다:
     1. 결과를 CSV 한 장으로 저장합니다(UTF-8, 머리줄 필수, 열 순서 무관, 다른 열은 무시):
            item,factor,score,rank
            EV_C5_C6_C89,c4,0.62,1
@@ -440,7 +440,7 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--default-check", action="store_true", help="기본 단계(--level0) 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
     g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
-    ap.add_argument("--frank", metavar="CSV", help="사내 ML 상관 랭크(item, factor, score, rank — ITEM × 인자 전체 한 줄 순위). "
+    ap.add_argument("--frank", metavar="CSV", help="ML 상관 랭크(item, factor, score, rank — ITEM × 인자 전체 한 줄 순위). "
                     f"인자 지표가 ITEM 마다 순위 높은 인자 {FR_K}개를 봄. 형식 · 연결 방법은 이 파일 머리 설명 참고")
     ap.add_argument("--frank-method", metavar="이름", help="상관 랭크를 만든 방법 이름(화면 도움말에 표시, 기본 = CSV 파일 이름)")
     a = ap.parse_args()
