@@ -30,7 +30,7 @@
   function DashStore(key, bus) { this.key = key; this.bus = bus; this.data = DashStore.defaults(); this.load(); }
   DashStore.KEY = "rk-wdash:" + ((document.querySelector('meta[name="rk-report-id"]') || {}).content || "sample");   // 리포트별 저장 키
   DashStore.defaults = function () {
-    return { tab: "grids", sort: "pm", q: "", part: "", fac: "", st: {}, af: false, exS: {}, exG: [], aWidth: "", scale: "clamp", mode: "raw", dmap: true, dplot: true,
+    return { tab: "grids", sort: "pm", q: "", part: "", fac: "", st: {}, af: true, exS: {}, exG: [], aWidth: "", scale: "clamp", mode: "raw", dmap: true, dplot: true,
       amode: "full", fsub: "cards", bsub: "tree", node: "", topen: [], tchk: false, tfold: false, tclu: false, tsort: "score", tq: "" };   // A 보기: 전수/간략 · 전수 하위(서머리카드/리스트) · 간략 하위(트리/서머리카드) · 선택 노드 · 펼친 노드 · 칩 · 정렬 · 검색
   };
   DashStore.ONE_OF = { sort: ["pm", "mp", "drank", "status"], tab: ["grids", "sc1", "sc2", "ec3"].concat(SIG ? ["sig"] : []), scale: ["clamp", "quantile", "z"], mode: ["raw", "tile"],
@@ -242,13 +242,13 @@
     this.s.save(); this.bus.emit("exclusion", { k: k });
   };
 
-  /* ================= auto-filter(카드 단위) — 중앙값 ± 10σ, σ = P5~P95 안 점들의 표준편차(n−1), 카드 partition 의 점(gA·gB · 제외 반영) 기준 ================= */
+  /* ================= auto-filter(카드 단위) — 중앙값 ± 5σ(2026-12-10: 10σ → 5σ · 끔 = 아무것도 숨기지 않고 축 = 전체 최솟값~최댓값, 켬 = 숨기고 남은 점에 맞춤 → 켜면 늘 좁아지거나 그대로), σ = P5~P95 안 점들의 표준편차(n−1), 카드 partition 의 점(gA·gB · 제외 반영) 기준 ================= */
   function prow(p, g) { var P = M.partitions[p]; return g === 0 ? [P.r0, P.gs] : g === 1 ? [P.gs, P.r1] : [P.r0, P.r1]; }   // partition 행 범위(그룹별 / 전체)
   function AutoFilter(excl, bus) {                          // 카드 단위(partition × metric) 표시 범위. 캐시 = (metric, partition, 제외 버전) 512개
     var c = this.c = new Lru(512); this.ex = excl;
     bus.on("exclusion", function (e) { if (e.k === null) c.clear(); }, "AutoFilter");   // 글로벌 제외 · 전체 초기화 → 비움(Refresher 보다 먼저 등록)
   }
-  AutoFilter.K = 10; AutoFilter.P_LO = .05; AutoFilter.P_HI = .95;   // 중앙값 ± K·σ, σ 는 P_LO~P_HI 안 점들로
+  AutoFilter.K = 5; AutoFilter.P_LO = .05; AutoFilter.P_HI = .95;   // 중앙값 ± K·σ, σ 는 P_LO~P_HI 안 점들로
   AutoFilter.prototype.info = function (k, v, p) {
     var key = k + "|" + p + "|" + this.ex.ver(k), hit = this.c.get(key); if (hit) return hit;
     var ex = this.ex.mask(k), a = [], R = prow(p);
@@ -259,7 +259,8 @@
     for (i = 0; i < s.length; i++) { y = deq(s[i], k); if (y >= p5 && y <= p95) { n++; var d = y - mean; mean += d / n; m2 += d * (y - mean); } }   // Welford 한 번 순회
     var sig = n > 1 ? Math.sqrt(m2 / (n - 1)) : 0, lo = sig > 0 ? med - AutoFilter.K * sig : -Infinity, hi = sig > 0 ? med + AutoFilter.K * sig : Infinity, kmin = Infinity, kmax = -Infinity, rem = 0;
     for (i = 0; i < s.length; i++) { y = deq(s[i], k); if (y < lo || y > hi) rem++; else { if (y < kmin) kmin = y; if (y > kmax) kmax = y; } }
-    return this.c.set(key, { lo: lo, hi: hi, removed: rem, kmin: kmin, kmax: kmax });
+    var amin = s.length ? deq(s[0], k) : Infinity, amax = s.length ? deq(s[s.length - 1], k) : -Infinity;   // 끔일 때 축 = 숨기지 않은 모든 점(제외만 반영)
+    return this.c.set(key, { lo: lo, hi: hi, removed: rem, kmin: kmin, kmax: kmax, amin: amin, amax: amax });
   };
 
   /* ================= 선택(브러시) — 단일 = ITEM(metric) 별 행 마스크(그 ITEM 카드만) · 글로벌 = 드래그한 행의 (slot_x, slot_y) 좌표 →
@@ -486,8 +487,9 @@
     var k = +cv.dataset.mk, p = +cv.dataset.p, s2 = cv.dataset.tab === "sc2", ctx = o.ctx, W = o.W, H = o.H, m = M.metrics[k], full = cv.dataset.full === "1";
     var pm = full ? { l: 38, r: 8, t: 28, b: 16 } : { l: 2, r: 2, t: 2, b: 2 };   // 위 2줄: 범례(기울기) · 점 수 정보
     var fc = FAC[frameIndex.facIdx()], X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), xlo = s2 ? fc.lo : M.frame.sxlo, xhi = s2 ? fc.hi : M.frame.sxhi, ylo = m.dlo, yhi = m.dhi;
-    var ex = excl.mask(k), af = dstate.af ? autoFilter.info(k, v, p) : null;   // A 미니도 같은 숨김 + y 축 맞춤
-    if (af && isFinite(af.kmin)) { var pd = (af.kmax - af.kmin) * .06 || 1; ylo = af.kmin - pd; yhi = af.kmax + pd; }
+    var ex = excl.mask(k), ai = autoFilter.info(k, v, p), af = dstate.af ? ai : null;   // A 미니도 같은 숨김 + y 축 맞춤
+    var y0 = af ? af.kmin : ai.amin, y1 = af ? af.kmax : ai.amax;   // 켬 = 남은 점 · 끔 = 모든 점(이전 끔 = p1–p99 라 켜면 오히려 넓어졌음)
+    if (isFinite(y0) && isFinite(y1)) { var pd = (y1 - y0) * .06 || 1; ylo = y0 - pd; yhi = y1 + pd; }
     else { var sp = (m.dhi - m.dlo) * .08; ylo -= sp; yhi += sp; }
     var sx = function (x) { return pm.l + (x - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (y) { return H - pm.b - (y - ylo) / ((yhi - ylo) || 1) * (H - pm.t - pm.b); };
     if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy);
@@ -640,8 +642,9 @@
   EcdfRenderer.prototype.key = function (cv, d, k, full) { return "e|" + k + "|" + d.p + "|" + (full ? 1 : 0) + "|" + (this.deps.store.data.af ? 1 : 0); };
   EcdfRenderer.prototype.draw = function (cv, o, v) { var autoFilter = this.deps.autoFilter, dstate = this.deps.store.data, ecdfs = this.deps.ecdfs, selection = this.deps.selection, style = this.deps.style, theme = this.deps.theme;
     var k = +cv.dataset.mk, p = +cv.dataset.p, ctx = o.ctx, W = o.W, H = o.H, m = M.metrics[k], full = cv.dataset.full === "1";
-    var af = dstate.af ? autoFilter.info(k, v, p) : null, pm = full ? { l: 34, r: 8, t: 16, b: 16 } : { l: 2, r: 2, t: 2, b: 2 }, xlo, xhi;   // af: A 미니도 같은 규칙(full 무관)
-    if (af && isFinite(af.kmin)) { var pd = (af.kmax - af.kmin) * .06 || 1; xlo = af.kmin - pd; xhi = af.kmax + pd; }   // 산점 y 축과 같은 규칙
+    var ai = autoFilter.info(k, v, p), af = dstate.af ? ai : null, pm = full ? { l: 34, r: 8, t: 16, b: 16 } : { l: 2, r: 2, t: 2, b: 2 }, xlo, xhi;   // af: A 미니도 같은 규칙(full 무관)
+    var x0 = af ? af.kmin : ai.amin, x1 = af ? af.kmax : ai.amax;
+    if (isFinite(x0) && isFinite(x1)) { var pd = (x1 - x0) * .06 || 1; xlo = x0 - pd; xhi = x1 + pd; }   // 산점 y 축과 같은 규칙
     else { var sp = (m.dhi - m.dlo) * .08; xlo = m.dlo - sp; xhi = m.dhi + sp; }
     var sx = function (x) { return pm.l + (Math.max(xlo, Math.min(xhi, x)) - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (q) { return H - pm.b - q * (H - pm.t - pm.b); };
     if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy);
@@ -859,7 +862,7 @@
   CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
   CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
     [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
-  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± 10σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 S01~S03 · B S01~S03";
+  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 S01~S03 · B S01~S03";
   CardTemplate.JUDGE_TIP = " — 눌러서 변경 · 단축키 1 PENDING / 2 CHECK / 3 PASS · Z 되돌리기";   // 판정 배지 title 끝(카드 · 리스트 공통)
   CardTemplate.cv = function (kind, k, p, g, full, tab) { return '<canvas data-kind="' + kind + '" data-mk="' + k + '" data-p="' + p + '"' + (g !== undefined ? ' data-g="' + g + '"' : "") + ' data-full="' + (full ? 1 : 0) + '"' + (tab ? ' data-tab="' + tab + '"' : "") + "></canvas>"; };
   CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
@@ -1117,7 +1120,7 @@
     exg: { tip: "글로벌 제외 — 모든 metric·partition 에서 같은 (slot_x, slot_y) 제외", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5"/><path d="M6 12l6 6M12 12l-6 6"/>' }
   };
   PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
-  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± 10σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B S01~S03 에 함께 적용(그리드 맵은 무관)";
+  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B S01~S03 에 함께 적용(그리드 맵은 무관)";
   PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
     var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
     return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
