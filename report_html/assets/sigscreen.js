@@ -1000,7 +1000,7 @@
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = ""; meta.classList.add("sg-mpills");
     meta.appendChild(el("span", null, "ITEM " + NM.toLocaleString("en-US")));
-    if (S.pairs != null) meta.appendChild(el("span", null, "짝 " + S.pairs.toLocaleString("en-US")));
+    // 짝(같은 슬롯 짝 수) 알약은 2026-12-10 뺌 — 수는 머리 도움말(meta.title)에만
     if (!$("#sg-grp")) {
       var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
       var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); gp.appendChild(ga);
