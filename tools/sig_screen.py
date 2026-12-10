@@ -5,7 +5,7 @@
 만드는 것:
     data/sig.js     리포트용 선별 결과(window.SG_SCREEN, schema sig-1 — 계약은 report_html/INTEGRATION.md).
                     판정은 민감도 3단계(엄격 ×1.6 · 표준 ×1 · 민감 ×0.6) 모두 여기서 계산해 넣는다(리포트에는 판정 규칙이 없다).
-                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "분석 by PIAPIA"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
+                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "PIAPIA 제안"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
 --default-check 를 주면 data 폴더의 manifest.js 도 고친다:
     표준 민감도에서 추천(강함 + 유의)인 ITEM 을 status0 = "check" 로 기록한다. status0 은 리포트의 빌드 초기 판정이라
     대시보드는 브라우저에 저장된 판정이 없는 ITEM 을 CHECK 로 보여 준다(분석 · Check + · 요약 개수). 엔지니어가 바꾼 판정이 항상 우선.
@@ -17,14 +17,30 @@
     S 산포   그룹별 강건 척도(Huber M-척도) 비의 로그
     T 꼬리   짝과 크게 어긋난 슬롯(차이 > 4σd)을 어느 그룹 값이 튄 것인지로 나눠 센 비율의 차
     P 패턴   차이 지도를 h×h 평균으로 평활한 성분의 진폭(잡음 몫 제거) ÷ σ
-    F 인자   구분인자 1번에 대한 그룹별 기울기 차 × 인자 범위 ÷ σ
+    F 인자   구분인자에 대한 그룹별 기울기 차 × 인자 범위 ÷ σ — 볼 인자 = 상관 랭크(--frank)가 고른 상위 3개 중 가장 큰 것, 없으면 1번
     σ = 두 그룹 강건 척도의 제곱평균(그룹 안 산포). 값의 단위가 달라도 같은 눈금으로 비교된다.
 판정(지표마다):
     최소 크기 lo = |크기| − 3·표준오차,  최대 크기 hi = |크기| + 2·표준오차
     기준 T = max(실무 기준 × 민감도, 이번 비교의 평소 변동 상한)      평소 변동 상한 = 전체 ITEM 분포의 중앙 + 3 × 강건σ
     lo ≥ 2.5T 강함 · lo ≥ T 유의 · 모든 지표에서 hi < T 없음 · 그 밖 경계 · 데이터 부족/상수 불가
 
-numpy 가 필요하다(report_html 모듈 자체는 표준 라이브러리만 쓴다). partition 1개(ITEM 모드) · 그룹 2개만 다룬다."""
+numpy 가 필요하다(report_html 모듈 자체는 표준 라이브러리만 쓴다). partition 1개(ITEM 모드) · 그룹 2개만 다룬다.
+
+상관 랭크 연결(--frank, 선택) — ML 상관도 분석(모든 ITEM × 모든 구분인자)의 결과를 인자 지표에 씁니다:
+    1. 결과를 CSV 한 장으로 저장합니다(UTF-8, 머리줄 필수, 열 순서 무관, 다른 열은 무시):
+           item,factor,score,rank
+           EV_C5_C6_C89,c4,0.62,1
+           EV_C4_C1_C21,c2,-0.58,2
+       item   = manifest.js metrics 의 key(리포트 ITEM 이름과 글자까지 같게)
+       factor = manifest.js factors 의 name(없으면 key) — 분석 시트 '구분인자' 목록에 보이는 이름
+       score  = 상관 점수(부호 있음: + 같은 방향 · − 반대 방향) — 판정에는 쓰지 않고 근거 문장에만
+       rank   = ITEM × 인자 전체를 한 줄로 세운 순위(1 = 가장 강함, 동순위 허용)
+    2. 선별 도구를 돌릴 때 경로를 줍니다:  python tools/sig_screen.py <data 폴더> --frank <CSV 경로> [--frank-method "모델 이름"]
+       ITEM 마다 순위가 높은 인자 3개(FR_K)를 골라 gA · gB 기울기 차를 재고, 가장 확실한 것을 그 ITEM 의 인자 값으로 씁니다.
+       3개 중 고른 만큼 표준오차를 늘려(다중 비교 보정) 우연히 하나 걸리는 일을 막습니다.
+       CSV 에 없는 ITEM · 모르는 이름은 무시하고(개수를 출력), 그 ITEM 은 구분인자 1번을 봅니다.
+    3. 결과는 data/sig.js 의 frank 에 같이 들어갑니다 — 리포트는 다시 만들 필요 없음(열 때 sig.js 를 읽음).
+       ML 분석을 다시 돌렸으면 이 도구만 다시 돌리면 됩니다. CSV 를 주지 않으면 이전처럼 구분인자 1번만 봅니다."""
 import argparse, base64, csv, gzip, hashlib, json, math, os, re, sys, time, warnings
 from pathlib import Path
 
@@ -34,6 +50,7 @@ COMP = ("L", "S", "T", "P", "F")
 NAME = dict(L="수준", S="산포", T="꼬리", P="패턴", F="인자")
 T0 = dict(L=0.30, S=round(math.log(1.25), 4), T=0.015, P=0.20, F=0.70)      # '차이 있음' 실무 기준
 STRONG, K, K_EQ, KB, MIN_N, K_TAIL = 2.5, 3.0, 2.0, 3.0, 30, 4.0
+FR_K = 3                                                                       # 상관 랭크에서 ITEM 마다 볼 인자 수
 C_HUB = 2.0
 _Phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
 _phi = lambda x: math.exp(-x * x / 2) / math.sqrt(2 * math.pi)
@@ -121,7 +138,15 @@ def box(G, h):
     return c[:, h:h + n1, h:h + n2] - c[:, :n1, h:h + n2] - c[:, h:h + n1, :n2] + c[:, :n1, :n2]
 
 
-def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7):
+def fr_scale(k):
+    """인자 k 개 중 가장 확실한 것을 고를 때의 표준오차 배수(단측 꼬리 확률을 k 로 나눔, k = 1 이면 1)."""
+    from statistics import NormalDist
+    if k <= 1:
+        return 1.0
+    return NormalDist().inv_cdf(1 - (1 - NormalDist().cdf(K)) / k) / K
+
+
+def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7, fac=None, cand=None):
     """V(ITEM × 행) → 지표별 크기 e_* 와 표준오차 u_* (패턴은 분산 vP · u_vP)."""
     NM, R = V.shape[0], {}
     with np.errstate(all="ignore"):
@@ -168,21 +193,37 @@ def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7):
         best = np.abs(cor).argmax(0); cb = cor[best, np.arange(NM)]
         R["ptype"] = np.where(np.abs(cb) >= 0.6, best + 1, 4); R["psign"] = np.sign(cb)
         # ---- F 인자
-        if f0 is not None:
-            lo, hi = np.nanpercentile(f0, [2.5, 97.5]); span = hi - lo
+        def slope(X, fx, med, s):
+            Xc = np.clip(X, (med - 4 * s)[:, None], (med + 4 * s)[:, None])
+            m = ~np.isnan(Xc) & ~np.isnan(fx)[None, :]; n = m.sum(1); fx0 = np.where(np.isnan(fx), 0, fx)
+            fm = (m * fx0).sum(1) / np.maximum(n, 1); xm = np.where(m, Xc, 0).sum(1) / np.maximum(n, 1)
+            dx = (fx0[None, :] - fm[:, None]) * m; sxx = (dx ** 2).sum(1)
+            b = (dx * np.where(m, Xc - xm[:, None], 0)).sum(1) / np.maximum(sxx, 1e-300)
+            res = np.where(m, Xc - xm[:, None] - b[:, None] * dx, 0)
+            return b, np.sqrt((res ** 2).sum(1) / np.maximum(n - 2, 1) / np.maximum(sxx, 1e-300))
 
-            def slope(X, fx, med):
-                Xc = np.clip(X, (med - 4 * sw)[:, None], (med + 4 * sw)[:, None])
-                m = ~np.isnan(Xc) & ~np.isnan(fx)[None, :]; n = m.sum(1); fx0 = np.where(np.isnan(fx), 0, fx)
-                fm = (m * fx0).sum(1) / np.maximum(n, 1); xm = np.where(m, Xc, 0).sum(1) / np.maximum(n, 1)
-                dx = (fx0[None, :] - fm[:, None]) * m; sxx = (dx ** 2).sum(1)
-                b = (dx * np.where(m, Xc - xm[:, None], 0)).sum(1) / np.maximum(sxx, 1e-300)
-                res = np.where(m, Xc - xm[:, None] - b[:, None] * dx, 0)
-                return b, np.sqrt((res ** 2).sum(1) / np.maximum(n - 2, 1) / np.maximum(sxx, 1e-300))
-            bA, seA = slope(A, f0[:gs], medA); bB, seB = slope(B, f0[gs:], medB)
-            R["e_F"] = (bA - bB) * span / sw; R["u_F"] = np.sqrt(seA ** 2 + seB ** 2) * span / sw
-        else:
-            R["e_F"] = np.zeros(NM); R["u_F"] = np.zeros(NM)
+        def fslope(rows, fx):                     # 고른 ITEM 들(rows)의 인자 fx 에 대한 (기울기 차 × 범위 ÷ σ, 표준오차)
+            lo_, hi_ = np.nanpercentile(fx, [2.5, 97.5]); span = hi_ - lo_; s = sw[rows]
+            bA, seA = slope(A[rows], fx[:gs], medA[rows], s); bB, seB = slope(B[rows], fx[gs:], medB[rows], s)
+            return (bA - bB) * span / sw[rows], np.sqrt(seA ** 2 + seB ** 2) * span / sw[rows]
+        if cand is None:                              # 상관 랭크 없음 = 구분인자 1번(이전 그대로)
+            if f0 is not None:
+                R["e_F"], R["u_F"] = fslope(np.arange(NM), f0)
+            else:
+                R["e_F"] = np.zeros(NM); R["u_F"] = np.zeros(NM)
+        else:                                         # ITEM 마다 후보 인자(cand, -1 = 빈 칸) 중 가장 확실한 것
+            KC = cand.shape[1]; E = np.full((NM, KC), np.nan); U = np.full((NM, KC), np.nan)
+            for j in range(KC):
+                for fi in np.unique(cand[:, j]):
+                    if fi < 0:
+                        continue
+                    rows = np.flatnonzero(cand[:, j] == fi); E[rows, j], U[rows, j] = fslope(rows, fac(int(fi)))
+            nk = (cand >= 0).sum(1); sc = np.array([fr_scale(int(k)) for k in nk])
+            Ua = U * sc[:, None]; score = np.where(np.isfinite(E) & np.isfinite(Ua), np.abs(E) - K * Ua, -np.inf)
+            sel = np.where(nk > 0, score.argmax(1), -1); r_ = np.arange(NM); s0 = np.maximum(sel, 0)
+            R["e_F"] = np.where(sel >= 0, E[r_, s0], 0.0); R["u_F"] = np.where(sel >= 0, Ua[r_, s0], 0.0)
+            R["e_F"] = np.nan_to_num(R["e_F"]); R["u_F"] = np.nan_to_num(R["u_F"])
+            R["fE"], R["fsel"] = E, sel
     return R
 
 
@@ -227,7 +268,7 @@ def sig(x, n=5):
 
 # ---------------------------------------------------------------- 리포트용 결과(data/sig.js, schema sig-1)
 LEVELS = (("strict", "엄격", 1.6), ("std", "표준", 1.0), ("loose", "민감", 0.6))   # 민감도 단계: id · 이름 · 실무 기준 배수
-LEVEL0 = "std"                                                                    # 기본 단계(= 기본 CHECK 기준)
+LEVEL0 = "std"                                                                    # 기본 단계(= 화면 · 기본 CHECK 기준, --level0 로 바꿈)
 CODE = {"불가": 0, "없음": 1, "경계": 2, "유의": 3, "강함": 4}                     # 판정 숫자(클수록 강함)
 CNT_KEYS = ("na", "none", "border", "sig", "strong")                             # 숫자 0–4 의 개수 이름
 
@@ -252,7 +293,7 @@ def states(J):
     return S
 
 
-def sig1(M, R, keys, levels, factor, pairs, window):
+def sig1(M, R, keys, levels, factor, pairs, window, fr=None):
     """리포트용 선별 결과(dict, schema sig-1). levels = [(id, 이름, 배수, judge 결과)].
     지표 크기 · 최소 · 최대(e · lo · hi)와 평소 변동 상한은 민감도와 무관하다 — 단계마다 다른 것은 기준 T 와 판정뿐."""
     J0 = next(J for lid, _, _, J in levels if lid == LEVEL0)
@@ -277,6 +318,12 @@ def sig1(M, R, keys, levels, factor, pairs, window):
                sw=col(R["sw"], 5), medA=col(R["medA"], 5), medB=col(R["medB"], 5), sA=col(R["sA"], 5), sB=col(R["sB"], 5),
                dL=col(R["dL"], 5), psup=col(R["psup"], 3), cA=whole(R["cA"]), cB=whole(R["cB"]),
                ptype=R["ptype"].astype(int).tolist(), psign=np.nan_to_num(R["psign"]).astype(int).tolist())
+    if fr is not None:                                # 상관 랭크(--frank): ITEM 마다 후보 [인자 번호, 순위, 점수, 기울기 차(σ)] · 고른 후보 번호
+        top = []
+        for i in range(len(keys)):
+            top.append([[int(fi), sig(rk, 6), sig(scr, 4), sig(R["fE"][i, j], 4)] for j, (fi, rk, scr) in enumerate(fr["top"][i])])
+        out["frank"] = dict(method=fr["method"], k=FR_K, n=fr["n"], factors=fr["names"], top=top,
+                            sel=[int(x) for x in R["fsel"]])
     return out
 
 
@@ -329,14 +376,75 @@ def default_check(data_dir, keys):
     return len(added), len(keys) - len(added)
 
 
+def read_frank(path, M, keys):
+    """상관 랭크 CSV(item, factor, score, rank) → ITEM 마다 순위 높은 인자 FR_K 개 [(인자 번호, 순위, 점수)] 와 후보 행렬."""
+    fac = M.get("factors") or []
+    if not fac:
+        raise SystemExit("--frank: manifest.js 에 구분인자(factors)가 없음 — 상관 랭크를 쓸 수 없음")
+    names = [str(f.get("name") or f.get("key") or f"구분인자 {i + 1}") for i, f in enumerate(fac)]
+    fidx = {}
+    for i, f in enumerate(fac):
+        for nm in (f.get("name"), f.get("key")):
+            if nm is not None:
+                fidx.setdefault(str(nm), i)
+    kidx = {k: i for i, k in enumerate(keys)}
+    rows, bad_i, bad_f, bad_r = [], set(), set(), 0
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        rd = csv.DictReader(fh)
+        need = {"item", "factor", "score", "rank"}
+        if not rd.fieldnames or not need <= {c.strip().lower() for c in rd.fieldnames}:
+            raise SystemExit(f"--frank {path}: 머리줄에 item, factor, score, rank 열이 있어야 함 (지금 {rd.fieldnames})")
+        for r in rd:
+            r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
+            i, f = kidx.get(r["item"]), fidx.get(r["factor"])
+            if i is None:
+                bad_i.add(r["item"]); continue
+            if f is None:
+                bad_f.add(r["factor"]); continue
+            try:
+                rk, sc = float(r["rank"]), float(r["score"])
+            except ValueError:
+                bad_r += 1; continue
+            if not (math.isfinite(rk) and math.isfinite(sc)):
+                bad_r += 1; continue
+            rows.append((rk, i, f, sc))
+    rows.sort(key=lambda t: t[0])
+    top = [[] for _ in keys]
+    for rk, i, f, sc in rows:
+        if len(top[i]) < FR_K and all(f != t[0] for t in top[i]):
+            top[i].append((f, rk, sc))
+    cand = np.full((len(keys), FR_K), -1, dtype=int)
+    for i, t in enumerate(top):
+        for j, (f, _, _) in enumerate(t):
+            cand[i, j] = f
+        if not t:                                     # CSV 에 없는 ITEM = 구분인자 1번(이전 그대로)
+            cand[i, 0] = 0
+    miss = sum(1 for t in top if not t)
+    msg = f"상관 랭크: {len(rows)}행 · ITEM {len(keys) - miss}/{len(keys)}개에 후보 인자(최대 {FR_K}개)"
+    if miss:
+        msg += f" · 랭크에 없는 ITEM {miss}개는 구분인자 1번({names[0]})"
+    if bad_i or bad_f or bad_r:
+        msg += (f" · 무시: 모르는 ITEM {len(bad_i)}개" + (f"(예: {sorted(bad_i)[0]})" if bad_i else "")
+                + f" · 모르는 인자 {len(bad_f)}개" + (f"(예: {sorted(bad_f)[0]})" if bad_f else "") + f" · 숫자가 아닌 행 {bad_r}개")
+    print(msg)
+    return dict(names=names, top=top, n=len(rows)), cand
+
+
 def main():
-    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 '분석 by PIAPIA' 시트용)")
+    global LEVEL0
+    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 'PIAPIA 제안' 시트용)")
     ap.add_argument("data"); ap.add_argument("--truth", help="생성 샘플의 정답표(truth.csv) — 혼동표를 출력")
     ap.add_argument("--window", type=int, default=0, help="패턴 평활 창(홀수). 기본 = 타일 크기")
+    ap.add_argument("--level0", choices=[lid for lid, _, _ in LEVELS], default=LEVEL0,
+                    help="리포트가 쓰는 선별 기준(화면 추천 · 기본 CHECK): " + " · ".join(f"{lid} = {lab} ×{x:g}" for lid, lab, x in LEVELS) + f" (기본 {LEVEL0})")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--default-check", action="store_true", help="표준 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
+    g.add_argument("--default-check", action="store_true", help="기본 단계(--level0) 추천(강함+유의) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
     g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
+    ap.add_argument("--frank", metavar="CSV", help="ML 상관 랭크(item, factor, score, rank — ITEM × 인자 전체 한 줄 순위). "
+                    f"인자 지표가 ITEM 마다 순위 높은 인자 {FR_K}개를 봄. 형식 · 연결 방법은 이 파일 머리 설명 참고")
+    ap.add_argument("--frank-method", metavar="이름", help="상관 랭크를 만든 방법 이름(화면 도움말에 표시, 기본 = CSV 파일 이름)")
     a = ap.parse_args()
+    LEVEL0 = a.level0
     warnings.simplefilter("ignore", RuntimeWarning)             # 전부 결측인 ITEM 의 평균 등 — 결과는 NaN 으로 처리된다
     t0 = time.time(); F = DataFolder(a.data); M = F.M
     if len(M["partitions"]) != 1 or len(M["groups"]) != 2:
@@ -351,16 +459,25 @@ def main():
     ia, ib = np.array(ia), np.array(ib)
     size = int(max(sx.max(), sy.max())); h = a.window or (max(3, round(size / 9)) | 1)
     f0 = F.factor(0) if M.get("factors") else None
+    keys = [m["key"] for m in M["metrics"]]; fr = cand = None
+    if a.frank:
+        fr, cand = read_frank(a.frank, M, keys); fr["method"] = a.frank_method or Path(a.frank).name
+    fcache = {}
+
+    def fac(i):
+        if i not in fcache:
+            fcache[i] = F.factor(i)
+        return fcache[i]
     parts = []
     for cid, ks in F.bundles():
-        r = analyze(F.values(cid, ks), gs, ia, ib, sx, sy, f0, h); r["k"] = np.array(ks); parts.append(r)
+        r = analyze(F.values(cid, ks), gs, ia, ib, sx, sy, f0, h, fac, cand[ks] if cand is not None else None); r["k"] = np.array(ks); parts.append(r)
         print(f"\r  {cid} ({sum(len(p['k']) for p in parts)}/{len(M['metrics'])})", end="", flush=True)
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
     R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
     levels = [(lid, label, x, judge(R, x)) for lid, label, x in LEVELS]
-    J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]; keys = [m["key"] for m in M["metrics"]]
+    J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]
     print(f"\rITEM {len(keys)}개 · 그룹당 {gs}/{rows - gs}행 · 같은 슬롯 짝 {len(ia)}개 · 평활 창 {h}×{h} · {time.time() - t0:.1f}s")
-    print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + "   적용 기준(표준): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
+    print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + f"   적용 기준({LEVEL0}): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
     for lid, label, x, Jl in levels:
         print(f"판정({label} ×{x:g}): " + " · ".join(f"{s} {int((Jl['verdict'] == s).sum())}" for s in ("강함", "유의", "경계", "없음", "불가")))
     factor = (M["factors"][0].get("name") or M["factors"][0].get("key") or "구분인자 1") if M.get("factors") else None
@@ -377,8 +494,8 @@ def main():
                   + " · html 은 다시 만들 필요 없음 · 브라우저에 저장된 판정이 우선")
         else:
             print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
-    p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", sig1(M, R, keys, levels, factor, int(len(ia)), h))
-    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 '분석 by PIAPIA' 시트가 들어감")
+    p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", sig1(M, R, keys, levels, factor, int(len(ia)), h, fr))
+    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 'PIAPIA 제안' 시트가 들어감")
     if T:
         tt = np.array([T[k]["tier"] or "none" for k in keys]); VS = ("강함", "유의", "경계", "없음", "불가")
         print("\n정답표와 비교(행 = 심은 세기, 열 = 판정)\n" + f"{'':8s}{'n':>6s}" + "".join(f"{x:>6s}" for x in VS))

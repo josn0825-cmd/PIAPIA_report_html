@@ -4,7 +4,7 @@
 - 만드는 쪽 = 데이터 파이프라인의 선별 도구(이 저장소에서는 tools/sig_screen.py, numpy). 판정(민감도 단계마다 ITEM × 지표)까지
   파일에 들어 있다. 이 모듈과 화면은 계산하지 않고 보여 주기만 한다(판정 규칙 사본 없음).
 - 없으면 아무 일도 하지 않는다(결과 html = 기존과 바이트 단위로 같음).
-- 있으면 시트 "분석 by PIAPIA"를 분석 시트 바로 앞에 넣는다(틀 = assets/sigscreen.html · .css · .js). 다른 시트는 그대로.
+- 있으면 시트 "PIAPIA 제안"를 분석 시트 바로 앞에 넣는다(틀 = assets/sigscreen.html · .css · .js). 다른 시트는 그대로.
   화면은 로더 머리의 동기 <script src> 로 sig.js 를 읽는다(대시보드보다 먼저). html 을 만든 뒤 sig.js 만 새로 써도 열 때 반영된다.
 - 검증은 문제를 전부 모은다: 오류 = Issue(html 을 만들지 않음, 규칙 이름 sig-*), 경고 = 문자열(result.warnings).
 """
@@ -31,11 +31,14 @@ ITEM_NUM = ("sw", "medA", "medB", "sA", "sB", "dL", "psup", "cA", "cB")   # ITEM
 ITEM_INT = ("nA", "nB", "nP", "ptype", "psign")                    # ITEM 별 정수
 REQUIRED = frozenset(("schema", "created", "n", "keys_sha", "comp", "rule", "levels", "level0", "state", "e", "lo", "hi")
                      + ITEM_NUM + ITEM_INT)
-OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam"))
+OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank"))   # frank = 상관 랭크로 고른 인자(선택)
 LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
 PAGE_ID, ANCHOR_ID = "sec-sig", "sec-analysis"                    # 새 시트 · 그 바로 뒤에 올 시트(분석)
+MUST_FILE, MUST_NAME, MUST_SCHEMA = "must.js", "SG_MUST", "must-1"   # 필수 ITEM 목록(선택) — 분석 시트의 기본 보기 범위
+SUM_FILE, SUM_NAME, SUM_SCHEMA = "summary.js", "SG_SUMMARY", "summary-1"   # 요약 시트 데이터 칸(선택) — 대표 지도 · 대표 분류케이스 표
+SUM_MAPS = 2                                                       # 요약 첫 줄 지도 칸 수
 FIX = "데이터를 다시 만든 뒤 선별 도구(tools/sig_screen.py)를 다시 돌리거나, 선별 결과를 넣지 않으려면 sig.js 를 지우세요"
 
 
@@ -56,6 +59,8 @@ def _int(v) -> bool:
 class SigModel:
     script_src: str                    # html 기준 sig.js 상대 경로(로더 머리의 동기 <script src>)
     n: int                             # ITEM 수
+    must_src: Optional[str] = None     # html 기준 must.js 상대 경로(필수 ITEM 목록, 있을 때만 — sig.js 다음 동기 <script src>)
+    summary_src: Optional[str] = None  # html 기준 summary.js 상대 경로(요약 시트 지도 · 분류케이스, 있을 때만)
 
 
 @dataclass
@@ -102,10 +107,83 @@ class SigAnalyzer:
             elif self._schema(c, doc):
                 self._match(c, doc, manifest)
                 self._values(c, doc)
+        must = self._must(c, Path(data_root) / MUST_FILE, manifest) if not c.issues else None
+        summ = self._summary(c, Path(data_root) / SUM_FILE, Path(out_dir)) if not c.issues else None
         rep.issues, rep.warnings = c.issues, c.warnings
         if not c.issues:
-            rep.model = SigModel(self._rel(path, Path(out_dir)), doc["n"])
+            rep.model = SigModel(self._rel(path, Path(out_dir)), doc["n"], self._rel(must, Path(out_dir)) if must else None,
+                                 self._rel(summ, Path(out_dir)) if summ else None)
         return rep
+
+    def _must(self, c, path: Path, manifest):
+        """must.js(필수 ITEM 목록) — 없으면 None. 형식이 틀리면 오류, 리포트에 없는 ITEM · 빈 목록은 경고."""
+        if not path.is_file():
+            return None
+        where, c.where = c.where, str(path)
+        try:
+            doc = self.reader.read(path, MUST_NAME)
+        except (ValueError, OSError) as e:
+            c.err("sig-must", f"must.js 를 읽을 수 없음: {e} - 형식은 window.{MUST_NAME} = {{\"schema\": \"{MUST_SCHEMA}\", \"keys\": [\"ITEM\", …]}};")
+            doc = None
+        if doc is not None and (not isinstance(doc, dict) or doc.get("schema") != MUST_SCHEMA
+                                or not isinstance(doc.get("keys"), list) or not all(isinstance(k, str) for k in doc["keys"])):
+            c.err("sig-must", f"must.js 는 {{\"schema\": \"{MUST_SCHEMA}\", \"keys\": [ITEM 이름 문자열 …]}} 이어야 함")
+            doc = None
+        if doc is not None:
+            keys = doc["keys"]
+            if not keys:
+                c.warn("sig-must-empty", "필수 ITEM 목록이 비어 있음 - 분석 시트는 전체 ITEM 을 보여 줌")
+            if isinstance(manifest, dict) and isinstance(manifest.get("metrics"), list):
+                known = {str(m.get("key")) for m in manifest["metrics"] if isinstance(m, dict)}
+                miss = [k for k in keys if k not in known]
+                if miss:
+                    c.warn("sig-must-unknown", f"리포트에 없는 ITEM {len(miss)}개 무시됨 (예: {', '.join(miss[:3])})")
+        c.where = where
+        return path if doc is not None else None
+
+    def _summary(self, c, path: Path, out_dir: Path):
+        """summary.js(요약 시트의 데이터 칸) — 없으면 None. 형식이 틀리면 오류, 없는 이미지 · 빈 내용 · 넘치는 지도는 경고.
+        maps = [{title, src(html 기준), alt?, caption?}] (앞 SUM_MAPS 장) · cases = {title?, columns: [{key, label, type?, format?, unit?}], rows: [[…]]}"""
+        if not path.is_file():
+            return None
+        where, c.where = c.where, str(path)
+        form = (f"window.{SUM_NAME} = {{\"schema\": \"{SUM_SCHEMA}\", \"maps\": [{{\"title\", \"src\"}} …], "
+                f"\"cases\": {{\"columns\": [{{\"key\", \"label\"}} …], \"rows\": [[…] …]}}}};")
+        try:
+            doc = self.reader.read(path, SUM_NAME)
+        except (ValueError, OSError) as e:
+            c.err("sig-summary", f"summary.js 를 읽을 수 없음: {e} - 형식은 {form}")
+            doc = None
+        bad = []
+        if doc is not None:
+            if not isinstance(doc, dict) or doc.get("schema") != SUM_SCHEMA:
+                bad.append(f"schema 가 {SUM_SCHEMA!r} 인 객체여야 함")
+            else:
+                maps, cases = doc.get("maps", []), doc.get("cases")
+                if not isinstance(maps, list) or not all(isinstance(m, dict) and isinstance(m.get("title"), str) and isinstance(m.get("src"), str)
+                                                         and all(isinstance(m.get(k, ""), str) for k in ("alt", "caption")) for m in maps):
+                    bad.append("maps 는 [{\"title\": 문자열, \"src\": 문자열, \"alt\"?, \"caption\"?} …]")
+                if cases is not None:
+                    cols = cases.get("columns") if isinstance(cases, dict) else None
+                    rows = cases.get("rows") if isinstance(cases, dict) else None
+                    if (not isinstance(cols, list) or not cols
+                            or not all(isinstance(k, dict) and isinstance(k.get("key"), str) and isinstance(k.get("label"), str) for k in cols)):
+                        bad.append("cases.columns 는 [{\"key\": 문자열, \"label\": 문자열, …}] (1개 이상)")
+                    elif not isinstance(rows, list) or not all(isinstance(r, list) and len(r) == len(cols) for r in rows):
+                        bad.append(f"cases.rows 는 칸 {len(cols)}개짜리 리스트의 리스트")
+                if not bad:
+                    if not maps and not cases:
+                        c.warn("sig-summary-empty", "summary.js 에 maps · cases 가 없음 - 요약 시트는 자동 칸만 보여 줌")
+                    if len(maps) > SUM_MAPS:
+                        c.warn("sig-summary-maps", f"지도 {len(maps)}장 중 앞 {SUM_MAPS}장만 보여 줌")
+                    miss = [m["src"] for m in maps[:SUM_MAPS] if not (out_dir / m["src"]).is_file()]
+                    if miss:
+                        c.warn("sig-summary-img", f"html 기준으로 찾지 못한 지도 이미지 {len(miss)}개 (예: {miss[0]})")
+            if bad:
+                c.err("sig-summary", "summary.js 형식: " + " · ".join(bad) + f" - 형식은 {form}")
+                doc = None
+        c.where = where
+        return path if doc is not None else None
 
     @staticmethod
     def _rel(path: Path, out_dir: Path) -> str:
@@ -153,6 +231,17 @@ class SigAnalyzer:
         for f in ITEM_NUM + ITEM_INT:
             if not isinstance(d[f], list):
                 bad(f"{f} 는 배열이어야 함")
+        fr = d.get("frank")                           # {method, k, n, factors: [이름…], top: ITEM 별 [[인자 번호, 순위, 점수, 기울기 차] …], sel: ITEM 별 고른 후보 번호(-1 없음)}
+        if fr is not None:
+            ok = (isinstance(fr, dict) and isinstance(fr.get("factors"), list) and all(isinstance(x, str) for x in fr["factors"])
+                  and isinstance(fr.get("top"), list) and isinstance(fr.get("sel"), list) and _int(d["n"])
+                  and len(fr["top"]) == d["n"] and len(fr["sel"]) == d["n"])
+            if ok:
+                nf = len(fr["factors"])
+                ok = all(isinstance(t, list) and all(isinstance(q, list) and len(q) == 4 and _int(q[0]) and 0 <= q[0] < nf for q in t) for t in fr["top"]) \
+                    and all(_int(j) and -1 <= j < len(t) for j, t in zip(fr["sel"], fr["top"]))
+            if not ok:
+                bad("frank 은 {factors: [인자 이름…], top: ITEM 별 [[인자 번호, 순위, 점수, 기울기 차] …], sel: ITEM 별 고른 후보 번호} 이어야 함(ITEM 수 n 과 길이가 같게)")
         fam = d.get("fam")
         if fam is not None and not (isinstance(fam, dict) and isinstance(fam.get("names"), list) and isinstance(fam.get("idx"), list)):
             bad("fam 은 {names: [계열 이름…], idx: [ITEM 별 계열 번호…]} 이어야 함")

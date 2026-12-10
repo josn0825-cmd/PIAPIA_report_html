@@ -77,6 +77,6 @@ def default_builder(*, source: AssetSource = None, loader: LoaderStrategy = None
 def build_html(data_dir, out=None, *, overwrite: bool = True) -> BuildResult:
     """`.js` 데이터 폴더 → 연동 html 1개. 기본 출력 = data_dir 의 상위 폴더/index.html.
     데이터 폴더에 pages.js 가 있으면 그 순서로 페이지를 놓고 동적 페이지(figure · gallery · table)를 넣는다.
-    데이터 폴더에 sig.js(유의차 선별 결과)가 있으면 분석 시트 바로 앞에 시트 "분석 by PIAPIA"를 넣는다.
+    데이터 폴더에 sig.js(유의차 선별 결과)가 있으면 분석 시트 바로 앞에 시트 "PIAPIA 제안"를 넣는다.
     오류는 ReportHtmlError 하위 예외(DataFolderError · AssetError · OutputLocationError · OutputExistsError)."""
     return default_builder().build(data_dir, out, overwrite)

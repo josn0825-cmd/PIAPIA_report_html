@@ -47,7 +47,7 @@ class HtmlComposer:
     def __init__(self, assets, loader: LoaderStrategy, filler: SlotFiller, decorators: Sequence[DocumentDecorator] = (),
                  pages_renderer=None, sig_renderer=None):
         """assets = get(name) -> str 를 가진 틀 묶음(AssetBundle). pages_renderer = body(body, model) -> str.
-        sig_renderer = body(body, template) -> str (시트 "분석 by PIAPIA" 넣기)."""
+        sig_renderer = body(body, template) -> str (시트 "PIAPIA 제안" 넣기)."""
         self.assets, self.loader, self.filler, self.decorators = assets, loader, filler, tuple(decorators)
         self.pages_renderer, self.sig_renderer = pages_renderer, sig_renderer
 
@@ -64,7 +64,7 @@ class HtmlComposer:
         if sig is not None:                                     # 순서를 정한 뒤(pages) 넣는다 — 위치 기준 = 분석 시트
             body = self.sig_renderer.body(body, a.get("sigscreen.html"))
             sig_css = a.get("sigscreen.css")
-            sig_head = LoaderStrategy.tags([sig.script_src]) + "\n"   # sig.js 동기 읽기(manifest 처럼, 대시보드보다 먼저)
+            sig_head = LoaderStrategy.tags([sig.script_src] + [x for x in (getattr(sig, "must_src", None), getattr(sig, "summary_src", None)) if x]) + "\n"   # sig.js 동기 읽기(manifest 처럼, 대시보드보다 먼저)
             sig_js = a.get("sigscreen.js")
         p = DocumentParts(head=self.filler.fill(a.get("head.html"), values), css=a.get("app.css"),
                           body=body, loader_head=self.loader.head(plan),

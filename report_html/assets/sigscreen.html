@@ -1,10 +1,10 @@
 <!-- sg:nav -->
-<li><button type="button" class="rk-navbtn" data-page="sec-sig" aria-controls="sec-sig" title="분석 by PIAPIA (유의차 자동 선별)"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20v-7M9 20V9M14 20v-4"/><circle cx="17" cy="7.5" r="3.5"/><path d="M19.6 10.1L22 12.5"/></svg><span class="lbl">분석 by PIAPIA</span><svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg><span class="ckn sg-ckn" title="추천 ITEM 수 (표준 민감도)"></span><span class="cnt"></span></button></li>
+<li><button type="button" class="rk-navbtn" data-page="sec-sig" aria-controls="sec-sig" title="PIAPIA 제안 (유의차 자동 선별)"><svg class="ico" viewBox="0 0 24 24"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg><span class="lbl">PIAPIA 제안</span><svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg><span class="ckn sg-ckn" title="PIAPIA 제안 ITEM 수"></span><span class="cnt"></span></button></li>
 <!-- sg:section -->
-<section class="rk-page sg-page" id="sec-sig" data-title="분석 by PIAPIA" aria-labelledby="sg-h" hidden>
-      <div class="ph"><h2 id="sg-h">분석 by PIAPIA<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg></h2><p class="sg-meta" id="sg-meta">불러오는 중…</p></div>
+<section class="rk-page sg-page" id="sec-sig" data-title="PIAPIA 제안" aria-labelledby="sg-h" hidden>
+      <div class="ph"><h2 id="sg-h">PIAPIA 제안<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg></h2><p class="sg-meta" id="sg-meta">불러오는 중…</p></div>
       <p class="sg-msg" id="sg-msg" role="status" hidden></p>
-      <div class="sg-flow" id="sg-flow" role="group" aria-label="연동 흐름: 데이터 → 선별 → 추천 → 검토 → 시트"></div>
+      <div class="sg-flow" id="sg-flow" role="group" aria-label="단계: 1 제안 → 2 필수 분석 → 3 그 외 · 참고 Check + · Pass +"></div>
       <div class="rk-blocks" id="sg-blocks">
         <section class="rk-block sg-blk" data-title="선별 개요"><h3 class="sg-bh">선별 개요</h3><div class="body">
           <div class="sg-filters" role="group" aria-label="보기 조건 (아래 모두에 적용)">
@@ -17,24 +17,20 @@
         </div></section>
         <details class="rk-block sg-blk" open data-title="목록 · ITEM 판정"><summary>목록 · ITEM 판정</summary><div class="body sg-split">
           <div class="sg-listpane">
-            <div class="sg-lhead"><b id="sg-list-title">추천 목록</b><span class="sg-sub" id="sg-list-sub"></span><button type="button" class="sg-fold" id="sg-fold" disabled title="펼친 계열이 없습니다">접기 초기화</button><div class="sg-seg" id="sg-f-sort"></div></div>
-            <div class="sg-lcols" aria-hidden="true"><span>ITEM</span><span class="c" title="지표 5개: L 수준 · S 산포 · T 꼬리 · P 패턴 · F 인자">L S T P F</span><span title="기준 대비 배수(확실한 최소)">배수</span><span class="s">검토</span></div>
+            <div class="sg-lhead"><b id="sg-list-title">제안 목록</b><span class="sg-sub" id="sg-list-sub"></span><button type="button" class="sg-fold" id="sg-fold" disabled title="펼친 계열이 없습니다">접기 초기화</button><div class="sg-seg" id="sg-f-sort"></div></div>
+            <div class="sg-lcols" aria-hidden="true"><span>ITEM</span><span class="c sg-lci" id="sg-lci" title="지표 5개: 수준 · 산포 · 꼬리 · 패턴 · 인자"></span><span title="기준 대비 배수(확실한 최소)">배수</span><span class="s">검토</span></div>
             <div class="sg-list" id="sg-list" role="listbox" aria-label="ITEM 목록 (↑↓ 로 이동)" tabindex="0"></div>
           </div>
           <div class="sg-card" id="sg-card" tabindex="-1">
             <div class="sg-dtitle" aria-live="polite"><span class="sg-k" id="sg-d-key">–</span><span class="sg-verdict" id="sg-d-verdict"></span><span class="sg-dmult" id="sg-d-mult"></span><span id="sg-d-status"></span><span class="sg-dwhy" id="sg-d-why"></span></div>
             <ul class="sg-says" id="sg-d-says"></ul>
             <div class="sg-mlist" id="sg-d-meters"></div>
-            <div class="sg-mkey" title="막대: 진한 칸 = 확실한 최소 크기 · 옅은 칸 = 추정 크기 · 가는 선 = 기준(1배) · 굵은 선 = 강한 차이"><span><i class="sg-sw sg-sw-lo"></i>최소</span><span><i class="sg-sw sg-sw-est"></i>추정</span><span><i class="sg-tk1"></i>기준</span><span><i class="sg-tk2"></i><span id="sg-tk2-lab">강함</span></span></div>
             <div class="sg-a1" id="sg-a1" hidden>
-              <div class="sg-maps"><figure><figcaption id="sg-a1-ca"></figcaption><canvas id="sg-a1-a"></canvas></figure><figure><figcaption id="sg-a1-cb"></figcaption><canvas id="sg-a1-b"></canvas></figure><figure><figcaption id="sg-a1-cd"></figcaption><canvas id="sg-a1-d"></canvas></figure></div>
-              <div class="sg-a1-scale"><span id="sg-a1-sv"></span><span id="sg-a1-sd"></span></div>
-              <p class="sg-a1-note" id="sg-a1-note"></p>
-              <div class="sg-dist" id="sg-dist"></div>
+              <div class="sg-a1-row"><div class="sg-maps"><figure><figcaption id="sg-a1-ca"></figcaption><canvas id="sg-a1-a"></canvas></figure><figure><figcaption id="sg-a1-cb"></figcaption><canvas id="sg-a1-b"></canvas></figure><figure><figcaption id="sg-a1-cd"></figcaption><canvas id="sg-a1-d"></canvas></figure><span class="sg-scl sg-scl-v" id="sg-a1-sv"></span><span class="sg-scl sg-scl-d" id="sg-a1-sd"></span></div><figure class="sg-a1-side"><figcaption class="sg-dcap">값 분포</figcaption><div class="sg-dist" id="sg-dist"></div></figure></div>
               <p class="sg-a1-msg" id="sg-a1-msg" role="status"></p>
             </div>
-            <div class="sg-actions"><span class="sg-judge" id="sg-judge" role="group" aria-label="검토 판정 — 단축키 1 PENDING · 2 CHECK · 3 PASS · Z 되돌리기"><button type="button" class="badge pending" data-sgpick="pending" aria-pressed="false" aria-keyshortcuts="1" title="PENDING (단축키 1)"><kbd>1</kbd>PENDING</button><button type="button" class="badge check" data-sgpick="check" aria-pressed="false" aria-keyshortcuts="2" title="CHECK (단축키 2 · C)"><kbd>2</kbd>CHECK</button><button type="button" class="badge pass" data-sgpick="pass" aria-pressed="false" aria-keyshortcuts="3" title="PASS (단축키 3 · P)"><kbd>3</kbd>PASS</button></span><button type="button" class="rk-btn sg-go" id="sg-go" disabled><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span class="sg-go-to" id="sg-go-to"><i></i><b>분석</b></span></button></div>
-            <details class="sg-num"><summary>수치 보기</summary><div id="sg-d-table"></div></details>
+            <div class="sg-actions"><span class="sg-judge" id="sg-judge" role="group" aria-label="검토 판정 — 단축키 1 PENDING · 2 CHECK · 3 PASS · Z 되돌리기"><button type="button" class="badge pending" data-sgpick="pending" aria-pressed="false" aria-keyshortcuts="1" title="PENDING (단축키 1)"><kbd>1</kbd>PENDING</button><button type="button" class="badge check" data-sgpick="check" aria-pressed="false" aria-keyshortcuts="2" title="CHECK (단축키 2 · C)"><kbd>2</kbd>CHECK</button><button type="button" class="badge pass" data-sgpick="pass" aria-pressed="false" aria-keyshortcuts="3" title="PASS (단축키 3 · P)"><kbd>3</kbd>PASS</button></span><button type="button" class="rk-btn sg-go" id="sg-go" disabled><span class="sg-go-ic" id="sg-go-ic"></span><svg class="ico" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span class="sg-go-to" id="sg-go-to"><i></i><b>분석</b></span></button></div>
+            <details class="sg-num"><summary>자세히</summary><div class="sg-mkey" title="막대: 진한 칸 = 확실한 최소 크기 · 옅은 칸 = 추정 크기 · 가는 선 = 기준(1배) · 굵은 선 = 강한 차이"><span><i class="sg-sw sg-sw-lo"></i>최소</span><span><i class="sg-sw sg-sw-est"></i>추정</span><span><i class="sg-tk1"></i>기준</span><span><i class="sg-tk2"></i><span id="sg-tk2-lab">강함</span></span></div><p class="sg-a1-note" id="sg-a1-note"></p><div id="sg-d-table"></div></details>
           </div>
         </div></details>
       </div>
