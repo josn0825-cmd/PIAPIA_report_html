@@ -976,7 +976,7 @@
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
     if (!F || !data.bun[bundleOf(k)]) return "";
     var h = "", t = dstate.tab;
-    if (dstate.af && (isA || t === "sc1" || t === "sc2" || t === "ec3")) { var a = autoFilter.info(k, data.metric(k), p); if (a.removed) h += '<span class="ftag" title="' + CardTemplate.AF_TIP + '">FILTERED −' + a.removed + "</span>"; }   // A = 미니 S01~S03 에 항상 적용(탭 무관)
+    if (dstate.af && (isA || t === "sc1" || t === "sc2" || t === "ec3")) { var a = autoFilter.info(k, data.metric(k), p); if (a.removed) h += '<span class="ftag" title="' + CardTemplate.AF_TIP + " · 숨긴 타점 " + a.removed + '개">FILTERED</span>'; }   // 배지는 표시만, 숨긴 수는 도움말에   // A = 미니 S01~S03 에 항상 적용(탭 무관)
     var n = excl.count(k, p); if (n) h += '<span class="xtag" title="이 partition 에서 제외된 행 (화면 표시만)">제외 ' + n + (excl.hasSingle(k) ? '<button type="button" class="xone" data-mk="' + k + '" aria-label="이 metric 단일 제외 초기화">×</button>' : "") + "</span>";
     return h; };
   CardTemplate.prototype.bodyA = function (k, p) { var self = this; // 왼쪽 열 = 맵 gA·gB, 오른쪽 열 = B 의 통합 차트 미니(S01 · S02 · S03). 산점 탭은 고정(B 탭과 무관)
