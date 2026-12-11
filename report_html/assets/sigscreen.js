@@ -631,7 +631,7 @@
     msg.hidden = true;
     var bv = swVals(top[0]), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
     var dE = swDec(SWQ.E, SWQ.dE), dF = swDec(SWQ.F, SWQ.dF); rc.appendChild(el("span", "v", "EEE " + swF(bv.E, dE) + " · FFF " + swF(bv.F, dF)));
-    rc.title = "튀는 타점 · 지도 가장자리에서 가장 먼 타일(마진 " + Math.round(top[0].margin * 10) / 10 + " 슬롯)" + top.slice(1).map(function (o, n) { var v = swVals(o); return "\n" + (n + 2) + " " + o.name + " · EEE " + swF(v.E, dE) + " · FFF " + swF(v.F, dF); }).join("");
+    rc.title = "이상 타점 · 엣지에서 가장 먼 타일(마진 " + Math.round(top[0].margin * 10) / 10 + " 슬롯)" + top.slice(1).map(function (o, n) { var v = swVals(o); return "\n" + (n + 2) + " " + o.name + " · EEE " + swF(v.E, dE) + " · FFF " + swF(v.F, dF); }).join("");
     res.appendChild(rc);
     res.appendChild(swRuler("EEE", L, top[0], ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE));
     res.appendChild(swRuler("FFF", L, top[0], ref, function (o) { return o.by; }, function (k) { return swVals({ bx: ref.bx, by: k }).F; }, dF));
@@ -657,7 +657,7 @@
     var A = rgb(a), B = rgb(b); return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안", "PIAPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, 튀는 자리와 지도 가장자리에서 가장 멀리 떨어진 가장 안정적인 타일을 고릅니다");
+    var c = sumCard("sg-sweet", "Sweet Tile 제안", "PIAPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, 이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 타일을 고릅니다");
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
     mw.appendChild(cv);
