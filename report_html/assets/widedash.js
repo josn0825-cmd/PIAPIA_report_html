@@ -1218,7 +1218,7 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Item Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
+  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Item Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
