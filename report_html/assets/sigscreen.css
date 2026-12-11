@@ -355,6 +355,10 @@
 /* 분포: 겹친 막대 */
 .sg-page .sg-dist .ba { fill: var(--sg-ga); fill-opacity: .55; }
 .sg-page .sg-dist .bb { fill: var(--sg-gb); fill-opacity: .45; }
+.sg-page .sg-dist .brk { stroke: var(--panel, var(--bg)); stroke-width: 2.2; }   /* 잘린 막대 끊김(2026-12-11) */
+.sg-page .sg-dist .pv { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sg-page .sg-dist .pv.pa { fill: var(--sg-ga); }
+.sg-page .sg-dist .pv.pb { fill: var(--sg-gb); }
 .sg-page .sg-dist .ma { fill: var(--sg-ga); } .sg-page .sg-dist .mb { fill: var(--sg-gb); }
 .sg-page .sg-dist-k i { width: 10px; height: 10px; border: 0; border-radius: 2px; background: var(--sg-ga); opacity: .75; }
 .sg-page .sg-dist-k i.kb { border: 0; background: var(--sg-gb); }
@@ -701,3 +705,57 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-out { color: var(--muted); font-size: 12px; font-style: italic; }
 .sg-outp { color: var(--muted); font-size: 13px; margin: 8px 2px; }
 .sg-page .sg-mpills > .sg-scope { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* 제안 목록 단독 ITEM(묶음 없음, 2026-12-11): 위아래 구분선 — 앞 묶음의 하위로 보이지 않게(이웃한 단독끼리는 한 줄) */
+.sg-page .sg-row.sg-solo { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.sg-page .sg-row.sg-solo + .sg-row.sg-solo { border-top: 0; }
+
+/* ===== 2026-12-11 요약 시트 3줄: Sweet Tile 제안 ===== */
+.sg-page .sg-srow3, #sg-sum .sg-srow3 { grid-template-columns: minmax(0, 1fr); }
+#sg-sum .sg-srow3 { grid-template-columns: auto minmax(0, 1fr); align-items: stretch; }   /* 2026-12-11: 정사각 이미지 칸 + Sweet Tile */
+#sg-sum .sg-swbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 18px; align-items: start; padding: 2px 2px 4px; }
+#sg-sum .sg-swbody > .sg-swmw { grid-row: 1 / span 2; }
+#sg-sum .sg-swbody > .sg-swres { grid-column: 2; min-width: 0; overflow-x: auto; }
+#sg-sum .sg-swmw { display: flex; flex-direction: column; align-items: center; gap: 4px; width: clamp(150px, 38vw, 280px); }   /* 좁은 화면에서도 지도 | 입력 나란히(2026-12-11) */
+#sg-sum .sg-swmap { display: block; max-width: 100%; }
+#sg-sum .sg-swcap { font-size: 10.5px; color: var(--muted); }
+#sg-sum .sg-swside { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#sg-sum .sg-swmsg { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--fg); padding: 5px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#sg-sum .sg-swform { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 22px; }
+#sg-sum .sg-swf { display: grid; grid-template-columns: 64px 92px auto; align-items: center; gap: 8px; font-size: 12px; }
+#sg-sum .sg-swf b { font: 600 11.5px var(--font-mono, monospace); color: var(--fg); }
+#sg-sum .sg-swf input { width: 92px; height: 26px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--card, transparent); color: var(--fg); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+#sg-sum .sg-swf input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); }
+#sg-sum .sg-swf span { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+#sg-sum .sg-swres .sg-stab { font-size: 12px; max-width: 620px; }
+#sg-sum .sg-swres .sg-swbest { color: var(--accent); }
+#sg-sum .sg-swres tbody tr:first-child td { font-weight: 700; }
+#sg-sum .sg-swres .sg-swref { color: var(--sg-gb); font-weight: 700; }
+@media (max-width: 760px) { #sg-sum .sg-swbody { gap: 10px; } #sg-sum .sg-swbody > .sg-swmw { grid-row: auto; } #sg-sum .sg-swbody > .sg-swres { grid-column: 1 / -1; } #sg-sum .sg-swmsg { border-radius: 10px; font-size: 11.5px; } #sg-sum .sg-swform { grid-template-columns: minmax(0, 1fr); } #sg-sum .sg-swf { grid-template-columns: 58px minmax(60px, 92px); } #sg-sum .sg-swf input { width: 100%; } #sg-sum .sg-swf span { display: none; } }
+
+/* 2026-12-11 Sweet Tile C 안: 입력 한 줄 · 할 일 한 줄 · 추천 한 줄 + 눈금자 */
+#sg-sum .sg-sweet .sg-swform { display: flex; flex-wrap: wrap; gap: 6px 14px; grid-template-columns: none; }
+#sg-sum .sg-sweet .sg-swf { grid-template-columns: auto 84px; gap: 6px; }
+#sg-sum .sg-sweet .sg-swf input { width: 84px; }
+#sg-sum .sg-sweet .sg-swmsg { border-radius: 999px; }
+#sg-sum .sg-swreco { display: inline-flex; align-items: baseline; gap: 10px; padding: 8px 14px; border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--card, transparent)); margin-bottom: 8px; }
+#sg-sum .sg-swreco b { font-size: 12px; color: var(--accent); letter-spacing: .02em; }
+#sg-sum .sg-swreco .v { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--fg); }
+#sg-sum .sg-swreco .t { font-size: 12px; color: var(--muted); font-weight: 600; }
+#sg-sum .sg-swrul { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; max-width: 620px; }
+#sg-sum .sg-swrul > b { font: 600 12px var(--font-mono, monospace); color: var(--fg); }
+#sg-sum .sg-swrul svg { display: block; max-width: 100%; overflow: visible; }
+#sg-sum .sg-swrul .tk { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+#sg-sum .sg-swrul .tk.b { fill: var(--accent); font-weight: 800; }
+#sg-sum .sg-swrul .mb { fill: var(--accent); }
+#sg-sum .sg-swrul .mr { fill: none; stroke: var(--sg-gb); stroke-width: 1.6; }
+@media (max-width: 760px) { #sg-sum .sg-swreco .v { font-size: 17px; } #sg-sum .sg-swrul { grid-template-columns: 32px minmax(0, 1fr); } }
+#sg-sum .sg-sweet .sg-sh { flex-wrap: wrap; row-gap: 2px; }   /* 안내 한 줄: 좁은 화면에서 줄바꿈 */
+#sg-sum .sg-sweet .sg-sh b { flex: none; }
+#sg-sum .sg-sweet .sg-sh > span { white-space: normal; }
+#sg-sum .sg-swrul .ml { stroke: var(--accent); stroke-width: 2; }   /* 최적점 세로선(타일 사이 위치) */
+#sg-sum .sg-sside { display: flex; flex-direction: column; }
+#sg-sum .sg-sqimg { display: flex; align-items: center; justify-content: center; width: clamp(160px, 22vw, 300px); aspect-ratio: 1 / 1; border-radius: 10px; overflow: hidden; background: var(--card, transparent); border: 1px solid var(--line); }
+#sg-sum .sg-sqimg img { width: 100%; height: 100%; object-fit: contain; display: block; }
+#sg-sum .sg-sqimg.empty { border-style: dashed; color: var(--muted); font-size: 11.5px; text-align: center; padding: 10px; }
+@media (max-width: 760px) { #sg-sum .sg-srow3 { grid-template-columns: minmax(0, 1fr); } #sg-sum .sg-sqimg { width: 100%; max-width: 320px; margin: 0 auto; } }

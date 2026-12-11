@@ -143,7 +143,8 @@ class SigAnalyzer:
 
     def _summary(self, c, path: Path, out_dir: Path):
         """summary.js(요약 시트의 데이터 칸) — 없으면 None. 형식이 틀리면 오류, 없는 이미지 · 빈 내용 · 넘치는 지도는 경고.
-        maps = [{title, src(html 기준), alt?, caption?}] (앞 SUM_MAPS 장) · cases = {title?, columns: [{key, label, type?, format?, unit?}], rows: [[…]]}"""
+        maps = [{title, src(html 기준), alt?, caption?}] (앞 SUM_MAPS 장) · cases = {title?, columns: [{key, label, type?, format?, unit?}], rows: [[…]]}
+        side_img = {src, title?, alt?, caption?}(선택, 2026-12-11) — Sweet Tile 제안 왼쪽 정사각 이미지 칸"""
         if not path.is_file():
             return None
         where, c.where = c.where, str(path)
@@ -159,7 +160,10 @@ class SigAnalyzer:
             if not isinstance(doc, dict) or doc.get("schema") != SUM_SCHEMA:
                 bad.append(f"schema 가 {SUM_SCHEMA!r} 인 객체여야 함")
             else:
-                maps, cases = doc.get("maps", []), doc.get("cases")
+                maps, cases, side = doc.get("maps", []), doc.get("cases"), doc.get("side_img")
+                if side is not None and not (isinstance(side, dict) and isinstance(side.get("src"), str)
+                                             and all(isinstance(side.get(k, ""), str) for k in ("title", "alt", "caption"))):
+                    bad.append("side_img 는 {\"src\": 문자열, \"title\"?, \"alt\"?, \"caption\"?}")
                 if not isinstance(maps, list) or not all(isinstance(m, dict) and isinstance(m.get("title"), str) and isinstance(m.get("src"), str)
                                                          and all(isinstance(m.get(k, ""), str) for k in ("alt", "caption")) for m in maps):
                     bad.append("maps 는 [{\"title\": 문자열, \"src\": 문자열, \"alt\"?, \"caption\"?} …]")
@@ -172,11 +176,11 @@ class SigAnalyzer:
                     elif not isinstance(rows, list) or not all(isinstance(r, list) and len(r) == len(cols) for r in rows):
                         bad.append(f"cases.rows 는 칸 {len(cols)}개짜리 리스트의 리스트")
                 if not bad:
-                    if not maps and not cases:
+                    if not maps and not cases and not side:
                         c.warn("sig-summary-empty", "summary.js 에 maps · cases 가 없음 - 요약 시트는 자동 칸만 보여 줌")
                     if len(maps) > SUM_MAPS:
                         c.warn("sig-summary-maps", f"지도 {len(maps)}장 중 앞 {SUM_MAPS}장만 보여 줌")
-                    miss = [m["src"] for m in maps[:SUM_MAPS] if not (out_dir / m["src"]).is_file()]
+                    miss = [m["src"] for m in maps[:SUM_MAPS] + ([side] if side else []) if not (out_dir / m["src"]).is_file()]
                     if miss:
                         c.warn("sig-summary-img", f"html 기준으로 찾지 못한 지도 이미지 {len(miss)}개 (예: {miss[0]})")
             if bad:
