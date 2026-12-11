@@ -630,7 +630,7 @@
     if (!vals) { msg.textContent = "값을 모두 넣으세요"; return; }
     msg.hidden = true;
     var bv = swVals(top[0]), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
-    var dE = swDec(SWQ.E, SWQ.dE), dF = swDec(SWQ.F, SWQ.dF); rc.appendChild(el("span", "v", "EEE " + swF(bv.E, dE) + " · FFF " + swF(bv.F, dF))); rc.appendChild(el("span", "t", top[0].name));
+    var dE = swDec(SWQ.E, SWQ.dE), dF = swDec(SWQ.F, SWQ.dF); rc.appendChild(el("span", "v", "EEE " + swF(bv.E, dE) + " · FFF " + swF(bv.F, dF)));
     rc.title = "튀는 타점 · 지도 가장자리에서 가장 먼 타일(마진 " + Math.round(top[0].margin * 10) / 10 + " 슬롯)" + top.slice(1).map(function (o, n) { var v = swVals(o); return "\n" + (n + 2) + " " + o.name + " · EEE " + swF(v.E, dE) + " · FFF " + swF(v.F, dF); }).join("");
     res.appendChild(rc);
     res.appendChild(swRuler("EEE", L, top[0], ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE));
