@@ -749,3 +749,6 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 #sg-sum .sg-swrul .mb { fill: var(--accent); }
 #sg-sum .sg-swrul .mr { fill: none; stroke: var(--sg-gb); stroke-width: 1.6; }
 @media (max-width: 760px) { #sg-sum .sg-swreco .v { font-size: 17px; } #sg-sum .sg-swrul { grid-template-columns: 32px minmax(0, 1fr); } }
+#sg-sum .sg-sweet .sg-sh { flex-wrap: wrap; row-gap: 2px; }   /* 안내 한 줄: 좁은 화면에서 줄바꿈 */
+#sg-sum .sg-sweet .sg-sh b { flex: none; }
+#sg-sum .sg-sweet .sg-sh > span { white-space: normal; }

@@ -657,7 +657,7 @@
     var A = rgb(a), B = rgb(b); return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안");
+    var c = sumCard("sg-sweet", "Sweet Tile 제안", "PIAPIA 제안 ITEM 이 튀는 자리와 지도 가장자리에서 가장 멀리 떨어진, 가장 안정적인 타일을 고릅니다");
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
     mw.appendChild(cv);
