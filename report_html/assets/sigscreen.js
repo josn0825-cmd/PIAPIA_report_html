@@ -523,7 +523,7 @@
     if (ne) { var cg = el("div", "sg-scharts"); top.slice(0, ne).forEach(function (k, n) { cg.appendChild(sumEcdf(k, n + 1)); }); r2.appendChild(cg); }
     box.appendChild(r2);
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
-    var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sweetCard(recs)); box.appendChild(r3);
+    var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11)
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
     var nx = $("#sg-next", host); host.insertBefore(box, nx || null);
   }
@@ -533,7 +533,7 @@
      위험 = PIAPIA 제안 ITEM 의 튀는 슬롯(분석 시트 맵의 점과 같은 정의, a1Calc mark) + 지도 가장자리 바깥.
      타일 점수 = 그 타일 슬롯 중 가장 가까운 위험까지 거리(슬롯 단위)의 최솟값(= 마진) 큰 순 → 같으면 타일 안 σ 합 평균(gA − gB 평활 차, |Z|) 낮은 순.
      EEE = EEE + (오른쪽으로 타일 칸 수) × EEE_diff · FFF = FFF + (위쪽으로 타일 칸 수) × FFF_diff. 타일 칸 = shot 격자(피치 = 가장 큰 타일 폭) */
-  var SWT = null, SWQ = null, SWKEY = null;
+  var SWT = null, SWQ = null, SWKEY = null, SW_MAPW = 280;          // SW_MAPW = 지도 최대 폭(px)
   function swLoad() { try { return JSON.parse(localStorage.getItem(SWKEY) || "{}") || {}; } catch (e) { return {}; } }
   function swSave() { try { localStorage.setItem(SWKEY, JSON.stringify(SWQ)); } catch (e) { } }
   function swLayout(R) {                                       // gA 슬롯 · 타일 → 격자
@@ -581,7 +581,7 @@
   function swFmt(x) { return Math.abs(x) >= 1e5 || (x !== 0 && Math.abs(x) < 1e-3) ? x.toPrecision(4) : String(Math.round(x * 1e6) / 1e6); }
   function swDraw(box) {
     var L = SWT, cv = $(".sg-swmap", box), w = cv.parentNode.clientWidth || 300, dpr = window.devicePixelRatio || 1;
-    var cs = Math.max(4, Math.floor(Math.min(w, 520) / L.W)); cv.width = L.W * cs * dpr; cv.height = L.H * cs * dpr; cv.style.width = L.W * cs + "px"; cv.style.height = L.H * cs + "px";
+    var cs = Math.max(3, Math.floor(Math.min(w, SW_MAPW) / L.W)); cv.width = L.W * cs * dpr; cv.height = L.H * cs * dpr; cv.style.width = L.W * cs + "px"; cv.style.height = L.H * cs + "px";
     var g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, L.W * cs, L.H * cs);
     var vals = swVals(L.list[0] || {}), done = !!vals && L.ready, top = done ? L.rank.slice(0, 3) : [], ref = SWT.T[SWQ.ref];
     var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
@@ -614,12 +614,12 @@
     res.appendChild(sumTable([{ label: "#" }, { label: "타일" }, { label: "중심 slot_x, y" }, { label: "EEE", type: "num" }, { label: "FFF", type: "num" }, { label: "마진" }], rows, function (cc) { return cc.type === "num"; }));
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안", "기준 타일을 고르면 튀는 타점에서 가장 먼 타일과 그 EEE · FFF 를 제안합니다");
+    var c = sumCard("sg-sweet", "Sweet Tile 제안", "튀는 타점에서 가장 먼 타일과 그 EEE · FFF");
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
-    mw.appendChild(cv); mw.appendChild(el("div", "sg-swcap", GA + " 슬롯 배치 · 굵은 선 = 타일 · 점 = 튀는 타점"));
+    mw.appendChild(cv); mw.appendChild(el("div", "sg-swcap", GA + " 슬롯 · 굵은 선 = 타일 · 점 = 튀는 타점"));
     var side = el("div", "sg-swside"), msg = el("div", "sg-swmsg"), form = el("div", "sg-swform");
-    [["E", "EEE", "기준 타일 값"], ["F", "FFF", "기준 타일 값"], ["dE", "EEE_diff", "오른쪽 타일 칸마다 +, 왼쪽 −"], ["dF", "FFF_diff", "위쪽 타일 칸마다 +, 아래쪽 −"]].forEach(function (f) {
+    [["E", "EEE", "기준 타일"], ["dE", "EEE_diff", "→ 타일마다 +"], ["F", "FFF", "기준 타일"], ["dF", "FFF_diff", "↑ 타일마다 +"]].forEach(function (f) {
       var lb = el("label", "sg-swf"), inp = el("input"); inp.type = "number"; inp.step = "any"; inp.value = SWQ[f[0]] != null ? SWQ[f[0]] : ""; inp.setAttribute("aria-label", f[1]);
       inp.addEventListener("input", function () { SWQ[f[0]] = inp.value; swSave(); swDraw(c); });
       lb.appendChild(el("b", null, f[1])); lb.appendChild(inp); lb.appendChild(el("span", null, f[2])); form.appendChild(lb); });
