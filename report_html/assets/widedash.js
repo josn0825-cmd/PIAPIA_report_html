@@ -1299,24 +1299,39 @@
   };
 
   /* ================= 그림 복사(PNG → 클립보드, 안 되면 파일): 카드의 캔버스를 2배로 다시 그려 합성 ================= */
-  function CardDownloader(draw, deps) { this.deps = deps; this.draw = draw; }          // draw(cv) = 캔버스 즉시 그리기(cv._dpr 배율)
+  function CardDownloader(draw, deps) { this.deps = deps; this.draw = draw; }
+  CardDownloader.PAD = 16; CardDownloader.RAD = 12; CardDownloader.MAT = "#ffffff";   // 복사 그림 액자: 바깥 여백(px) · 카드 모서리 · 여백 색(투명이면 일부 앱에서 검게 붙음)
+  function rrect(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }          // draw(cv) = 캔버스 즉시 그리기(cv._dpr 배율)
   CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data, theme = this.deps.theme;
     var draw = this.draw;
     var cvs = $$("canvas", el); if (!cvs.length) return;
     cvs.forEach(function (c) { c._dpr = 2; draw(c); });   // 2배·캐시 안 씀
-    var R = el.getBoundingClientRect(), S = 2, out = document.createElement("canvas"); out.width = Math.ceil(R.width) * S; out.height = Math.ceil(R.height) * S;
-    var g = out.getContext("2d"); g.scale(S, S); g.fillStyle = theme.css("--card"); g.fillRect(0, 0, R.width, R.height);
+    var R = el.getBoundingClientRect(), S = 2, PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
+    var g = out.getContext("2d"); g.scale(S, S);
+    g.fillStyle = CardDownloader.MAT; g.fillRect(0, 0, R.width + 2 * PAD, R.height + 2 * PAD);   // 액자(2026-12-11): 흰 여백 · 옅은 그림자 · 둥근 카드 · 1px 테두리
+    g.translate(PAD, PAD); rrect(g, 0, 0, R.width, R.height, RAD);
+    g.save(); g.shadowColor = "rgba(0,0,0,.10)"; g.shadowBlur = 10; g.shadowOffsetY = 3; g.fillStyle = theme.css("--card"); g.fill(); g.restore();
+    g.save(); rrect(g, 0, 0, R.width, R.height, RAD); g.clip();   // 카드 내용은 둥근 모서리 안
     cvs.forEach(function (c) { var r = c.getBoundingClientRect(); g.drawImage(c, r.left - R.left, r.top - R.top, r.width, r.height); });
     $$(".nm, figcaption, .mtr, .badge, .ftag, .xtag, .selinfo, .rank, .dtag, .dz, .sgdsc, .gsrng", el).forEach(function (t) {
       var cs = getComputedStyle(t);
-      if (/badge|ftag|xtag|rank|dtag/.test(t.className)) { var r = t.getBoundingClientRect(); g.fillStyle = cs.backgroundColor; g.fillRect(r.left - R.left, r.top - R.top, r.width, r.height); }
+      if (/badge|ftag|xtag|rank|dtag/.test(t.className)) { var r = t.getBoundingClientRect(), bx = r.left - R.left, by = r.top - R.top, br = Math.min(r.height / 2, parseFloat(cs.borderTopLeftRadius) || 0), bw = parseFloat(cs.borderTopWidth) || 0;   // 화면처럼 둥근 알약(2026-12-11)
+        rrect(g, bx, by, r.width, r.height, br); g.fillStyle = cs.backgroundColor; g.fill();
+        if (bw > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(cs.borderTopColor)) { rrect(g, bx + bw / 2, by + bw / 2, r.width - bw, r.height - bw, Math.max(0, br - bw / 2)); g.strokeStyle = cs.borderTopColor; g.lineWidth = bw; g.stroke(); } }
       g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; g.fillStyle = cs.color; g.textBaseline = "middle";
       Array.prototype.forEach.call(t.childNodes, function (n) { if (n.nodeType !== 3 || !n.textContent.trim()) return; var rg = document.createRange(); rg.selectNodeContents(n); var q = rg.getBoundingClientRect(); g.fillText(n.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
+      $$(".bl", t).forEach(function (b) { var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });   // 판정 배지 라벨(빈 알약으로 찍히던 것)
+      $$("svg.bi", t).forEach(function (v) { var q = v.getBoundingClientRect(), k2 = q.width / 24; g.save(); g.translate(q.left - R.left, q.top - R.top); g.scale(k2, k2); g.strokeStyle = getComputedStyle(v).color; g.lineCap = g.lineJoin = "round";   // 판정 아이콘(원 · 깃발 · 체크)
+        Array.prototype.forEach.call(v.children, function (e2) { var c3 = getComputedStyle(e2), da = e2.getAttribute("stroke-dasharray"); g.lineWidth = parseFloat(c3.strokeWidth) || 2; g.setLineDash(da ? da.split(/[\s,]+/).map(Number) : []);
+          if (e2.tagName === "circle") { g.beginPath(); g.arc(+e2.getAttribute("cx"), +e2.getAttribute("cy"), +e2.getAttribute("r"), 0, 2 * Math.PI); g.stroke(); } else if (e2.tagName === "path" && window.Path2D) g.stroke(new Path2D(e2.getAttribute("d"))); });
+        g.restore(); });
+      $$("svg.bc", t).forEach(function (v) { var q = v.getBoundingClientRect(), cx = q.left - R.left + q.width / 2, cy = q.top - R.top + q.height / 2, w = q.width * .2; g.strokeStyle = getComputedStyle(v).color; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - w, cy - w / 2); g.lineTo(cx, cy + w / 2); g.lineTo(cx + w, cy - w / 2); g.stroke(); });
       if (t.classList.contains("sgdsc") || t.classList.contains("gsrng")) $$("span, i", t).forEach(function (s) { var q = s.getBoundingClientRect(), c2 = getComputedStyle(s);   // DIFF 색 눈금: 칸 색 · 글
         if (s.tagName === "I") { g.fillStyle = c2.backgroundColor; g.fillRect(q.left - R.left, q.top - R.top, q.width, q.height); }
         else if (!s.children.length) { g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(s.textContent, q.left - R.left, q.top - R.top + q.height / 2); } });
       $$("b, span.mk, span.fcap", t).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
     });
+    g.restore(); rrect(g, .5, .5, R.width - 1, R.height - 1, RAD); g.strokeStyle = theme.css("--line"); g.lineWidth = 1; g.stroke();   // 테두리는 내용 위에
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
     var code = +el.dataset.code, name = (pLab(code % NP, "_") + M.metrics[(code / NP) | 0].key + "_" + (el.dataset.pane === "a" ? "A" : "B_" + dstate.tab)).replace(/[\\/:*?"<>|\s]+/g, "_") + ".png";
     var btn = el.querySelector("button.dl");                    // 2026-12-09: 클립보드에 PNG 복사(사용자 결정 — 모듈에 직접). 안 되는 환경이면 파일로 저장
