@@ -1001,7 +1001,7 @@
   CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
   CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
     [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
-  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 S01~S03 · B S01~S03";
+  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 · B 의 X - Item · M - Item · Item Dist.";
   CardTemplate.JUDGE_TIP = " — 눌러서 변경 · 단축키 1 PENDING / 2 CHECK / 3 PASS · Z 되돌리기";   // 판정 배지 title 끝(카드 · 리스트 공통)
   CardTemplate.cv = function (kind, k, p, g, full, tab) { return '<canvas data-kind="' + kind + '" data-mk="' + k + '" data-p="' + p + '"' + (g !== undefined ? ' data-g="' + g + '"' : "") + ' data-full="' + (full ? 1 : 0) + '"' + (tab ? ' data-tab="' + tab + '"' : "") + "></canvas>"; };
   CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
@@ -1024,8 +1024,8 @@
     var dmap = this.deps.store.data.dmap;                      // diff map 켜짐 → 둘째 맵 = DIFF(gA − gB), 꺼짐 → gB
     return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) +
       (dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, false) + "</figure>" : CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false))) + "</div>" +
-      '<div class="pcol">' + CardTemplate.figA("S01 산점", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('S02 산점 <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
-      CardTemplate.figA("S03 ecdf", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
+      '<div class="pcol">' + CardTemplate.figA("X - Item", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('M - Item <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
+      CardTemplate.figA("Item Dist.", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
       '<div class="mtr"></div>'; };
   CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · " + (SIG ? (SL.vd[k] ? "기준 대비 <b>" + SIG.times(SL.best[k], 1) + "</b>" : "판정 불가") : "패턴차 <b>" + fmt(mm.score) + "</b>"); };
   CardTemplate.prototype.dzCap = function (k, t) { if (SIG) return ""; var self = this; var z = (M.metrics[k].rk || [])[t === "sc2" ? 1 : 0]; return typeof z === "number" ? " · 패턴차 " + fmt(z) : ""; };
@@ -1218,7 +1218,7 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "S01 산점", tip: "x = slot_x" }, { id: "sc2", label: "S02 산점", tip: "x = 구분인자 값" }, { id: "ec3", label: "S03 ecdf", tip: "누적 분포" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
+  TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Item Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
@@ -1259,7 +1259,7 @@
     exg: { tip: "글로벌 제외 — 모든 metric·partition 에서 같은 (slot_x, slot_y) 제외", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5"/><path d="M6 12l6 6M12 12l-6 6"/>' }
   };
   PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
-  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B S01~S03 에 함께 적용(그리드 맵은 무관)";
+  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B 의 X - Item · M - Item · Item Dist. 에 함께 적용(그리드 맵은 무관)";
   PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
     var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
     return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
@@ -1669,7 +1669,7 @@
     this.sort.addEventListener("change", function () { $("#dsort").value = this.value; store.set({ sort: this.value }); });
     if (this.part) this.part.addEventListener("change", function () { $("#dpart").value = this.value; store.set({ part: this.value }); });
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
-    b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="S02 산점의 x축 (A 카드 S02 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
+    b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="M - Item 의 x축 (A 카드 M - Item 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
         FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join("") + "</select></label>" : "") +
       (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
     var L = V.el("d-legend"), bh = L.parentNode; bh.insertBefore(b, L.nextSibling);
