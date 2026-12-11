@@ -586,6 +586,8 @@
     if (!r || E == null || F == null || dE == null || dF == null) return null;
     return { E: E + (o.bx - r.bx) * dE, F: F + (r.by - o.by) * dF, nx: o.bx - r.bx, ny: r.by - o.by };   // 오른쪽 + · 위쪽 +
   }
+  function swDec(a, b) { function d(v) { var m = /\.(\d+)/.exec(String(v == null ? "" : v).trim()); return m ? m[1].length : 0; } return Math.min(6, Math.max(d(a), d(b))); }   // 입력 소수 자리 = 표시 자리(1.10 · 1.15)
+  function swF(x, dc) { return isFinite(x) ? x.toFixed(dc) : "–"; }
   function swFmt(x) { return Math.abs(x) >= 1e5 || (x !== 0 && Math.abs(x) < 1e-3) ? x.toPrecision(4) : String(Math.round(x * 1e6) / 1e6); }
   function swDraw(box) {
     var L = SWT, cv = $(".sg-swmap", box), w = cv.parentNode.clientWidth || 300, dpr = window.devicePixelRatio || 1;
@@ -610,31 +612,61 @@
         var X = cx * cs, Y = cy * cs; if (d[0] === 1) { g.moveTo(X + cs, Y); g.lineTo(X + cs, Y + cs); } else if (d[0] === -1) { g.moveTo(X, Y); g.lineTo(X, Y + cs); } else if (d[1] === 1) { g.moveTo(X, Y + cs); g.lineTo(X + cs, Y + cs); } else { g.moveTo(X, Y); g.lineTo(X + cs, Y); } }); }
     g.stroke(); g.globalAlpha = 1;
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
-    top.forEach(function (o, n) { var X = (o.mid % L.W + .5) * cs, Y = (((o.mid / L.W) | 0) + .5) * cs; g.lineWidth = 3; g.strokeStyle = css("--card") || "#fff"; g.strokeText(String(n + 1), X, Y); g.fillStyle = n ? fg : cBest; g.fillText(String(n + 1), X, Y); });
-    if (ref) { var RX = (ref.mid % L.W + .5) * cs, RY = (((ref.mid / L.W) | 0) + .5) * cs; g.lineWidth = 3; g.strokeStyle = css("--card") || "#fff"; g.strokeText("기준", RX, RY); g.fillStyle = cRef; g.fillText("기준", RX, RY); }
+    var tc = function (o) { return [(o.mid % L.W + .5) * cs, (((o.mid / L.W) | 0) + .5) * cs]; }, halo = css("--card") || "#fff";
+    if (ref && top[0] && top[0] !== ref) {                     // 기준 → ★ 화살표(어느 쪽으로 몇 칸)
+      var p0 = tc(ref), p1 = tc(top[0]), dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / dl, uy = dy / dl, sh = Math.min(dl * .3, cs * 1.4), ah = Math.max(6, cs * .7);
+      var ax = p1[0] - ux * sh, ay = p1[1] - uy * sh, bx0 = p0[0] + ux * sh, by0 = p0[1] + uy * sh;
+      g.strokeStyle = fg; g.fillStyle = fg; g.lineWidth = Math.max(1.6, cs * .16); g.beginPath(); g.moveTo(bx0, by0); g.lineTo(ax - ux * ah * .6, ay - uy * ah * .6); g.stroke();
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax - ux * ah - uy * ah * .5, ay - uy * ah + ux * ah * .5); g.lineTo(ax - ux * ah + uy * ah * .5, ay - uy * ah - ux * ah * .5); g.closePath(); g.fill();
+    }
+    top.forEach(function (o, n) { var q = tc(o), t = n ? String(n + 1) : "★"; g.lineWidth = 3; g.strokeStyle = n ? halo : fg; g.strokeText(t, q[0], q[1]); g.fillStyle = n ? fg : "#fff"; g.fillText(t, q[0], q[1]); });
+    if (ref && !(top[0] === ref)) { var rq = tc(ref); g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rq[0], rq[1]); g.fillStyle = cRef; g.fillText("기준", rq[0], rq[1]); }
     cv._cs = cs;
-    // 안내 · 결과
-    var msg = $(".sg-swmsg", box), res = $(".sg-swres", box); res.textContent = "";
-    if (!L.list.length) { msg.textContent = "타일 정보(tile)가 없어 제안할 수 없습니다."; return; }
-    if (!L.ready) { msg.textContent = "PIAPIA 제안 ITEM 의 튀는 타점을 모으는 중… " + L.done + " / " + L.tot; return; }
-    if (!ref) { msg.textContent = "① 지도에서 기준 타일 1개를 누르세요."; return; }
-    if (!vals) { msg.textContent = "② 기준 타일 " + ref.name + " 의 EEE · FFF 와 EEE_diff · FFF_diff 를 모두 넣으세요."; return; }
-    msg.textContent = "최적 타일 = ①, 후보 = ② ③ · 위험 = 제안 ITEM " + L.tot + "개의 튀는 타점 + 지도 가장자리";
-    var rows = top.map(function (o, n) { var v = swVals(o), b = el("b", n ? null : "sg-swbest", String(n + 1)); return [b, o.name, (L.x0 + o.mid % L.W) + ", " + (L.y0 + ((o.mid / L.W) | 0)), swFmt(v.E), swFmt(v.F), (Math.round(o.margin * 10) / 10) + " 슬롯"]; });
-    var rv = swVals(ref); rows.push([el("span", "sg-swref", "기준"), ref.name, (L.x0 + ref.mid % L.W) + ", " + (L.y0 + ((ref.mid / L.W) | 0)), swFmt(rv.E), swFmt(rv.F), (Math.round(ref.margin * 10) / 10) + " 슬롯"]);
-    res.appendChild(sumTable([{ label: "#" }, { label: "타일" }, { label: "중심 slot_x, y" }, { label: "EEE", type: "num" }, { label: "FFF", type: "num" }, { label: "마진" }], rows, function (cc) { return cc.type === "num"; }));
+    // 안내 · 결과(2026-12-11 C 안): 덜 찼으면 할 일 한 줄 · 다 차면 추천 한 줄 + EEE · FFF 눈금자
+    var msg = $(".sg-swmsg", box), res = $(".sg-swres", box); res.textContent = ""; msg.hidden = false; SWRW = res.clientWidth;
+    if (!L.list.length) { msg.textContent = "타일 정보가 없습니다"; return; }
+    if (!L.ready) { msg.textContent = "계산 중… " + L.done + " / " + L.tot; return; }
+    if (!ref) { msg.textContent = "지도에서 기준 타일을 누르세요"; return; }
+    if (!vals) { msg.textContent = "값을 모두 넣으세요"; return; }
+    msg.hidden = true;
+    var bv = swVals(top[0]), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
+    var dE = swDec(SWQ.E, SWQ.dE), dF = swDec(SWQ.F, SWQ.dF); rc.appendChild(el("span", "v", "EEE " + swF(bv.E, dE) + " · FFF " + swF(bv.F, dF))); rc.appendChild(el("span", "t", top[0].name));
+    rc.title = "튀는 타점 · 지도 가장자리에서 가장 먼 타일(마진 " + Math.round(top[0].margin * 10) / 10 + " 슬롯)" + top.slice(1).map(function (o, n) { var v = swVals(o); return "\n" + (n + 2) + " " + o.name + " · EEE " + swF(v.E, dE) + " · FFF " + swF(v.F, dF); }).join("");
+    res.appendChild(rc);
+    res.appendChild(swRuler("EEE", L, top[0], ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE));
+    res.appendChild(swRuler("FFF", L, top[0], ref, function (o) { return o.by; }, function (k) { return swVals({ bx: ref.bx, by: k }).F; }, dF));
+  }
+  var SWRW = 0;                                                 // 눈금자 폭 = 결과 칸 폭(그릴 때 잼)
+  function swRuler(name, L, best, ref, key, val, dc) {      // 눈금자: 타일 칸마다 값 · 색 띠 = 그 칸(열 · 행) 타일의 가장 큰 마진 · ▼ SWEET · ▽ 기준. FFF 는 위쪽 + 라 행을 뒤집어 작은 값 → 큰 값
+    var ks = {}, k; L.list.forEach(function (o) { var q = key(o); ks[q] = Math.max(ks[q] || 0, o.margin); });
+    var arr = Object.keys(ks).map(Number).sort(function (a, b) { return val(a) - val(b) || a - b; }), mx = 1e-9; /* 작은 값 → 큰 값 */ arr.forEach(function (q) { mx = Math.max(mx, ks[q]); });
+    var host = el("div", "sg-swrul"), w = Math.min(560, Math.max(160, (SWRW || 480) - 48)), H = 50, x0 = 4, st = (w - 8) / arr.length, every = st < 34 ? Math.ceil(34 / st) : 1;
+    host.appendChild(el("b", null, name));
+    var sv = svg("svg", { width: w, height: H, viewBox: "0 0 " + w + " " + H, role: "img", "aria-label": name + " 눈금자" }), lo = css("--line") || "#e2ddd4", hi = css("--accent") || "#d6602f";
+    arr.forEach(function (q, n) { var t = ks[q] / mx, isB = q === key(best), isR = q === key(ref);
+      var r = svg("rect", { x: (x0 + n * st + 1).toFixed(1), y: 18, width: Math.max(1, st - 2).toFixed(1), height: 12, rx: 3, fill: isB ? hi : swMix(lo, hi, t * .7) }); sv.appendChild(r);
+      if (isB || isR || n % every === 0) { var tx = svg("text", { x: (x0 + (n + .5) * st).toFixed(1), y: 44, "text-anchor": "middle", class: "tk" + (isB ? " b" : "") }); tx.textContent = swF(val(q), dc); sv.appendChild(tx); }
+      if (isB) { var cx = x0 + (n + .5) * st; sv.appendChild(svg("path", { d: "M" + (cx - 6) + " 3h12l-6 11z", class: "mb" })); }
+      if (isR && !isB) { var rx = x0 + (n + .5) * st; sv.appendChild(svg("path", { d: "M" + (rx - 5) + " 4h10l-5 9z", class: "mr" })); }
+    });
+    host.appendChild(sv); return host;
+  }
+  function swMix(a, b, t) {                                    // 두 색(#rgb · #rrggbb · rgb()) 사이
+    function rgb(c) { var m = /^#([0-9a-f]{3,6})$/i.exec(c.trim()); if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]; return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+      var n = c.match(/\d+(\.\d+)?/g); return n ? n.slice(0, 3).map(Number) : [200, 200, 200]; }
+    var A = rgb(a), B = rgb(b); return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안", "튀는 타점에서 가장 먼 타일과 그 EEE · FFF");
+    var c = sumCard("sg-sweet", "Sweet Tile 제안");
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
-    mw.appendChild(cv); mw.appendChild(el("div", "sg-swcap", GA + " 슬롯 · 굵은 선 = 타일 · 점 = 튀는 타점"));
+    mw.appendChild(cv);
     var side = el("div", "sg-swside"), msg = el("div", "sg-swmsg"), form = el("div", "sg-swform");
-    [["E", "EEE", "기준 타일"], ["dE", "EEE_diff", "→ 타일마다 +"], ["F", "FFF", "기준 타일"], ["dF", "FFF_diff", "↑ 타일마다 +"]].forEach(function (f) {
+    [["E", "EEE", "기준 타일 EEE"], ["dE", "EEE_diff", "오른쪽 타일마다 +"], ["F", "FFF", "기준 타일 FFF"], ["dF", "FFF_diff", "위쪽 타일마다 +"]].forEach(function (f) {
       var lb = el("label", "sg-swf"), inp = el("input"); inp.type = "number"; inp.step = "any"; inp.value = SWQ[f[0]] != null ? SWQ[f[0]] : ""; inp.setAttribute("aria-label", f[1]);
       inp.addEventListener("input", function () { SWQ[f[0]] = inp.value; swSave(); swDraw(c); });
-      lb.appendChild(el("b", null, f[1])); lb.appendChild(inp); lb.appendChild(el("span", null, f[2])); form.appendChild(lb); });
-    side.appendChild(msg); side.appendChild(form);
+      lb.title = f[2]; lb.appendChild(el("b", null, f[1])); lb.appendChild(inp); form.appendChild(lb); });
+    side.appendChild(form); side.appendChild(msg);
     body.appendChild(mw); body.appendChild(side); body.appendChild(el("div", "sg-swres")); c.appendChild(body);   // 결과 표 = 입력 아래(좁은 화면은 지도 · 입력 아래 전체 폭)
     cv.addEventListener("click", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, pd = cv._pad || 0, x = Math.floor((ev.clientX - b.left - pd) / cs), y = Math.floor((ev.clientY - b.top - pd) / cs);
       if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; swSave(); swDraw(c); });
