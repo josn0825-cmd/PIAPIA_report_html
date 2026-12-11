@@ -510,6 +510,9 @@ def main():
         if k is not None:
             ia.append(k); ib.append(r)
     ia, ib = np.array(ia), np.array(ib)
+    dropB = np.array([r for r in range(gs, rows) if (int(sx[r]), int(sy[r])) not in ixA], dtype=int)   # 2026-12-11: gA 에 없는 슬롯의 gB 값은 제외(리포트 화면과 같은 규칙)
+    if len(dropB):
+        print(f"gA 에 없는 슬롯 {len(dropB)}개의 gB 값은 제외")
     size = int(max(sx.max(), sy.max())); h = a.window or (max(3, round(size / 9)) | 1)
     f0 = F.factor(0) if M.get("factors") else None
     keys = [m["key"] for m in M["metrics"]]; fr = cand = None
@@ -523,7 +526,10 @@ def main():
         return fcache[i]
     parts = []
     for cid, ks in F.bundles():
-        r = analyze(F.values(cid, ks), gs, ia, ib, sx, sy, f0, h, fac, cand[ks] if cand is not None else None); r["k"] = np.array(ks); parts.append(r)
+        V = F.values(cid, ks)
+        if len(dropB):
+            V[:, dropB] = np.nan
+        r = analyze(V, gs, ia, ib, sx, sy, f0, h, fac, cand[ks] if cand is not None else None); r["k"] = np.array(ks); parts.append(r)
         print(f"\r  {cid} ({sum(len(p['k']) for p in parts)}/{len(M['metrics'])})", end="", flush=True)
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
     R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
