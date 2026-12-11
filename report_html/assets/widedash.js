@@ -446,10 +446,16 @@
   PlotStyle.GSTY = [{ col: "--c1", r: [0.9, 2.2], a: [.5, .55], lw: [1.3, 2.2], dash: null },   // r = 타점 반지름 [A 미니, B 큰 차트]
             { col: "--c3", r: [0.8, 1.6], a: [.45, .5], lw: [1.1, 1.6], dash: [[3, 2], [5, 3]] }];
   PlotStyle.prototype.col = function (g) { var theme = this.deps.theme; return theme.css(PlotStyle.GSTY[g].col); };
-  PlotStyle.prototype.axes = function (ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy) { var theme = this.deps.theme;
+  PlotStyle.prototype.axes = function (ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy, L) { var theme = this.deps.theme;   // L(선택, 2026-12-11) = {x, y: 축 이름, yfmt: 눈금 글자}
     ctx.strokeStyle = theme.css("--line"); ctx.fillStyle = theme.css("--muted"); ctx.font = "10px sans-serif"; ctx.lineWidth = 1; ctx.textAlign = "right";
-    nice(ylo, yhi, 4).forEach(function (t) { var y = Math.round(sy(t)) + .5; ctx.beginPath(); ctx.moveTo(pm.l, y); ctx.lineTo(W - pm.r, y); ctx.stroke(); ctx.fillText(t, pm.l - 3, y + 3); });
-    ctx.textAlign = "center"; nice(xlo, xhi, 5).forEach(function (t) { ctx.fillText(t, sx(t), H - 4); });
+    var yf = L && L.yfmt || function (t) { return t; }, tx = L && L.x ? H - pm.b + 12 : H - 4;   // 축 이름이 있으면 x 눈금을 한 줄 위로
+    nice(ylo, yhi, 4).forEach(function (t) { var y = Math.round(sy(t)) + .5; ctx.beginPath(); ctx.moveTo(pm.l, y); ctx.lineTo(W - pm.r, y); ctx.stroke(); ctx.fillText(yf(t), pm.l - 3, y + 3); });
+    ctx.textAlign = "center"; nice(xlo, xhi, 5).forEach(function (t) { ctx.fillText(t, sx(t), tx); });
+    if (!L) return;
+    ctx.fillStyle = theme.css("--fg"); ctx.globalAlpha = .72; ctx.font = "600 10px sans-serif";
+    if (L.x) { ctx.textAlign = "center"; ctx.fillText(L.x, pm.l + (W - pm.l - pm.r) / 2, H - 3); }
+    if (L.y) { ctx.save(); ctx.translate(10, pm.t + (H - pm.t - pm.b) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText(L.y, 0, 0); ctx.restore(); }
+    ctx.globalAlpha = 1; ctx.font = "10px sans-serif"; ctx.fillStyle = theme.css("--muted");
   };
   PlotStyle.prototype.legendItem = function (ctx, x, g, lab) { var style = this, theme = this.deps.theme;                      // 범례 한 칸: 비교군 = 색 사각형, 대조군 = 점선. 반환 = 다음 x
     ctx.strokeStyle = ctx.fillStyle = style.col(g);
@@ -546,14 +552,14 @@
   ScatterRenderer.prototype.key = function (cv, d, k, full) { var dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; return "s|" + d.tab + "|" + k + "|" + d.p + "|" + (d.tab === "sc2" ? frameIndex.facIdx() : "") + "|" + (full ? 1 : 0) + "|" + (dstate.af ? 1 : 0); };
   ScatterRenderer.prototype.draw = function (cv, o, v) { var autoFilter = this.deps.autoFilter, bands = this.deps.bands, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl, fits = this.deps.fits, frameIndex = this.deps.frameIndex, selection = this.deps.selection, style = this.deps.style, theme = this.deps.theme; var F = data.F;                           // 카드 산점: 카드 partition 의 gA·gB 점만, 범례 = group. y 범위는 metric 공통(partition 간 비교)
     var k = +cv.dataset.mk, p = +cv.dataset.p, s2 = cv.dataset.tab === "sc2", ctx = o.ctx, W = o.W, H = o.H, m = M.metrics[k], full = cv.dataset.full === "1";
-    var pm = full ? { l: 38, r: 8, t: 28, b: 16 } : { l: 2, r: 2, t: 2, b: 2 };   // 위 2줄: 범례(기울기) · 점 수 정보
+    var pm = full ? { l: 50, r: 8, t: 28, b: 30 } : { l: 2, r: 2, t: 2, b: 2 };   // 위 2줄: 범례(기울기) · 점 수 정보 · 왼쪽 · 아래 = 축 이름(2026-12-11)
     var fc = FAC[frameIndex.facIdx()], X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), xlo = s2 ? fc.lo : M.frame.sxlo, xhi = s2 ? fc.hi : M.frame.sxhi, ylo = m.dlo, yhi = m.dhi;
     var ex = excl.mask(k), ai = autoFilter.info(k, v, p), af = dstate.af ? ai : null;   // A 미니도 같은 숨김 + y 축 맞춤
     var y0 = af ? af.kmin : ai.amin, y1 = af ? af.kmax : ai.amax;   // 켬 = 남은 점 · 끔 = 모든 점(이전 끔 = p1–p99 라 켜면 오히려 넓어졌음)
     if (isFinite(y0) && isFinite(y1)) { var pd = (y1 - y0) * .06 || 1; ylo = y0 - pd; yhi = y1 + pd; }
     else { var sp = (m.dhi - m.dlo) * .08; ylo -= sp; yhi += sp; }
     var sx = function (x) { return pm.l + (x - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (y) { return H - pm.b - (y - ylo) / ((yhi - ylo) || 1) * (H - pm.t - pm.b); };
-    if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy);
+    if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy, { x: s2 ? fc.name + " 값" : "slot X", y: m.key + " 값" });   // S01: slot X · S02: 구분인자 값 → ITEM 값
     var f1 = full ? 1 : 0, sel = selection.of(k, p), out = 0, mut = theme.css("--muted"), hits = [[], []], BD = bands.of(k, v, p, s2, af), bout = 0, bn = 0;
     // ⑦ 기준 띠(대조군 중앙값 ± 2σ, x 구간별) — 맨 아래
     ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = theme.css("--band");
@@ -703,12 +709,12 @@
   EcdfRenderer.prototype.key = function (cv, d, k, full) { return "e|" + k + "|" + d.p + "|" + (full ? 1 : 0) + "|" + (this.deps.store.data.af ? 1 : 0); };
   EcdfRenderer.prototype.draw = function (cv, o, v) { var autoFilter = this.deps.autoFilter, dstate = this.deps.store.data, ecdfs = this.deps.ecdfs, selection = this.deps.selection, style = this.deps.style, theme = this.deps.theme;
     var k = +cv.dataset.mk, p = +cv.dataset.p, ctx = o.ctx, W = o.W, H = o.H, m = M.metrics[k], full = cv.dataset.full === "1";
-    var ai = autoFilter.info(k, v, p), af = dstate.af ? ai : null, pm = full ? { l: 34, r: 8, t: 16, b: 16 } : { l: 2, r: 2, t: 2, b: 2 }, xlo, xhi;   // af: A 미니도 같은 규칙(full 무관)
+    var ai = autoFilter.info(k, v, p), af = dstate.af ? ai : null, pm = full ? { l: 50, r: 8, t: 16, b: 30 } : { l: 2, r: 2, t: 2, b: 2 }, xlo, xhi;   // af: A 미니도 같은 규칙(full 무관) · 왼쪽 · 아래 = 축 이름
     var x0 = af ? af.kmin : ai.amin, x1 = af ? af.kmax : ai.amax;
     if (isFinite(x0) && isFinite(x1)) { var pd = (x1 - x0) * .06 || 1; xlo = x0 - pd; xhi = x1 + pd; }   // 산점 y 축과 같은 규칙
     else { var sp = (m.dhi - m.dlo) * .08; xlo = m.dlo - sp; xhi = m.dhi + sp; }
     var sx = function (x) { return pm.l + (Math.max(xlo, Math.min(xhi, x)) - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (q) { return H - pm.b - q * (H - pm.t - pm.b); };
-    if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy);
+    if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy, { x: m.key + " 값", y: "누적 비율(백분위)", yfmt: function (t) { return Math.round(t * 100) + "%"; } });   // S03 ECDF: x = ITEM 값, y = 그 값 이하의 비율
     var px = Math.max(1, Math.floor((W - pm.l - pm.r))), f1 = full ? 1 : 0, sel = selection.of(k, p);
     function curves(S, col, alpha) {
       DRAW_ORDER.forEach(function (g) {
