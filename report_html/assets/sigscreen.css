@@ -709,3 +709,21 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 /* 제안 목록 단독 ITEM(묶음 없음, 2026-12-11): 위아래 구분선 — 앞 묶음의 하위로 보이지 않게(이웃한 단독끼리는 한 줄) */
 .sg-page .sg-row.sg-solo { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .sg-page .sg-row.sg-solo + .sg-row.sg-solo { border-top: 0; }
+
+/* ===== 2026-12-11 요약 시트 3줄: Sweet Tile 제안 ===== */
+.sg-page .sg-srow3, #sg-sum .sg-srow3 { grid-template-columns: minmax(0, 1fr); }
+#sg-sum .sg-swbody { display: grid; grid-template-columns: minmax(260px, 520px) minmax(0, 1fr); gap: 20px; align-items: start; padding: 4px 2px 6px; }
+#sg-sum .sg-swmw { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+#sg-sum .sg-swmap { display: block; max-width: 100%; }
+#sg-sum .sg-swcap { font-size: 11px; color: var(--muted); }
+#sg-sum .sg-swside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#sg-sum .sg-swmsg { font-size: 13px; font-weight: 600; color: var(--fg); padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+#sg-sum .sg-swform { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+#sg-sum .sg-swf { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 2px 8px; font-size: 12px; }
+#sg-sum .sg-swf b { font: 600 12px var(--font-mono, monospace); color: var(--fg); }
+#sg-sum .sg-swf input { min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card, transparent); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
+#sg-sum .sg-swf span { grid-column: 2; font-size: 10.5px; color: var(--muted); }
+#sg-sum .sg-swres .sg-swbest { color: var(--accent); }
+#sg-sum .sg-swres tbody tr:first-child td { font-weight: 700; }
+#sg-sum .sg-swres .sg-swref { color: var(--sg-gb); font-weight: 700; }
+@media (max-width: 900px) { #sg-sum .sg-swbody { grid-template-columns: minmax(0, 1fr); } }
