@@ -469,6 +469,11 @@
   /* 그룹 역할·표시 — gA = 비교군(강조: 주홍, 위에 그림), gB = 대조군(기준: 회청, 아래에 연하게 · 점선)
      PlotStyle.GSTY 의 [미니, 큰 카드] 쌍: 점 반경 r · 점 투명도 a · 추세선 두께 lw · 점선 dash */
   var CMP = 0, REF = 1, DRAW_ORDER = [REF, CMP];
+  /* 그룹 하나만 보기(2026-12-11): B 큰 차트(S01 · S02 · S03 · 중심 맞춤 비교)의 범례 알약을 누르면 그 ITEM 카드에서만 그 그룹 점 · 선만 그림.
+     아무 데나 다시 누르면 모두 보기. 상태 = ITEM 키 → 그룹(한 번에 한 ITEM), 저장하지 않음. 이미지 캐시 키에 들어감 */
+  var SOLO = { s: {}, of: function (k) { var g = this.s[k]; return g === undefined ? -1 : g; }, any: function () { return Object.keys(this.s).length > 0; } };
+  function soloOn(cv) { return cv && cv.dataset && cv.dataset.full === "1" ? SOLO.of(+cv.dataset.mk) : -1; }   // 이 캔버스에 걸린 그룹(-1 = 모두)
+  function soloFit(fit, so) { if (!fit || so < 0) return fit; var o = []; o[so] = fit[so]; return o; }
   function PlotStyle(deps) { this.deps = deps; }                                  // 그룹 색은 테마를 따름 → 인스턴스(theme 주입)
   PlotStyle.ROLE = ["비교군", "대조군"];
   PlotStyle.GSTY = [{ col: "--c1", r: [0.9, 2.2], a: [.5, .55], lw: [1.3, 2.2], dash: null },   // r = 타점 반지름 [A 미니, B 큰 차트]
@@ -488,7 +493,8 @@
   PlotStyle.prototype.legendItem = function (ctx, x, g, lab, sub) { var style = this, theme = this.deps.theme;   // 범례 한 칸(2026-12-11): 알약 안에 [선 + 점] 견본 · 그룹 이름(굵게) · 역할(흐리게). 반환 = 다음 x
     var St = PlotStyle.GSTY[g], col = style.col(g), y = 9, h = 16;
     ctx.save(); ctx.font = "600 10px sans-serif"; var w1 = ctx.measureText(lab).width; ctx.font = "10px sans-serif"; var w2 = sub ? ctx.measureText(sub).width + 4 : 0;
-    var w = 8 + 18 + 6 + w1 + w2 + 8;
+    var w = 8 + 18 + 6 + w1 + w2 + 8, cv = ctx.canvas, so = soloOn(cv);
+    if (cv && cv._lg) cv._lg.push({ g: g, x0: x, x1: x + w + 1, y0: 0, y1: 22 });   // 알약 누르기 판정용(CSS px)
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + .5, y - h / 2 + .5, w, h, 8); else ctx.rect(x + .5, y - h / 2 + .5, w, h);
     ctx.fillStyle = theme.css("--card"); ctx.fill(); ctx.strokeStyle = theme.css("--line"); ctx.lineWidth = 1; ctx.stroke();
     ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = St.dash ? 1.6 : 2.2; ctx.setLineDash(St.dash ? [3, 2] : []);
@@ -496,7 +502,8 @@
     var r = St.r[1] + .6; ctx.fillRect(x + 17 - r, y + .5 - r, 2 * r, 2 * r);
     ctx.textAlign = "left"; ctx.font = "600 10px sans-serif"; ctx.fillStyle = theme.css("--fg"); ctx.fillText(lab, x + 32, y + 4);
     if (sub) { ctx.font = "10px sans-serif"; ctx.fillStyle = theme.css("--muted"); ctx.fillText(sub, x + 32 + w1 + 4, y + 4); }
-    ctx.restore(); return x + w + 6;
+    ctx.restore(); if (so >= 0 && so !== g) { ctx.save(); ctx.globalAlpha = .6; ctx.fillStyle = theme.css("--card"); ctx.fillRect(x, y - h / 2, w + 1, h + 1); ctx.restore(); }   // 숨긴 그룹 알약 = 흐리게
+    return x + w + 6;
   };
   PlotStyle.prototype.legend = function (ctx, pm, fit) { var style = this;     // 범례 = 그룹 두 칸만(2026-12-11: 기울기 숫자 · 점 수 · 기준 밖 · 필터 글은 뺌 — 도움말에만)
     var x = pm.l; [CMP, REF].forEach(function (g) { x = style.legendItem(ctx, x, g, GR[g], PlotStyle.ROLE[g]); });
@@ -594,13 +601,13 @@
     else { var sp = (m.dhi - m.dlo) * .08; ylo -= sp; yhi += sp; }
     var sx = function (x) { return pm.l + (x - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (y) { return H - pm.b - (y - ylo) / ((yhi - ylo) || 1) * (H - pm.t - pm.b); };
     if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy, { x: s2 ? fc.name + " 값" : "slot X", y: m.key + " 값" });   // S01: slot X · S02: 구분인자 값 → ITEM 값
-    var f1 = full ? 1 : 0, sel = selection.of(k, p), out = 0, mut = theme.css("--muted"), hits = [[], []], BD = bands.of(k, v, p, s2, af), bout = 0, bn = 0;
+    var f1 = full ? 1 : 0, sel = selection.of(k, p), out = 0, mut = theme.css("--muted"), hits = [[], []], BD = bands.of(k, v, p, s2, af), bout = 0, bn = 0, so = soloOn(cv);
     // ⑦ 기준 띠(대조군 중앙값 ± 2σ, x 구간별) — 맨 아래
     ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = theme.css("--band");
     for (var j = 0; j < BD.B.nb; j++) if (BD.lo[j] === BD.lo[j]) { var bx0 = sx(BD.B.e0(j)), bx1 = sx(BD.B.e1(j)), by0 = sy(BD.hi[j]); ctx.fillRect(bx0, by0, bx1 - bx0, sy(BD.lo[j]) - by0); }
     ctx.restore();
     // ① 대조군 먼저(작게·연하게) → 비교군 위(띠 안 = 흐리게, 띠 밖 = 진하게)
-    DRAW_ORDER.forEach(function (g) {
+    DRAW_ORDER.forEach(function (g) { if (so >= 0 && g !== so) return;   // 그룹 하나만 보기
       var S = PlotStyle.GSTY[g], rad = S.r[f1], strong = [], cmp = g === CMP;
       ctx.fillStyle = sel ? mut : style.col(g); ctx.globalAlpha = sel ? .12 : cmp ? (full ? .16 : .14) : S.a[f1];
       for (var R = prow(p, g), r = R[0]; r < R[1]; r++) {
@@ -619,8 +626,8 @@
     ctx.globalAlpha = .9;
     DRAW_ORDER.forEach(function (g) { var H2 = hits[g], rad = PlotStyle.GSTY[g].r[f1]; ctx.fillStyle = style.col(g); for (var h = 0; h < H2.length; h += 2) ctx.fillRect(H2[h] - rad, H2[h + 1] - rad, 2 * rad, 2 * rad); });
     ctx.globalAlpha = 1;
-    var fit = fits.of(k, v, s2, p); style.trend(ctx, fit, xlo, xhi, sx, sy, pm, W, H, full);
-    if (full) { style.legend(ctx, pm, fit);                     // 점 수 · 기준 밖 · 기울기 · 필터 = 그림에서 빼고 도움말로(2026-12-11)
+    var fit = fits.of(k, v, s2, p); style.trend(ctx, soloFit(fit, so), xlo, xhi, sx, sy, pm, W, H, full);
+    if (full) { cv._lg = []; style.legend(ctx, pm, fit);                     // 점 수 · 기준 밖 · 기울기 · 필터 = 그림에서 빼고 도움말로(2026-12-11)
       cv.title = (s2 ? "구분인자 " + fc.name + " · " : "") + pLab(p, " ") + "점" + (bn ? " · " + GR[CMP] + " 기준 밖 " + bout + "/" + bn + " (" + Math.round(100 * bout / bn) + "%)" : "") + (out ? " · 범위 밖 " + out : "") + (af && af.removed ? " · 필터 −" + af.removed : "")
         + (fit ? "\n기울기: " + [CMP, REF].map(function (g) { return GR[g] + " " + (fit[g] ? fmt(fit[g][0]) : "–"); }).join(" · ") : ""); }
     cv._sg = { sx: sx, sy: sy, ylo: ylo, yhi: yhi, s2: s2, af: af };
@@ -684,15 +691,15 @@
     nice(ylo, yhi, 3).forEach(function (t) { var y = Math.round(sy(t)) + .5; ctx.beginPath(); ctx.moveTo(pm.l, y); ctx.lineTo(W - pm.r, y); ctx.stroke(); ctx.fillText(t, pm.l - 3, y + 3); });
     var sel = selection.of(k, p), PTS = []; PTS[REF] = [Dm.G[REF].x, Dm.G[REF].y, Dm.G[REF].r]; PTS[CMP] = [Dm.G[CMP].x, Dm.yb, Dm.G[CMP].r];
     // 대조군(기준) 먼저 작고 연하게 → 비교군(옮긴 점) 위에 진하게. 선택(단일·글로벌)이 있으면 선택 밖 = 흐린 회색, 선택 점 = 그룹 색으로 맨 위(산점과 같은 문법)
-    var mut = theme.css("--muted"), hit = [[], []];
-    DRAW_ORDER.forEach(function (g) {
+    var mut = theme.css("--muted"), hit = [[], []], so = soloOn(cv);
+    DRAW_ORDER.forEach(function (g) { if (so >= 0 && g !== so) return;   // 그룹 하나만 보기
       var S = PTS[g], rad = PlotStyle.GSTY[g].r[1]; ctx.fillStyle = sel ? mut : style.col(g); ctx.globalAlpha = sel ? .12 : g === CMP ? .5 : .45;
       for (var j = 0; j < S[0].length; j++) { var X = sx(S[0][j]), Y = sy(cl(S[1][j])); if (sel && sel.mask[S[2][j]]) { hit[g].push(X, Y); continue; } ctx.fillRect(X - rad, Y - rad, 2 * rad, 2 * rad); }
     });
     if (sel) { ctx.globalAlpha = .9; DRAW_ORDER.forEach(function (g) { var Hh = hit[g], rad = PlotStyle.GSTY[g].r[1]; ctx.fillStyle = style.col(g); for (var h = 0; h < Hh.length; h += 2) ctx.fillRect(Hh[h] - rad, Hh[h + 1] - rad, 2 * rad, 2 * rad); }); }
     ctx.globalAlpha = 1;
     var FT = []; FT[REF] = Dm.fa; FT[CMP] = Dm.fb;
-    style.trend(ctx, FT, Dm.xlo, Dm.xhi, sx, sy, { l: pm.l, r: pm.r, t: pm.t, b: H - mainB }, W, H, true);
+    style.trend(ctx, soloFit(FT, so), Dm.xlo, Dm.xhi, sx, sy, { l: pm.l, r: pm.r, t: pm.t, b: H - mainB }, W, H, true);
     // 아래 띠: 튀는 구간만 — 기준선(0) + 구간 막대(정상 = 짧은 회색, gB 1σ 밖 = 주홍) + 산포 이상 ◆
     var y0 = mainB + 6, Mx = 0; Dm.bins.forEach(function (b) { if (b) Mx = Math.max(Mx, Math.abs(b.md), DiffModel.BIN_K * b.sa); }); Mx = Mx || 1;
     var half = stripH / 2 - 6, yc = Math.round(y0 + stripH / 2), ys = function (val) { return yc - val / Mx * half; }, bw = (W - pm.l - pm.r) / Dm.nb, warn = style.col(CMP), mut = theme.css("--muted");
@@ -714,7 +721,7 @@
     ctx.textAlign = "center"; nice(Dm.xlo, Dm.xhi, 5).forEach(function (t) { if (t >= Dm.xlo && t <= Dm.xhi) ctx.fillText(t, sx(t), H - 3); });
     // 머리: 범례만(2026-12-11 — 이동량 · 필터 글은 도움말로)
     cv.title = (cv.title ? cv.title + "\n" : "") + (s2 ? "구분인자 " + Dm.fc.name + " · " : "") + GR[CMP] + " " + (Dm.off >= 0 ? "−" : "+") + fmt(Math.abs(Dm.off)) + " 이동해 중심 맞춤" + (Dm.rem ? " · 필터 −" + Dm.rem : "");
-    var lx = pm.l; ctx.save(); ctx.translate(0, 2);
+    var lx = pm.l; cv._lg = []; ctx.save(); ctx.translate(0, 2);
     lx = style.legendItem(ctx, lx, CMP, GR[CMP], "비교군 · 중심 맞춤"); style.legendItem(ctx, lx, REF, GR[REF], "대조군 · 기준");
     ctx.restore();
   };
@@ -750,10 +757,10 @@
     else { var sp = (m.dhi - m.dlo) * .08; xlo = m.dlo - sp; xhi = m.dhi + sp; }
     var sx = function (x) { return pm.l + (Math.max(xlo, Math.min(xhi, x)) - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (q) { return H - pm.b - q * (H - pm.t - pm.b); };
     if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy, { x: m.key + " 값", y: "누적 비율(백분위)", yfmt: function (t) { return Math.round(t * 100) + "%"; } });   // S03 ECDF: x = ITEM 값, y = 그 값 이하의 비율
-    var px = Math.max(1, Math.floor((W - pm.l - pm.r))), f1 = full ? 1 : 0, sel = selection.of(k, p);
+    var px = Math.max(1, Math.floor((W - pm.l - pm.r))), f1 = full ? 1 : 0, sel = selection.of(k, p), so = soloOn(cv);
     function curves(S, col, alpha) {
       DRAW_ORDER.forEach(function (g) {
-        var s = S[g], St = PlotStyle.GSTY[g]; if (!s.length) return;
+        var s = S[g], St = PlotStyle.GSTY[g]; if (!s.length || (so >= 0 && g !== so)) return;   // 그룹 하나만 보기
         ctx.strokeStyle = col || style.col(g); ctx.globalAlpha = alpha; ctx.lineWidth = g === CMP ? (full ? 2.2 : 1.4) : (full ? 1.4 : 1); ctx.setLineDash(St.dash ? St.dash[f1] : []);
         ctx.beginPath(); ctx.moveTo(sx(deq(s[0], k)), sy(0));
         var step = Math.max(1, Math.floor(s.length / (px * 2)));
@@ -764,12 +771,12 @@
     }
     var S = ecdfs.sorted(k, v, p, af);
     if (sel) { curves(S, theme.css("--muted"), .35); var SP = ecdfs.sel(k, v, p, sel, af);   // 원본 곡선(흐리게) 위 선택 행 자리에 그룹 색 점(산점 강조 문법)
-      ctx.globalAlpha = .9; DRAW_ORDER.forEach(function (g) { var P = SP[g], rad = PlotStyle.GSTY[g].r[f1]; ctx.fillStyle = style.col(g);
+      ctx.globalAlpha = .9; DRAW_ORDER.forEach(function (g) { if (so >= 0 && g !== so) return; var P = SP[g], rad = PlotStyle.GSTY[g].r[f1]; ctx.fillStyle = style.col(g);
         for (var j = 0; j < P.length; j += 2) { var X = sx(deq(P[j], k)), Y = sy(P[j + 1]); ctx.fillRect(X - rad, Y - rad, 2 * rad, 2 * rad); } });
       ctx.globalAlpha = 1;
       if (full) { ctx.font = "10px sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = theme.css("--muted"); ctx.fillText((sel.global ? "글로벌 " : "") + "선택 gA " + SP[CMP].length / 2 + " · gB " + SP[REF].length / 2 + "점 · 곡선 = 전체", W - pm.r, pm.t - 4); } }   // 범례 줄 오른쪽(곡선과 겹치지 않게)
     else curves(S, null, 1);
-    if (full) style.legend(ctx, pm);
+    if (full) { cv._lg = []; style.legend(ctx, pm); }
     cv._sg = { sx: sx, sy: sy, af: af };                      // EcdfHitTest 용(그린 좌표계)
   };
 
@@ -795,18 +802,18 @@
   function ImageCache(renderers, deps) { this.deps = deps; this.r = renderers; this.lru = new Lru(0, 96 * 1024 * 1024); this.st = { draws: 0, imgHits: 0, imgMiss: 0 }; }
   ImageCache.prototype.key = function (cv) { var excl = this.deps.excl, kit = this.deps.kit, selection = this.deps.selection, theme = this.deps.theme;
     var d = cv.dataset, k = +d.mk, full = d.full === "1", size = cv._W + "x" + cv._H + "@" + kit.dpr(cv);
-    return this.r.get(d.kind).key(cv, d, k, full) + "|" + excl.ver(k) + "|" + selection.ver(k) + "|" + size + "|" + theme.ver;
+    return this.r.get(d.kind).key(cv, d, k, full) + "|" + excl.ver(k) + "|" + selection.ver(k) + "|" + size + "|" + theme.ver + "|o" + soloOn(cv);
   };
   ImageCache.prototype.restore = function (cv) { var kit = this.deps.kit;              // 캐시에 있으면 복사만(매우 쌈). 스크롤 중에도 이것만은 함
     if (cv._dpr || !kit.measure(cv)) return false;
     var e = this.lru.get(this.key(cv)); if (!e) return false;
     var o = kit.prep(cv); o.ctx.setTransform(1, 0, 0, 1, 0, 0); o.ctx.drawImage(e.c, 0, 0);
-    cv._geo = e.geo; cv._sg = e.sg; this.st.imgHits++; delete cv.dataset.dirty; return true;
+    cv._geo = e.geo; cv._sg = e.sg; cv._lg = e.lg; this.st.imgHits++; delete cv.dataset.dirty; return true;
   };
   ImageCache.prototype.store = function (cv) {                // 다운로드용(2배) 그림은 캐시하지 않음
     if (cv._dpr) return;
     var c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; c.getContext("2d").drawImage(cv, 0, 0);
-    this.lru.set(this.key(cv), { c: c, geo: cv._geo, sg: cv._sg }, c.width * c.height * 4); this.st.imgMiss++;
+    this.lru.set(this.key(cv), { c: c, geo: cv._geo, sg: cv._sg, lg: cv._lg }, c.width * c.height * 4); this.st.imgMiss++;
   };
   ImageCache.prototype.clear = function () { this.lru.clear(); };
   /* 트리 썸네일(tmap · tdiff) 그림 캐시 — ImageCache 와 같은 원리(복사 재사용), 키 = 캔버스 종류 · 모델 키 · 크기 · 테마.
@@ -2481,6 +2488,18 @@
     var brush = new BrushController(toolbar, { data: data, ecdfHit: ecdfHit, excl: excl, frameIndex: frameIndex, selection: selection, store: store });
     var hover = new HoverTip(brush, { data: data, excl: excl, frameIndex: frameIndex, selection: selection, store: store, values: values });
     var nav = new CardNavigator({ store: store, views: views });
+    document.addEventListener("click", function (e) {           // 그룹 하나만 보기: 알약 = 그 그룹(같은 알약 다시 = 해제), 그 밖 아무 데나 = 모두 보기
+      var c = e.target && e.target.closest && e.target.closest('.wb canvas[data-full="1"]'), hit = null, was = Object.keys(SOLO.s).map(Number);
+      if (c && c._lg && (c.dataset.kind === "sc" || c.dataset.kind === "ec" || c.dataset.kind === "sd")) {
+        var b = c.getBoundingClientRect(), lx = e.clientX - b.left, ly = e.clientY - b.top;
+        c._lg.forEach(function (q) { if (lx >= q.x0 && lx <= q.x1 && ly >= q.y0 && ly <= q.y1) hit = q; });
+      }
+      if (!hit && !was.length) return;
+      var k = c ? +c.dataset.mk : -1, same = hit && SOLO.of(k) === hit.g;
+      SOLO.s = {}; if (hit && !same) SOLO.s[k] = hit.g;
+      if (hit) { e.stopPropagation(); if (was.indexOf(k) < 0) was.push(k); }
+      painter.redraw(function (kk) { return was.indexOf(kk) >= 0; });
+    }, true);
     new ActionRouter(document)
       .before(function (e) { toolbar.closeIfOutside(e); })
       .before(function (e) { if (!views.of(e.target)) { picker.close(); return false; } })   // 대시보드 뷰 밖
