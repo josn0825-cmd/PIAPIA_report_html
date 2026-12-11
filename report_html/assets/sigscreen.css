@@ -712,8 +712,10 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 
 /* ===== 2026-12-11 요약 시트 3줄: Sweet Tile 제안 ===== */
 .sg-page .sg-srow3, #sg-sum .sg-srow3 { grid-template-columns: minmax(0, 1fr); }
-#sg-sum .sg-swbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; padding: 2px 2px 4px; }
-#sg-sum .sg-swmw { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 280px; max-width: 100%; }
+#sg-sum .sg-swbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 18px; align-items: start; padding: 2px 2px 4px; }
+#sg-sum .sg-swbody > .sg-swmw { grid-row: 1 / span 2; }
+#sg-sum .sg-swbody > .sg-swres { grid-column: 2; min-width: 0; overflow-x: auto; }
+#sg-sum .sg-swmw { display: flex; flex-direction: column; align-items: center; gap: 4px; width: clamp(150px, 38vw, 280px); }   /* 좁은 화면에서도 지도 | 입력 나란히(2026-12-11) */
 #sg-sum .sg-swmap { display: block; max-width: 100%; }
 #sg-sum .sg-swcap { font-size: 10.5px; color: var(--muted); }
 #sg-sum .sg-swside { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -728,4 +730,4 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 #sg-sum .sg-swres .sg-swbest { color: var(--accent); }
 #sg-sum .sg-swres tbody tr:first-child td { font-weight: 700; }
 #sg-sum .sg-swres .sg-swref { color: var(--sg-gb); font-weight: 700; }
-@media (max-width: 760px) { #sg-sum .sg-swbody { grid-template-columns: minmax(0, 1fr); } #sg-sum .sg-swform { grid-template-columns: max-content; } }
+@media (max-width: 760px) { #sg-sum .sg-swbody { gap: 10px; } #sg-sum .sg-swbody > .sg-swmw { grid-row: auto; } #sg-sum .sg-swbody > .sg-swres { grid-column: 1 / -1; } #sg-sum .sg-swmsg { border-radius: 10px; font-size: 11.5px; } #sg-sum .sg-swform { grid-template-columns: minmax(0, 1fr); } #sg-sum .sg-swf { grid-template-columns: 58px minmax(60px, 92px); } #sg-sum .sg-swf input { width: 100%; } #sg-sum .sg-swf span { display: none; } }

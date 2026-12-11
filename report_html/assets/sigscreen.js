@@ -572,6 +572,14 @@
     }
     next();
   }
+  function swCirc(L) {                                         // 원판 원: 슬롯 범위 중심, 반지름 = 중심에서 가장 먼 슬롯 모서리 + 0.35 칸(셀 단위)
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, c;
+    for (c = 0; c < L.N; c++) if (L.has[c]) { var x = c % L.W, y = (c / L.W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, r = 0;
+    for (c = 0; c < L.N; c++) if (L.has[c]) { var px = c % L.W, py = (c / L.W) | 0;
+      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (d) { var dx = px + d[0] - cx, dy = py + d[1] - cy; r = Math.max(r, Math.sqrt(dx * dx + dy * dy)); }); }
+    return { cx: cx, cy: cy, r: r + .35 };
+  }
   function swNum(v) { var x = parseFloat(v); return isFinite(x) ? x : null; }
   function swVals(o) {                                         // 기준 타일 · 입력 → 그 타일의 EEE · FFF (입력이 덜 차면 null)
     var r = SWT.T[SWQ.ref], E = swNum(SWQ.E), F = swNum(SWQ.F), dE = swNum(SWQ.dE), dF = swNum(SWQ.dF);
@@ -581,8 +589,11 @@
   function swFmt(x) { return Math.abs(x) >= 1e5 || (x !== 0 && Math.abs(x) < 1e-3) ? x.toPrecision(4) : String(Math.round(x * 1e6) / 1e6); }
   function swDraw(box) {
     var L = SWT, cv = $(".sg-swmap", box), w = cv.parentNode.clientWidth || 300, dpr = window.devicePixelRatio || 1;
-    var cs = Math.max(3, Math.floor(Math.min(w, SW_MAPW) / L.W)); cv.width = L.W * cs * dpr; cv.height = L.H * cs * dpr; cv.style.width = L.W * cs + "px"; cv.style.height = L.H * cs + "px";
-    var g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, L.W * cs, L.H * cs);
+    var ci = L.circ || (L.circ = swCirc(L)), span = Math.max(L.W, L.H, 2 * ci.r + .6);   // 원판 원(2026-12-11): 슬롯을 감싸는 원 — 캔버스는 원이 들어가게 여백
+    var cs = Math.max(3, Math.floor(Math.min(w, SW_MAPW) / span)), pad = Math.ceil(Math.max(0, ci.r * cs + 3 - Math.min(ci.cx, L.W - ci.cx, ci.cy, L.H - ci.cy) * cs));
+    var CW = L.W * cs + 2 * pad, CH = L.H * cs + 2 * pad; cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + "px"; cv.style.height = CH + "px";
+    var g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, CW, CH); g.translate(pad, pad); cv._pad = pad;
+    g.beginPath(); g.arc(ci.cx * cs, ci.cy * cs, ci.r * cs, 0, 6.2832); g.lineWidth = 1.5; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1;
     var vals = swVals(L.list[0] || {}), done = !!vals && L.ready, top = done ? L.rank.slice(0, 3) : [], ref = SWT.T[SWQ.ref];
     var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
     var mark = {}; top.forEach(function (o, n) { mark[o.code] = n + 1; });
@@ -623,11 +634,11 @@
       var lb = el("label", "sg-swf"), inp = el("input"); inp.type = "number"; inp.step = "any"; inp.value = SWQ[f[0]] != null ? SWQ[f[0]] : ""; inp.setAttribute("aria-label", f[1]);
       inp.addEventListener("input", function () { SWQ[f[0]] = inp.value; swSave(); swDraw(c); });
       lb.appendChild(el("b", null, f[1])); lb.appendChild(inp); lb.appendChild(el("span", null, f[2])); form.appendChild(lb); });
-    side.appendChild(msg); side.appendChild(form); side.appendChild(el("div", "sg-swres"));
-    body.appendChild(mw); body.appendChild(side); c.appendChild(body);
-    cv.addEventListener("click", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, x = Math.floor((ev.clientX - b.left) / cs), y = Math.floor((ev.clientY - b.top) / cs);
+    side.appendChild(msg); side.appendChild(form);
+    body.appendChild(mw); body.appendChild(side); body.appendChild(el("div", "sg-swres")); c.appendChild(body);   // 결과 표 = 입력 아래(좁은 화면은 지도 · 입력 아래 전체 폭)
+    cv.addEventListener("click", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, pd = cv._pad || 0, x = Math.floor((ev.clientX - b.left - pd) / cs), y = Math.floor((ev.clientY - b.top - pd) / cs);
       if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; swSave(); swDraw(c); });
-    cv.addEventListener("mousemove", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, x = Math.floor((ev.clientX - b.left) / cs), y = Math.floor((ev.clientY - b.top) / cs), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
+    cv.addEventListener("mousemove", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, pd = cv._pad || 0, x = Math.floor((ev.clientX - b.left - pd) / cs), y = Math.floor((ev.clientY - b.top - pd) / cs), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
       cv.title = o ? "타일 " + o.name + " · slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯" : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
     var started = false;
     function start() { if (started) return; started = true;
