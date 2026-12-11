@@ -508,7 +508,7 @@
   /* 기준 띠 그리기(2026-12-11, A 안): 띠가 있는 구간이 이어진 덩어리마다 위 · 아래 경계를 구간 중심점으로 잇는 단조 3차 곡선(Fritsch–Carlson — 점 사이에서 값 범위를 넘지 않음),
      덩어리 양 끝은 구간 가장자리까지 평평하게. 채우기 1번 + 같은 경로 옅은 테두리(가장자리 번짐) — 그리는 양은 이전과 비슷 */
   /* 원형 타점(2026-12-11): 색 · 반지름 · 배율마다 원 한 장을 미리 그려 두고(drawImage 로 찍음) — 점마다 arc 를 그리는 것보다 빠르고, 겹친 점의 투명도 누적도 사각형 때와 같음 */
-  PlotStyle.DOTS = new Map(); PlotStyle.NOKEY = false;          // NOKEY = 그림 복사 중(축 이름에 ITEM 이름을 쓰지 않음)
+  PlotStyle.DOTS = new Map();
   PlotStyle.dot = function (ctx, X, Y, rad) {
     var t = ctx.getTransform ? ctx.getTransform() : null, k = t ? Math.abs(t.a) || 1 : 1, col = ctx.fillStyle, key = col + "|" + rad + "|" + k, sp = PlotStyle.DOTS.get(key);
     if (!sp) { var px = Math.max(1, rad * k), n = Math.ceil(px * 2) + 2; sp = document.createElement("canvas"); sp.width = sp.height = n; var g = sp.getContext("2d"); g.fillStyle = col; g.beginPath(); g.arc(n / 2, n / 2, px, 0, 2 * Math.PI); g.fill(); sp._s = n / k;
@@ -661,7 +661,7 @@
     if (isFinite(y0) && isFinite(y1)) { var pd = (y1 - y0) * .06 || 1; ylo = y0 - pd; yhi = y1 + pd; }
     else { var sp = (m.dhi - m.dlo) * .08; ylo -= sp; yhi += sp; }
     var sx = function (x) { return pm.l + (x - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (y) { return H - pm.b - (y - ylo) / ((yhi - ylo) || 1) * (H - pm.t - pm.b); };
-    if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy, { x: s2 ? fc.name + " 값" : "slot X", y: (PlotStyle.NOKEY ? "ITEM" : m.key) + " 값" });   // S01: slot X · S02: 구분인자 값 → ITEM 값
+    if (full) style.axes(ctx, W, H, pm, xlo, xhi, ylo, yhi, sx, sy, { x: s2 ? fc.name + " 값" : "slot X", y: m.key + " 값" });   // S01: slot X · S02: 구분인자 값 → ITEM 값
     var f1 = full ? 1 : 0, sel = selection.of(k, p), out = 0, mut = theme.css("--muted"), hits = [[], []], BD = bands.of(k, v, p, s2, af), bout = 0, bn = 0, so = soloOn(cv);
     // ⑦ 기준 띠(대조군 중앙값 ± 2σ, x 구간별) — 맨 아래
     ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = theme.css("--band");
@@ -817,7 +817,7 @@
     if (isFinite(x0) && isFinite(x1)) { var pd = (x1 - x0) * .06 || 1; xlo = x0 - pd; xhi = x1 + pd; }   // 산점 y 축과 같은 규칙
     else { var sp = (m.dhi - m.dlo) * .08; xlo = m.dlo - sp; xhi = m.dhi + sp; }
     var sx = function (x) { return pm.l + (Math.max(xlo, Math.min(xhi, x)) - xlo) / ((xhi - xlo) || 1) * (W - pm.l - pm.r); }, sy = function (q) { return H - pm.b - q * (H - pm.t - pm.b); };
-    if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy, { x: (PlotStyle.NOKEY ? "ITEM" : m.key) + " 값", y: "누적 비율(백분위)", yfmt: function (t) { return Math.round(t * 100) + "%"; } });   // S03 ECDF: x = ITEM 값, y = 그 값 이하의 비율
+    if (full) style.axes(ctx, W, H, pm, xlo, xhi, 0, 1, sx, sy, { x: m.key + " 값", y: "누적 비율(백분위)", yfmt: function (t) { return Math.round(t * 100) + "%"; } });   // S03 ECDF: x = ITEM 값, y = 그 값 이하의 비율
     var px = Math.max(1, Math.floor((W - pm.l - pm.r))), f1 = full ? 1 : 0, sel = selection.of(k, p), so = soloOn(cv);
     function curves(S, col, alpha) {
       DRAW_ORDER.forEach(function (g) {
@@ -1366,33 +1366,32 @@
   CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data, theme = this.deps.theme;
     var draw = this.draw;
     var cvs = $$("canvas", el); if (!cvs.length) return;
-    PlotStyle.NOKEY = true; cvs.forEach(function (c) { c._dpr = 2; draw(c); }); PlotStyle.NOKEY = false;   // 2배·캐시 안 씀 · 축 이름에 ITEM 이름 대신 "ITEM"(2026-12-11)
-    var R0 = el.getBoundingClientRect(), bd = Array.prototype.filter.call(el.children, function (c) { return !/(^|\s)(nm|sgv|selslot)(\s|$)/.test(c.className) && c.getBoundingClientRect().height > 0; })[0],
-      cut = bd ? Math.max(0, Math.floor(bd.getBoundingClientRect().top - R0.top) - 8) : 0;   // 2026-12-11: 머리 줄(ITEM 이름 · 판정 · 사유 칩)은 빼고 본문부터
-    var R = { left: R0.left, top: R0.top + cut, width: R0.width, height: R0.height - cut }, S = 2, PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
+    cvs.forEach(function (c) { c._dpr = 2; draw(c); });   // 2배·캐시 안 씀
+    var R = el.getBoundingClientRect(), S = 2, PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
     var g = out.getContext("2d"); g.scale(S, S);
     g.fillStyle = CardDownloader.MAT; g.fillRect(0, 0, R.width + 2 * PAD, R.height + 2 * PAD);   // 액자(2026-12-11): 흰 여백 · 옅은 그림자 · 둥근 카드 · 1px 테두리
     g.translate(PAD, PAD); rrect(g, 0, 0, R.width, R.height, RAD);
     g.save(); g.shadowColor = "rgba(0,0,0,.10)"; g.shadowBlur = 10; g.shadowOffsetY = 3; g.fillStyle = theme.css("--card"); g.fill(); g.restore();
     g.save(); rrect(g, 0, 0, R.width, R.height, RAD); g.clip();   // 카드 내용은 둥근 모서리 안
     cvs.forEach(function (c) { var r = c.getBoundingClientRect(); g.drawImage(c, r.left - R.left, r.top - R.top, r.width, r.height); });
-    $$("figcaption, .mtr, .ftag, .xtag, .selinfo, .dtag, .dz, .sgdsc, .gsrng", el).forEach(function (t) {   // 2026-12-11: ITEM 이름(.nm) · 판정 배지(.badge) · 순위(.rank)는 복사 그림에 넣지 않음
+    $$(".nm, figcaption, .mtr, .ftag, .xtag, .selinfo, .dtag, .dz, .sgdsc, .gsrng", el).forEach(function (t) {   // 2026-12-11: 판정 배지(.badge) · 순위(.rank)는 복사 그림에 넣지 않음(ITEM 이름은 넣음)
       var cs = getComputedStyle(t);
       if (/badge|ftag|xtag|rank|dtag/.test(t.className)) { var r = t.getBoundingClientRect(), bx = r.left - R.left, by = r.top - R.top, br = Math.min(r.height / 2, parseFloat(cs.borderTopLeftRadius) || 0), bw = parseFloat(cs.borderTopWidth) || 0;   // 화면처럼 둥근 알약(2026-12-11)
         rrect(g, bx, by, r.width, r.height, br); g.fillStyle = cs.backgroundColor; g.fill();
         if (bw > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(cs.borderTopColor)) { rrect(g, bx + bw / 2, by + bw / 2, r.width - bw, r.height - bw, Math.max(0, br - bw / 2)); g.strokeStyle = cs.borderTopColor; g.lineWidth = bw; g.stroke(); } }
       g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; g.fillStyle = cs.color; g.textBaseline = "middle";
       Array.prototype.forEach.call(t.childNodes, function (n) { if (n.nodeType !== 3 || !n.textContent.trim()) return; var rg = document.createRange(); rg.selectNodeContents(n); var q = rg.getBoundingClientRect(); g.fillText(n.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
-      $$(".bl", t).forEach(function (b) { var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });   // 판정 배지 라벨(빈 알약으로 찍히던 것)
-      $$("svg.bi", t).forEach(function (v) { var q = v.getBoundingClientRect(), k2 = q.width / 24; g.save(); g.translate(q.left - R.left, q.top - R.top); g.scale(k2, k2); g.strokeStyle = getComputedStyle(v).color; g.lineCap = g.lineJoin = "round";   // 판정 아이콘(원 · 깃발 · 체크)
+      var nob = function (x) { return !x.closest(".badge, .rank"); };   // 판정 배지 · 순위 알약 안의 글 · 아이콘은 빼기(2026-12-11)
+      $$(".bl", t).filter(nob).forEach(function (b) { var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });   // 판정 배지 라벨(빈 알약으로 찍히던 것)
+      $$("svg.bi", t).filter(nob).forEach(function (v) { var q = v.getBoundingClientRect(), k2 = q.width / 24; g.save(); g.translate(q.left - R.left, q.top - R.top); g.scale(k2, k2); g.strokeStyle = getComputedStyle(v).color; g.lineCap = g.lineJoin = "round";   // 판정 아이콘(원 · 깃발 · 체크)
         Array.prototype.forEach.call(v.children, function (e2) { var c3 = getComputedStyle(e2), da = e2.getAttribute("stroke-dasharray"); g.lineWidth = parseFloat(c3.strokeWidth) || 2; g.setLineDash(da ? da.split(/[\s,]+/).map(Number) : []);
           if (e2.tagName === "circle") { g.beginPath(); g.arc(+e2.getAttribute("cx"), +e2.getAttribute("cy"), +e2.getAttribute("r"), 0, 2 * Math.PI); g.stroke(); } else if (e2.tagName === "path" && window.Path2D) g.stroke(new Path2D(e2.getAttribute("d"))); });
         g.restore(); });
-      $$("svg.bc", t).forEach(function (v) { var q = v.getBoundingClientRect(), cx = q.left - R.left + q.width / 2, cy = q.top - R.top + q.height / 2, w = q.width * .2; g.strokeStyle = getComputedStyle(v).color; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - w, cy - w / 2); g.lineTo(cx, cy + w / 2); g.lineTo(cx + w, cy - w / 2); g.stroke(); });
+      $$("svg.bc", t).filter(nob).forEach(function (v) { var q = v.getBoundingClientRect(), cx = q.left - R.left + q.width / 2, cy = q.top - R.top + q.height / 2, w = q.width * .2; g.strokeStyle = getComputedStyle(v).color; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - w, cy - w / 2); g.lineTo(cx, cy + w / 2); g.lineTo(cx + w, cy - w / 2); g.stroke(); });
       if (t.classList.contains("sgdsc") || t.classList.contains("gsrng")) $$("span, i", t).forEach(function (s) { var q = s.getBoundingClientRect(), c2 = getComputedStyle(s);   // DIFF 색 눈금: 칸 색 · 글
         if (s.tagName === "I") { g.fillStyle = c2.backgroundColor; g.fillRect(q.left - R.left, q.top - R.top, q.width, q.height); }
         else if (!s.children.length) { g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(s.textContent, q.left - R.left, q.top - R.top + q.height / 2); } });
-      $$("b, span.mk, span.fcap", t).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
+      $$("b, span.mk, span.fcap", t).filter(nob).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left, q.top - R.top + q.height / 2); });
     });
     g.restore(); rrect(g, .5, .5, R.width - 1, R.height - 1, RAD); g.strokeStyle = theme.css("--line"); g.lineWidth = 1; g.stroke();   // 테두리는 내용 위에
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
