@@ -344,15 +344,19 @@ def rec_of(out):
     return rows
 
 
-def pick_rec(out, keys):
+def pick_rec(out, keys, must=None):
+    """갈래마다 REC_FAM 개: 필수 ITEM(must) 먼저 — 갈래 안 유의차 순서와 무관, 필수끼리는 유의차 순 — 남은 자리를 나머지로(2026-12-11, 리포트 sigscreen.js 와 같은 규칙)"""
     rows = rec_of(out); fam = out["fam"]["idx"]
     order = sorted(range(len(rows)), key=lambda i: (-rows[i][0], -rows[i][1], -rows[i][2], keys[i], i))
     per, rec = {}, []
-    for i in order:
-        if rows[i][0] < 3:
-            break
-        if per.get(fam[i], 0) < REC_FAM:
-            per[fam[i]] = per.get(fam[i], 0) + 1; rec.append(i)
+    for first in ((True, False) if must is not None else (None,)):
+        for i in order:
+            if rows[i][0] < 3:
+                break
+            if first is not None and bool(must[i]) != first:
+                continue
+            if per.get(fam[i], 0) < REC_FAM:
+                per[fam[i]] = per.get(fam[i], 0) + 1; rec.append(i)
     return sorted(rec)
 
 
@@ -367,7 +371,7 @@ def read_must(path, keys):
     d = json.loads(m.group(1)); d = json.loads(d) if isinstance(d, str) else d
     want = set(d.get("keys") or []); mask = np.array([k in want for k in keys])
     if not mask.any():
-        print(f"판정 범위: must.js 에 리포트 ITEM 과 맞는 이름이 없음 — 전체 ITEM 을 판정"); return None
+        print(f"판정 범위: must.js 에 리포트 ITEM 과 맞는 이름이 없음 — 필수 목록 없이 진행"); return None
     miss = len(want - set(keys))
     if miss:
         print(f"  must.js 의 {miss}개 이름은 리포트에 없어 무시")
@@ -487,7 +491,8 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--default-check", action="store_true", help=f"기본 단계(--level0) 제안(강함+유의 중 갈래마다 상위 {REC_FAM}개) ITEM 을 리포트 기본 CHECK 로(manifest.js 의 status0 에 기록)")
     g.add_argument("--clear-default-check", action="store_true", help="이 도구가 manifest.js 에 쓴 기본 CHECK 를 지움")
-    ap.add_argument("--all-items", action="store_true", help="data/must.js 가 있어도 전체 ITEM 을 판정(기본: 필수 목록이 있으면 그 ITEM 만 판정)")
+    ap.add_argument("--must-only", action="store_true", help="data/must.js 의 필수 ITEM 만 판정(나머지는 '판정 안 함'). 기본 = 전체 ITEM 판정, 필수 ITEM 은 제안에서 갈래마다 먼저 뽑음")
+    ap.add_argument("--all-items", action="store_true", help=argparse.SUPPRESS)   # 이전 옵션(2026-12-10) — 이제 기본이 전체 판정이라 아무것도 하지 않음
     ap.add_argument("--frank", metavar="CSV", help="ML 상관 랭크(item, factor, score, rank — ITEM × 인자 전체 한 줄 순위). "
                     f"인자 지표가 ITEM 마다 순위 높은 인자 {FR_K}개를 봄. 형식 · 연결 방법은 이 파일 머리 설명 참고")
     ap.add_argument("--frank-method", metavar="이름", help="상관 랭크를 만든 방법 이름(화면 도움말에 표시, 기본 = CSV 파일 이름)")
@@ -523,12 +528,13 @@ def main():
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
     R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
     levels = [(lid, label, x, judge(R, x)) for lid, label, x in LEVELS]
-    scope = None if a.all_items else read_must(Path(a.data) / "must.js", keys)   # 필수 목록이 있으면 판정 = 그 ITEM 만(2026-12-10) — 기준 T 는 전체 ITEM 에서
+    must = read_must(Path(a.data) / "must.js", keys)              # 필수 목록(없으면 None) — 제안 갈래마다 먼저(2026-12-11)
+    scope = must if a.must_only and not a.all_items else None    # --must-only 일 때만 판정 = 필수 ITEM 만(2026-12-10 동작) — 기준 T 는 전체 ITEM 에서
     if scope is not None:
         for _, _, _, Jl in levels:
             Jl["valid"] = Jl["valid"] & scope; Jl["verdict"] = np.where(scope, Jl["verdict"], "불가")
             Jl["best"] = np.where(scope, Jl["best"], 0)
-        print(f"판정 범위: must.js 필수 ITEM {int(scope.sum())}/{len(keys)}개만 판정(나머지는 '판정 안 함') · 기준은 전체 ITEM 에서 · 전부 판정하려면 --all-items")
+        print(f"판정 범위: must.js 필수 ITEM {int(scope.sum())}/{len(keys)}개만 판정(나머지는 '판정 안 함') · 기준은 전체 ITEM 에서 · 전부 판정하려면 --must-only 를 빼고")
     J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]
     print(f"\rITEM {len(keys)}개 · 그룹당 {gs}/{rows - gs}행 · 같은 슬롯 짝 {len(ia)}개 · 평활 창 {h}×{h} · {time.time() - t0:.1f}s")
     print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + f"   적용 기준({LEVEL0}): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
@@ -544,8 +550,9 @@ def main():
     out = sig1(M, R, keys, levels, factor, int(len(ia)), h, fr)
     if scope is not None:                                       # 판정 범위 = 필수 ITEM(리포트: 범위 밖 = '판정 안 함', PIAPIA 제안 시트에서 빠짐)
         out["scope"] = dict(kind="must", n=int(scope.sum()), inn="".join("1" if b else "0" for b in scope))   # levels[].cnt 는 state 그대로(범위 밖 = 0 에 셈) — 리포트가 범위 안만 다시 셈
-    rec_i = pick_rec(out, keys)
-    print(f"제안: 강함 + 유의 {int(((v == '강함') | (v == '유의')).sum())}개 중 갈래마다 상위 {REC_FAM}개 = {len(rec_i)}개")
+    rec_i = pick_rec(out, keys, must)
+    print(f"제안: 강함 + 유의 {int(((v == '강함') | (v == '유의')).sum())}개 중 갈래마다 상위 {REC_FAM}개 = {len(rec_i)}개"
+          + (f" (필수 먼저: 필수 {int(must.sum())}개 중 제안 {int(sum(1 for i in rec_i if must[i]))}개)" if must is not None else ""))
     if a.default_check or a.clear_default_check:                # judge() 기본 = 표준(×1.0)
         rec = [keys[i] for i in rec_i] if a.default_check else []
         n_add, n_kept = default_check(a.data, rec)
