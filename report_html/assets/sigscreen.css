@@ -355,6 +355,10 @@
 /* 분포: 겹친 막대 */
 .sg-page .sg-dist .ba { fill: var(--sg-ga); fill-opacity: .55; }
 .sg-page .sg-dist .bb { fill: var(--sg-gb); fill-opacity: .45; }
+.sg-page .sg-dist .brk { stroke: var(--panel, var(--bg)); stroke-width: 2.2; }   /* 잘린 막대 끊김(2026-12-11) */
+.sg-page .sg-dist .pv { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sg-page .sg-dist .pv.pa { fill: var(--sg-ga); }
+.sg-page .sg-dist .pv.pb { fill: var(--sg-gb); }
 .sg-page .sg-dist .ma { fill: var(--sg-ga); } .sg-page .sg-dist .mb { fill: var(--sg-gb); }
 .sg-page .sg-dist-k i { width: 10px; height: 10px; border: 0; border-radius: 2px; background: var(--sg-ga); opacity: .75; }
 .sg-page .sg-dist-k i.kb { border: 0; background: var(--sg-gb); }

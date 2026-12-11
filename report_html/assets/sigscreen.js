@@ -49,6 +49,7 @@
   var STLAB = { pending: "PENDING", check: "CHECK", pass: "PASS" };
   var VF = ["rec", "4", "3", "2", "1", "0", "all"];             // 판정 필터 값(rec = 강함 + 유의)
   var YMAX = 6, LIST_LIM = 300, FAM_LIM = 3;
+  var DIST_SPIKES = 3, DIST_JUMP = 2;                            // 값의 분포: 튄 칸 최대 수 · '튐' 기준(앞 칸 / 다음 칸 비율)
   var REC_FAM = 3;                                              // 2026-12-10 제안 = 강한 차이 + 차이 있음 중 갈래(앞 3토큰)마다 상위 3개(2026-12-11: 필수 ITEM 먼저, 그다음 유의차 큰 순) — tools/sig_screen.py REC_FAM 과 같게
   var SKEY = "rk-sig:" + (($('meta[name="rk-report-id"]') || {}).content || "sample");
   /* A1 색: 원값 11단계(대시보드 SEQ 와 같은 쿨-웜) · 결측. 차이 7단계 = 색 변수 --sg-d0…6(sigscreen.css, 라이트 · 다크 — 분석 시트 DIFF 맵과 같음) */
@@ -845,12 +846,19 @@
     for (var t = 0; t < 2; t++) { var q = new Float64Array(p.length); for (var j = 0; j < p.length; j++) { var a = p[j - 1], b = p[j + 1], w = 2, s = 2 * p[j]; if (j > 0) { s += a; w++; } if (j < p.length - 1) { s += b; w++; } q[j] = s / w; } p = q; }
     return p.map(function (x) { return n ? x / n : 0; });
   }
+  function distCap(fA, fB) {                                   // 튄 칸(최대 3칸) 아래 축 상한 — 칸별 큰 쪽 비율을 큰 순으로, 앞 칸이 다음 칸의 2배를 넘는 첫 자리 = 튄 칸 끝. 없으면 0(지금처럼)
+    var m = []; for (var j = 0; j < fA.length; j++) { var v = Math.max(fA[j], fB[j]); if (v > 0) m.push(v); }
+    m.sort(function (a, b) { return b - a; });
+    for (var k = 1; k <= Math.min(DIST_SPIKES, m.length - 1); k++) if (m[k - 1] > DIST_JUMP * m[k]) return m[k] * 1.3;
+    return 0;
+  }
   function a1Dist() {
     var o = A1, host = $("#sg-dist"); host.textContent = ""; var w = host.clientWidth; if (!o || !w) return;
     var dm = $("#sg-a1-d"), h = Math.max(110, Math.round((dm && dm.clientHeight) || 120)), L = 34, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;   // 높이 = diff 맵 높이(4칸 같은 크기)
     var fA = Array.prototype.map.call(o.hA.cnt, function (c) { return o.nA ? c / o.nA : 0; }), fB = Array.prototype.map.call(o.hB.cnt, function (c) { return o.nB ? c / o.nB : 0; }), ym = 1e-9;
     for (var j = 0; j < A1BINS; j++) ym = Math.max(ym, fA[j], fB[j]);
-    var step = [.005, .01, .02, .05, .1, .2, .5].filter(function (s) { return ym / s <= 4; })[0] || 1; ym = Math.ceil(ym / step) * step;
+    var cap = distCap(fA, fB); if (cap) { ym = cap; T = 18; ph = h - T - B; }   // 2026-12-11: 몇 칸만 튀면 축 = 나머지에 맞추고 튄 막대는 잘라 실제 % 표기
+    var step = [.001, .002, .005, .01, .02, .05, .1, .2, .5].filter(function (s) { return ym / s <= 4; })[0] || 1; ym = Math.ceil(ym / step) * step;
     var X = function (x) { return L + (x - o.lo) / (o.hi - o.lo) * pw; }, Y = function (f) { return T + ph - f / ym * ph; }, bx = function (j) { return L + (j + .5) / A1BINS * pw; };
     var s = svg("svg", { width: w, height: h, viewBox: "0 0 " + w + " " + h, role: "img", "aria-label": "값의 분포 " + GA + " · " + GB });
     for (var t = 0; t <= ym + 1e-12; t += step) {
@@ -860,7 +868,14 @@
     var KX = w < 260 ? 3 : 5;
     for (var k = 0; k < KX; k++) { var xv = o.lo + (o.hi - o.lo) * (k + .5) / KX, tx2 = svg("text", { x: X(xv), y: h - 5, "text-anchor": "middle", class: "tk" }); tx2.textContent = fmt(xv, 3); s.appendChild(tx2); }
     var bw = Math.max(1, pw / A1BINS - 1);                       // 겹친 막대: gB 먼저(뒤) · gA 위(반투명)
-    [[fB, "bb"], [fA, "ba"]].forEach(function (q) { for (var j = 0; j < A1BINS; j++) if (q[0][j] > 0) s.appendChild(svg("rect", { x: (L + j / A1BINS * pw + .5).toFixed(1), y: Y(q[0][j]).toFixed(1), width: bw.toFixed(1), height: (Y(0) - Y(q[0][j])).toFixed(1), class: q[1] })); });
+    [[fB, "bb"], [fA, "ba"]].forEach(function (q) { for (var j = 0; j < A1BINS; j++) if (q[0][j] > 0) { var v = Math.min(q[0][j], ym); s.appendChild(svg("rect", { x: (L + j / A1BINS * pw + .5).toFixed(1), y: Y(v).toFixed(1), width: bw.toFixed(1), height: (Y(0) - Y(v)).toFixed(1), class: q[1] })); } });
+    if (cap) for (j = 0; j < A1BINS; j++) {                     // 잘린 막대: 끊김 표시(⫽) + 위에 실제 %(gA 왼쪽 · gB 오른쪽, 하나만 넘치면 가운데)
+      var oa = fA[j] > ym, ob = fB[j] > ym; if (!oa && !ob) continue;
+      var x0 = L + j / A1BINS * pw + .5, cx = x0 + bw / 2, yb = Y(ym) + 7;
+      [0, 4].forEach(function (d) { s.appendChild(svg("line", { x1: (x0 - 1).toFixed(1), x2: (x0 + bw + 1).toFixed(1), y1: (yb + d + 2).toFixed(1), y2: (yb + d - 2).toFixed(1), class: "brk" })); });
+      [[oa, fA[j], "pa", ob ? "end" : "middle", ob ? cx - 2 : cx], [ob, fB[j], "pb", oa ? "start" : "middle", oa ? cx + 2 : cx]].forEach(function (q) {
+        if (!q[0]) return; var tp = svg("text", { x: q[4].toFixed(1), y: (Y(ym) - 4).toFixed(1), "text-anchor": q[3], class: "pv " + q[2] }); tp.textContent = Math.round(q[1] * 100) + "%"; s.appendChild(tp); });
+    }
     [[num(S.medA[o.i]), "ma"], [num(S.medB[o.i]), "mb"]].forEach(function (m) {
       if (!(m[0] >= o.lo && m[0] <= o.hi)) return; var x = X(m[0]);
       s.appendChild(svg("path", { d: "M" + x + " " + (T + ph) + "l-4 7h8z", class: m[1] }));
