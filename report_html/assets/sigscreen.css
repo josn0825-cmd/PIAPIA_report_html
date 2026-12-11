@@ -554,6 +554,8 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 /* ★ = PIAPIA 추천(분석 시트 카드 판정 줄) */
 .sg-star { display: inline-flex; align-items: center; color: var(--accent); margin-right: 2px; }
 .sg-star .sg-ico { width: 13px; height: 13px; fill: currentColor; }
+.sg-row .nm .sg-mt { display: inline-block; margin-left: 6px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; font-weight: 800; line-height: 14px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); vertical-align: 1px; }
+.sg-star .sg-mt { margin-left: 1px; font-size: 9.5px; font-weight: 800; line-height: 1; color: var(--accent); }   /* 필수 검토 ITEM 이라 먼저 뽑힌 제안(2026-12-11) */
 /* 추천 목록 끝: 다음 단계 안내 카드 */
 .sg-page .sg-endcard { display: flex; align-items: center; gap: 12px; margin: 10px 4px 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .sg-page .sg-endcard > .sg-ico { width: 22px; height: 22px; color: var(--ok); flex: none; }

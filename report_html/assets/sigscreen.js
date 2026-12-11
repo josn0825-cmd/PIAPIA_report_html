@@ -49,7 +49,7 @@
   var STLAB = { pending: "PENDING", check: "CHECK", pass: "PASS" };
   var VF = ["rec", "4", "3", "2", "1", "0", "all"];             // 판정 필터 값(rec = 강함 + 유의)
   var YMAX = 6, LIST_LIM = 300, FAM_LIM = 3;
-  var REC_FAM = 3;                                              // 2026-12-10 제안 = 강한 차이 + 차이 있음 중 갈래(앞 3토큰)마다 유의차 큰 순 상위 3개 — tools/sig_screen.py REC_FAM 과 같게
+  var REC_FAM = 3;                                              // 2026-12-10 제안 = 강한 차이 + 차이 있음 중 갈래(앞 3토큰)마다 상위 3개(2026-12-11: 필수 ITEM 먼저, 그다음 유의차 큰 순) — tools/sig_screen.py REC_FAM 과 같게
   var SKEY = "rk-sig:" + (($('meta[name="rk-report-id"]') || {}).content || "sample");
   /* A1 색: 원값 11단계(대시보드 SEQ 와 같은 쿨-웜) · 결측. 차이 7단계 = 색 변수 --sg-d0…6(sigscreen.css, 라이트 · 다크 — 분석 시트 DIFF 맵과 같음) */
   var A1SEQ = ["#3b4cc0", "#5977e3", "#7b9ff9", "#9ebeff", "#c0d4f5", "#dddcdc", "#f2cbb7", "#f7ac8e", "#ee8468", "#d65244", "#b40426"];
@@ -129,8 +129,9 @@
     o.sort(function (a, b) { return vd[b] - vd[a] || best[b] - best[a] || est[b] - est[a] || byKey(a, b); });
     var ord = Int32Array.from(o), pos = new Int32Array(NM), rank = new Int32Array(NM);
     for (i = 0; i < NM; i++) { pos[ord[i]] = i; rank[ord[i]] = vd[ord[i]] ? i + 1 : 0; }
-    var rec = new Uint8Array(NM), per = {}, nrec = 0;               // 제안 = 판정 ≥ 차이 있음 · 갈래마다 위 순서로 REC_FAM 개까지
-    for (i = 0; i < NM; i++) { var k = ord[i]; if (vd[k] < 3) break; var f = FAMI[k]; if ((per[f] || 0) < REC_FAM) { per[f] = (per[f] || 0) + 1; rec[k] = 1; nrec++; } }
+    var rec = new Uint8Array(NM), per = {}, nrec = 0;               // 제안 = 판정 ≥ 차이 있음 · 갈래마다 REC_FAM 개까지
+    for (var pass = MUST ? 0 : 1; pass < 2; pass++)                 // 2026-12-11: 필수 ITEM 먼저(갈래 안에서 유의차 순서와 무관, 필수끼리는 유의차 순) → 남은 자리를 나머지로
+      for (i = 0; i < NM; i++) { var k = ord[i]; if (vd[k] < 3) break; if (MUST && (pass === 0) !== !!MUST[k]) continue; var f = FAMI[k]; if ((per[f] || 0) < REC_FAM) { per[f] = (per[f] || 0) + 1; rec[k] = 1; nrec++; } }
     return (CACHE[id] = { id: id, T: T, s: s, vd: vd, best: best, est: est, why: why, cnt: cnt, ord: ord, pos: pos, rank: rank, rec: rec, nrec: nrec });
   }
   function cstate(i, c, L) { return L.s.charCodeAt(NC * i + CI[c]) - 48; }
@@ -262,9 +263,15 @@
   var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, keep: false, sc: "must", rf: "todo" };   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
   var ready = false, tip = null, pend = false;
   function isRec(i) { return !!J.rec[i]; }
+  function mustTag(i, L) {                                      // "T" = 필수 검토 ITEM 이라 갈래 안에서 먼저 뽑힌 제안(2026-12-11)
+    if (!MUST || !MUST[i] || !(L || level(L0)).rec[i]) return null;
+    var t = el("b", "sg-mt", "T"); t.title = "PIAPIA 제안 · 필수 검토 ITEM(T) — 갈래 안에서 유의차 순서보다 먼저 뽑음"; return t;
+  }
   function star(i, L) {                                         // ★ = PIAPIA 제안(강한 차이 + 차이 있음 중 갈래마다 상위 3개) — 분석 시트 카드 · 목록에서 같은 표시
     if (!(L || J || level(L0)).rec[i]) return null;
-    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "PIAPIA 제안"; return k;
+    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "PIAPIA 제안";
+    var mt = mustTag(i, L || J || level(L0)); if (mt) { k.appendChild(mt); k.title = mt.title; }
+    return k;
   }
 
   /* ================= 검토 판정(대시보드 StatusStore.of — 대시보드가 없으면 같은 규칙으로 직접) ================= */
@@ -597,7 +604,7 @@
     var v = J.vd[i], r = el("div", "sg-row"); r.setAttribute("role", "option"); r.dataset.i = i; r.setAttribute("aria-selected", String(i === st.sel));
     var why = whyText(i, J), dot = el("span", "sg-dot"); dot.style.setProperty("--mc", "var(" + VI[v].v + ")"); dot.title = VI[v].lab; r.appendChild(dot);
     r.title = KEYS[i] + " — " + VI[v].lab + (why ? " · " + why : ""); r.setAttribute("aria-label", r.title);
-    r.appendChild(el("div", "nm", KEYS[i]));
+    var nm = el("div", "nm", KEYS[i]), mt = mustTag(i, J); if (mt) nm.appendChild(mt); r.appendChild(nm);
     r.appendChild(cells(i, J));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[i], 1) : "")); r.appendChild(mx);
     var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i), i)); r.appendChild(sc);
@@ -1054,7 +1061,7 @@
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = ""; meta.classList.add("sg-mpills");
     meta.appendChild(el("span", null, "ITEM " + NM.toLocaleString("en-US")));
-    if (SCOPE) { var sp = el("span", "sg-scope", "판정 = 필수 " + nIn().toLocaleString("en-US")); sp.title = "must.js 필수 ITEM 만 판정 — 나머지 " + (NM - nIn()).toLocaleString("en-US") + "개는 '판정 안 함'(선별 도구 --all-items 로 전체 판정)"; meta.appendChild(sp); }
+    if (SCOPE) { var sp = el("span", "sg-scope", "판정 = 필수 " + nIn().toLocaleString("en-US")); sp.title = "must.js 필수 ITEM 만 판정 — 나머지 " + (NM - nIn()).toLocaleString("en-US") + "개는 '판정 안 함'(선별 도구를 --must-only 없이 돌리면 전체 판정)"; meta.appendChild(sp); }
     // 짝(같은 슬롯 짝 수) 알약은 2026-12-10 뺌 — 수는 머리 도움말(meta.title)에만
     if (!$("#sg-grp")) {
       var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
