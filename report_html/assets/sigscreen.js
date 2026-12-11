@@ -566,7 +566,17 @@
       for (var i = 0; i < SUB; i++) for (var j = 0; j < SUB; j++) { var fx = c % W + (i + .5) / SUB, fy = ((c / W) | 0) + (j + .5) / SUB, d = near(fx, fy); pts.push(fx, fy, d, c); if (d > best) best = d; } }
     var sx = 0, sy = 0, sw = 0;
     for (k = 0; k < pts.length; k += 4) if (pts[k + 2] >= best - SW_TIE) { var w = 1 / (1 + L.sig[pts[k + 3]] / Math.max(1, L.tot)); sx += pts[k] * w; sy += pts[k + 1] * w; sw += w; }
-    L.best = sw ? { x: sx / sw, y: sy / sw, margin: best } : null;   // 셀 단위(칸 왼쪽 위 = 정수), 마진 = 슬롯
+    var cb = sw ? { x: sx / sw, y: sy / sw } : null;            // 연속 최적점(창 고르기 동점 풀이용)
+    // 최적 창(2026-12-11): 타일 크기(px × py 슬롯) 창을 슬롯 단위로 옮겨 가며 — 창 안 슬롯이 모두 있고, 창 안 가장 위험에 가까운 슬롯의 거리(마진)가 가장 큰 자리.
+    // 같으면 창 안 σ 합 평균 낮은 쪽 → 연속 최적점에 가까운 쪽. ★ = 창 중심, EEE · FFF = 창 중심 기준
+    var bw = null;
+    for (var wy = 0; wy + L.py <= H; wy++) for (var wx = 0; wx + L.px <= W; wx++) {
+      var mg = Infinity, sg = 0, ok = true;
+      for (var yy = wy; yy < wy + L.py && ok; yy++) for (var xx = wx; xx < wx + L.px; xx++) { var q = yy * W + xx; if (!L.has[q]) { ok = false; break; } if (dist[q] < mg) mg = dist[q]; sg += L.sig[q]; }
+      if (!ok) continue; var cx = wx + L.px / 2, cy = wy + L.py / 2, dd = cb ? (cx - cb.x) * (cx - cb.x) + (cy - cb.y) * (cy - cb.y) : 0;
+      if (!bw || mg > bw.margin + 1e-9 || (Math.abs(mg - bw.margin) <= 1e-9 && (sg < bw.sig - 1e-9 || (Math.abs(sg - bw.sig) <= 1e-9 && dd < bw.dd)))) bw = { x0: wx, y0: wy, x: cx, y: cy, margin: mg, sig: sg, dd: dd };
+    }
+    L.best = bw || (cb ? { x: cb.x, y: cb.y, margin: best } : null);   // 셀 단위(칸 왼쪽 위 = 정수)
   }
   function swGather(items, box) {                              // 제안 ITEM 의 튀는 슬롯 · σ 를 차례로 모음(묶음 읽기는 대시보드가 함)
     var L = SWT; L.tot = items.length; var n = 0;
@@ -610,7 +620,7 @@
     var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
     for (var c = 0; c < L.N; c++) { if (!L.has[c]) continue; var t = L.tile[c], x = (c % L.W) * cs, y = ((c / L.W) | 0) * cs;
       g.fillStyle = cSlot; g.globalAlpha = 1;
-      if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } else if (B && L.dist[c] >= L.dmax - 1) { g.fillStyle = cBest; g.globalAlpha = .28; }   // 옅은 주황 = 안정 영역
+      if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
       g.fillRect(x + .5, y + .5, cs - 1, cs - 1); }
     g.globalAlpha = 1;
     if (L.ready) { g.fillStyle = fg; g.globalAlpha = .35; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { g.beginPath(); g.arc((c % L.W + .5) * cs, (((c / L.W) | 0) + .5) * cs, Math.max(1.2, cs * .16), 0, 6.2832); g.fill(); } g.globalAlpha = 1; }   // 튀는 타점(옅은 점)
@@ -620,6 +630,7 @@
         if (!out && L.tile[nc] === tt) return; if (!out && d[0] + d[1] < 0) return;   // 안쪽 변은 한 번만
         var X = cx * cs, Y = cy * cs; if (d[0] === 1) { g.moveTo(X + cs, Y); g.lineTo(X + cs, Y + cs); } else if (d[0] === -1) { g.moveTo(X, Y); g.lineTo(X, Y + cs); } else if (d[1] === 1) { g.moveTo(X, Y + cs); g.lineTo(X + cs, Y + cs); } else { g.moveTo(X, Y); g.lineTo(X + cs, Y); } }); }
     g.stroke(); g.globalAlpha = 1;
+    if (B && B.x0 != null) { g.strokeStyle = cBest; g.lineWidth = Math.max(2, cs * .2); g.strokeRect(B.x0 * cs + 1, B.y0 * cs + 1, L.px * cs - 2, L.py * cs - 2); }   // 제안 창 테두리
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
     var halo = css("--card") || "#fff", rc0 = ref ? [(L.ox + (ref.bx + .5) * L.px) * cs, (L.oy + (ref.by + .5) * L.py) * cs] : null;   // 기준 = 그 타일 칸의 중심
     if (rc0) { g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rc0[0], rc0[1]); g.fillStyle = cRef; g.fillText("기준", rc0[0], rc0[1]); }

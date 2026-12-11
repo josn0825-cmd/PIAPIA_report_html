@@ -1,6 +1,6 @@
 {
  "format": 1,
- "app": "2026.12.11+89461b4e",
+ "app": "2026.12.11+408668db",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
@@ -14,7 +14,7 @@
   "dynpages.js": "6b8b1038176d9e2173997d3c02966560c341f36492aaad4ebb13f8f02f520c84",
   "sigscreen.html": "8b2d6775300d2897201799fa4fffe2d330274431f2fa2e0a5324d7d26e549e34",
   "sigscreen.css": "805afb1c92e01138d9f656124a8f9f723597dfce0e608827f4b618c134bccefa",
-  "sigscreen.js": "336ab9051fcda5bc2030b537be7fd3637c843dc3d98893dec16f39c57b1422b6"
+  "sigscreen.js": "cb66fcca0d10373f15606c8669d5cd276c09b17d5e9483d353743d268e997d7e"
  },
  "slots": [
   "created",
