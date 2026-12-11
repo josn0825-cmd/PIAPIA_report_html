@@ -597,13 +597,12 @@
     }
     next();
   }
-  function swCirc(L) {                                         // 원판 원: 슬롯 범위 중심, 반지름 = 중심에서 가장 먼 슬롯 모서리 + 0.35 칸(셀 단위)
+  function swCirc(L) {                                         // 원판 원: 슬롯 범위 중심(셀) · 범위(ax · ay) · 정규 반지름 ru(가로 · 세로를 따로 1 로 늘린 좌표의 가장 먼 슬롯 모서리 + 여유)
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, c;
     for (c = 0; c < L.N; c++) if (L.has[c]) { var x = c % L.W, y = (c / L.W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, r = 0;
-    for (c = 0; c < L.N; c++) if (L.has[c]) { var px = c % L.W, py = (c / L.W) | 0;
-      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (d) { var dx = px + d[0] - cx, dy = py + d[1] - cy; r = Math.max(r, Math.sqrt(dx * dx + dy * dy)); }); }
-    return { cx: cx, cy: cy, r: r + .35 };
+    var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, ax = x1 - x0 + 1, ay = y1 - y0 + 1, r2 = 0;
+    for (c = 0; c < L.N; c++) if (L.has[c]) { var px = c % L.W, py = (c / L.W) | 0, dx = Math.max(Math.abs(px - cx), Math.abs(px + 1 - cx)) / ax, dy = Math.max(Math.abs(py - cy), Math.abs(py + 1 - cy)) / ay; r2 = Math.max(r2, dx * dx + dy * dy); }
+    return { cx: cx, cy: cy, ax: ax, ay: ay, ru: Math.sqrt(r2) + .35 / Math.max(ax, ay) };
   }
   function swBlk(L, px, py) { return { fx: (px - L.ox) / L.px - .5, fy: (py - L.oy) / L.py - .5 }; }   // 셀 단위 점 → 소수 타일 칸(타일 중심 = 정수)
   function swNum(v) { var x = parseFloat(v); return isFinite(x) ? x : null; }
@@ -619,37 +618,37 @@
   function swFmt(x) { return Math.abs(x) >= 1e5 || (x !== 0 && Math.abs(x) < 1e-3) ? x.toPrecision(4) : String(Math.round(x * 1e6) / 1e6); }
   function swDraw(box) {
     var L = SWT, cv = $(".sg-swmap", box), w = cv.parentNode.clientWidth || 300, dpr = window.devicePixelRatio || 1;
-    var ci = L.circ || (L.circ = swCirc(L)), span = Math.max(L.W, L.H, 2 * ci.r + .6);   // 원판 원(2026-12-11): 슬롯을 감싸는 원 — 캔버스는 원이 들어가게 여백
-    var cs = Math.max(3, Math.floor(Math.min(w, SW_MAPW) / span)), pad = Math.ceil(Math.max(0, ci.r * cs + 3 - Math.min(ci.cx, L.W - ci.cx, ci.cy, L.H - ci.cy) * cs));
-    var CW = L.W * cs + 2 * pad, CH = L.H * cs + 2 * pad; cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + "px"; cv.style.height = CH + "px";
-    var g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, CW, CH); g.translate(pad, pad); cv._pad = pad;
-    g.beginPath(); g.arc(ci.cx * cs, ci.cy * cs, ci.r * cs, 0, 6.2832); g.lineWidth = 1.5; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1;
+    var ci = L.circ || (L.circ = swCirc(L));                   // 원판 원(2026-12-11): 슬롯 범위를 가로 · 세로 따로 늘려 원 안에 둥글게(칸 = 직사각형 가능)
+    var CW = Math.max(120, Math.floor(Math.min(w, SW_MAPW))), CH = CW, Dd = CW - 6, kk = Dd / (2 * ci.ru), cw = kk / ci.ax, ch = kk / ci.ay, mn = Math.min(cw, ch), cs = mn;
+    cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + "px"; cv.style.height = CH + "px";
+    var g = cv.getContext("2d"), tx = CW / 2 - ci.cx * cw, ty = CH / 2 - ci.cy * ch; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, CW, CH); g.translate(tx, ty); cv._tf = { tx: tx, ty: ty, cw: cw, ch: ch };
+    g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2, 0, 6.2832); g.lineWidth = 1.5; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1;
     var ref = SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null, done = !!vals && L.ready && !!L.best, B = done ? L.best : null;
     var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
-    for (var c = 0; c < L.N; c++) { if (!L.has[c]) continue; var t = L.tile[c], x = (c % L.W) * cs, y = ((c / L.W) | 0) * cs;
+    for (var c = 0; c < L.N; c++) { if (!L.has[c]) continue; var t = L.tile[c], x = (c % L.W) * cw, y = ((c / L.W) | 0) * ch;
       g.fillStyle = cSlot; g.globalAlpha = 1;
       if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
-      g.fillRect(x + .5, y + .5, cs - 1, cs - 1); }
+      g.fillRect(x + .5, y + .5, cw - 1, ch - 1); }
     g.globalAlpha = 1;
-    if (L.ready) { g.fillStyle = fg; g.globalAlpha = .35; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { g.beginPath(); g.arc((c % L.W + .5) * cs, (((c / L.W) | 0) + .5) * cs, Math.max(1.2, cs * .16), 0, 6.2832); g.fill(); } g.globalAlpha = 1; }   // 튀는 타점(옅은 점)
+    if (L.ready) { g.fillStyle = fg; g.globalAlpha = .35; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { g.beginPath(); g.arc((c % L.W + .5) * cw, (((c / L.W) | 0) + .5) * ch, Math.max(1.2, mn * .16), 0, 6.2832); g.fill(); } g.globalAlpha = 1; }   // 튀는 타점(옅은 점)
     g.strokeStyle = fg; g.globalAlpha = .6; g.lineWidth = Math.max(1, cs * .12); g.beginPath();   // 타일 구분선: 이웃 슬롯의 타일이 다르거나 슬롯이 없으면 그 변
     for (c = 0; c < L.N; c++) { if (!L.has[c]) continue; var cx = c % L.W, cy = (c / L.W) | 0, tt = L.tile[c];
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nx = cx + d[0], ny = cy + d[1], nc = ny * L.W + nx, out = nx < 0 || ny < 0 || nx >= L.W || ny >= L.H || !L.has[nc];
         if (!out && L.tile[nc] === tt) return; if (!out && d[0] + d[1] < 0) return;   // 안쪽 변은 한 번만
-        var X = cx * cs, Y = cy * cs; if (d[0] === 1) { g.moveTo(X + cs, Y); g.lineTo(X + cs, Y + cs); } else if (d[0] === -1) { g.moveTo(X, Y); g.lineTo(X, Y + cs); } else if (d[1] === 1) { g.moveTo(X, Y + cs); g.lineTo(X + cs, Y + cs); } else { g.moveTo(X, Y); g.lineTo(X + cs, Y); } }); }
+        var X = cx * cw, Y = cy * ch; if (d[0] === 1) { g.moveTo(X + cw, Y); g.lineTo(X + cw, Y + ch); } else if (d[0] === -1) { g.moveTo(X, Y); g.lineTo(X, Y + ch); } else if (d[1] === 1) { g.moveTo(X, Y + ch); g.lineTo(X + cw, Y + ch); } else { g.moveTo(X, Y); g.lineTo(X + cw, Y); } }); }
     g.stroke(); g.globalAlpha = 1;
-    if (B && B.x0 != null) { g.strokeStyle = cBest; g.lineWidth = Math.max(2, cs * .2); g.strokeRect(B.x0 * cs + 1, B.y0 * cs + 1, L.px * cs - 2, L.py * cs - 2); }   // 제안 창 테두리
+    if (B && B.x0 != null) { g.strokeStyle = cBest; g.lineWidth = Math.max(2, cs * .2); g.strokeRect(B.x0 * cw + 1, B.y0 * ch + 1, L.px * cw - 2, L.py * ch - 2); }   // 제안 창 테두리
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
-    var halo = css("--card") || "#fff", rc0 = ref ? [(L.ox + (ref.bx + .5) * L.px) * cs, (L.oy + (ref.by + .5) * L.py) * cs] : null;   // 기준 = 그 타일 칸의 중심
+    var halo = css("--card") || "#fff", rc0 = ref ? [(L.ox + (ref.bx + .5) * L.px) * cw, (L.oy + (ref.by + .5) * L.py) * ch] : null;   // 기준 = 그 타일 칸의 중심
     if (rc0) { g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rc0[0], rc0[1]); g.fillStyle = cRef; g.fillText("기준", rc0[0], rc0[1]); }
-    if (B) { var p1 = [B.x * cs, B.y * cs];
+    if (B) { var p1 = [B.x * cw, B.y * ch];
       if (rc0) { var dx = p1[0] - rc0[0], dy = p1[1] - rc0[1], dl = Math.sqrt(dx * dx + dy * dy);   // 기준 → ★ 화살표(어느 쪽으로 얼마나)
         if (dl > cs * 1.2) { var ux = dx / dl, uy = dy / dl, ah = Math.max(6, cs * .7), s0 = Math.min(dl * .35, cs * 1.3), s1 = Math.min(dl * .3, cs * .9), ax = p1[0] - ux * s1, ay = p1[1] - uy * s1;
           g.strokeStyle = fg; g.fillStyle = fg; g.lineWidth = Math.max(1.6, cs * .16); g.beginPath(); g.moveTo(rc0[0] + ux * s0, rc0[1] + uy * s0); g.lineTo(ax - ux * ah * .6, ay - uy * ah * .6); g.stroke();
           g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax - ux * ah - uy * ah * .5, ay - uy * ah + ux * ah * .5); g.lineTo(ax - ux * ah + uy * ah * .5, ay - uy * ah - ux * ah * .5); g.closePath(); g.fill(); } }
       var rr = Math.max(7, cs * .55); g.beginPath(); g.arc(p1[0], p1[1], rr, 0, 6.2832); g.fillStyle = cBest; g.fill(); g.lineWidth = 2; g.strokeStyle = halo; g.stroke();   // ★ = 최적점(정확한 위치)
       g.fillStyle = "#fff"; g.font = "700 " + Math.round(rr * 1.3) + "px sans-serif"; g.fillText("★", p1[0], p1[1] + .5); }
-    cv._cs = cs;
+    cv._cs = cs; cv._pad = 0;
     // 안내 · 결과(2026-12-11 C 안): 덜 찼으면 할 일 한 줄 · 다 차면 추천 한 줄 + EEE · FFF 눈금자
     var msg = $(".sg-swmsg", box), res = $(".sg-swres", box); res.textContent = ""; msg.hidden = false; SWRW = res.clientWidth;
     if (!L.list.length) { msg.textContent = "타일 정보가 없습니다"; return; }
@@ -707,9 +706,9 @@
       lb.title = f[2]; lb.appendChild(el("b", null, f[1])); lb.appendChild(inp); form.appendChild(lb); });
     side.appendChild(form); side.appendChild(msg);
     body.appendChild(mw); body.appendChild(side); body.appendChild(el("div", "sg-swres")); c.appendChild(body);   // 결과 표 = 입력 아래(좁은 화면은 지도 · 입력 아래 전체 폭)
-    cv.addEventListener("click", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, pd = cv._pad || 0, x = Math.floor((ev.clientX - b.left - pd) / cs), y = Math.floor((ev.clientY - b.top - pd) / cs);
+    cv.addEventListener("click", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch);
       if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; swSave(); swDraw(c); });
-    cv.addEventListener("mousemove", function (ev) { if (!SWT) return; var b = cv.getBoundingClientRect(), cs = cv._cs || 1, pd = cv._pad || 0, x = Math.floor((ev.clientX - b.left - pd) / cs), y = Math.floor((ev.clientY - b.top - pd) / cs), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
+    cv.addEventListener("mousemove", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
       cv.title = o ? "타일 " + o.name + " · slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯" : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
     var started = false;
     function start() { if (started) return; started = true;
@@ -1001,9 +1000,11 @@
   }
   function a1Grid(cv, kind) {                                   // kind = "a" | "b" | "d"
     var o = A1, W = o.W, H = o.H, box = cv.parentNode.clientWidth || 200, dpr = window.devicePixelRatio || 1;
-    var CI = o.circ || (o.circ = a1Circ(o)), sp = CI ? Math.max(W, H, 2 * CI.r + .2) : Math.max(W, H);   // 원판 원(2026-12-11): 원이 들어가게 여백
-    var c = Math.max(2, Math.floor(box * dpr / sp)), padX = CI ? Math.max(0, Math.ceil((sp * c - W * c) / 2)) : 0, padY = CI ? Math.max(0, Math.ceil((sp * c - H * c) / 2)) : 0;
-    cv.width = W * c + 2 * padX; cv.height = H * c + 2 * padY; cv.style.aspectRatio = cv.width + " / " + cv.height; var tx = padX + (CI ? (W / 2 - CI.cx) * c : 0), ty = padY + (CI ? (H / 2 - CI.cy) * c : 0); cv._tf = { tx: tx, ty: ty, c: c };
+    var CI = o.circ || (o.circ = a1Circ(o));                   // 원판 원(2026-12-11): 슬롯 범위를 가로 · 세로 따로 늘려 원 안에 둥글게(칸 = 직사각형 가능)
+    var c, cw, ch, tx, ty;
+    if (CI) { var Dp = Math.max(60, Math.floor(box * dpr)), Dd = Dp - 4, kk = Dd / (2 * CI.ru); cw = kk / CI.ax; ch = kk / CI.ay; c = Math.min(cw, ch); cv.width = Dp; cv.height = Dp; tx = Dp / 2 - CI.cx * cw; ty = Dp / 2 - CI.cy * ch; }
+    else { c = cw = ch = Math.max(2, Math.floor(box * dpr / Math.max(W, H))); cv.width = W * c; cv.height = H * c; tx = ty = 0; }
+    cv.style.aspectRatio = cv.width + " / " + cv.height; cv._tf = { tx: tx, ty: ty, cw: cw, ch: ch };
     var g = cv.getContext("2d"); g.translate(tx, ty); var dk = dark(), nul = dk ? A1NUL_D : A1NUL, DV = dcols(), span = (o.dhi - o.dlo) || 1;
     var V = kind === "a" ? o.A : kind === "b" ? o.B : o.Z;
     for (var n = 0; n < W * H; n++) {
@@ -1012,23 +1013,24 @@
       if (x !== x) col = nul;
       else if (kind === "d") col = DV[dbin(x)];
       else col = A1SEQ[Math.max(0, Math.min(10, Math.floor((x - o.dlo) / span * 11)))];
-      g.fillStyle = col; g.fillRect((n % W) * c, ((n / W) | 0) * c, c, c);
+      g.fillStyle = col; g.fillRect((n % W) * cw, ((n / W) | 0) * ch, cw + .5, ch + .5);   // +.5 = 칸 사이 틈 방지
     }
     if (kind !== "d" && o.sq > 0) {                             // 튀는 슬롯 점(그 그룹 맵)
       var bit = kind === "a" ? 1 : 2, rr = Math.max(2, c * .6);   // 칸보다 조금 큰 점 + 바탕색 테(어느 색 칸 위에서도 보이게)
       g.beginPath();
-      for (n = 0; n < W * H; n++) if (o.mark[n] & bit) { var px = (n % W) * c + c / 2, py = ((n / W) | 0) * c + c / 2; g.moveTo(px + rr, py); g.arc(px, py, rr, 0, 6.2832); }
+      for (n = 0; n < W * H; n++) if (o.mark[n] & bit) { var px = (n % W) * cw + cw / 2, py = ((n / W) | 0) * ch + ch / 2; g.moveTo(px + rr, py); g.arc(px, py, rr, 0, 6.2832); }
       g.lineWidth = Math.max(1, c * .35); g.strokeStyle = css("--bg"); g.stroke(); g.fillStyle = css("--fg"); g.fill();
     }
-    if (CI) { g.beginPath(); g.arc(CI.cx * c, CI.cy * c, CI.r * c, 0, 6.2832); g.lineWidth = Math.max(1, c * .12); g.strokeStyle = css("--muted"); g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1; }   // 원판 원
+    if (CI) { g.beginPath(); g.arc(CI.cx * cw, CI.cy * ch, (cv.width - 4) / 2, 0, 6.2832); g.lineWidth = Math.max(1, c * .12); g.strokeStyle = css("--muted"); g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1; }   // 원판 원
   }
-  function a1Circ(o) {                                         // 원판 원: 두 그룹 슬롯(값 있음) 범위 중심 · 반지름 = 가장 먼 슬롯 모서리 + 0.35칸
+  function a1Circ(o) {                                         // 원판 원: 두 그룹 슬롯(값 있음) 범위 중심 · 범위 · 정규 반지름(가로 · 세로 따로 1 로 늘린 좌표)
     var W = o.W, H = o.H, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n, has = function (q) { return o.A[q] === o.A[q] || o.B[q] === o.B[q]; };
     for (n = 0; n < W * H; n++) if (has(n)) { var x = n % W, y = (n / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    if (!(x1 >= x0)) return null; var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, r2 = 0;
-    for (n = 0; n < W * H; n++) if (has(n)) { var ax = n % W, ay = (n / W) | 0, dx = Math.max(Math.abs(ax - cx), Math.abs(ax + 1 - cx)), dy = Math.max(Math.abs(ay - cy), Math.abs(ay + 1 - cy)); r2 = Math.max(r2, dx * dx + dy * dy); }
-    return { cx: cx, cy: cy, r: Math.sqrt(r2) + .35 };
+    if (!(x1 >= x0)) return null; var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, ax = x1 - x0 + 1, ay = y1 - y0 + 1, r2 = 0;
+    for (n = 0; n < W * H; n++) if (has(n)) { var px = n % W, py = (n / W) | 0, dx = Math.max(Math.abs(px - cx), Math.abs(px + 1 - cx)) / ax, dy = Math.max(Math.abs(py - cy), Math.abs(py + 1 - cy)) / ay; r2 = Math.max(r2, dx * dx + dy * dy); }
+    return { cx: cx, cy: cy, ax: ax, ay: ay, ru: Math.sqrt(r2) + .35 / Math.max(ax, ay) };
   }
+
   function a1Scale(host, cols, left, right, mid) {
     host.textContent = "";
     host.appendChild(el("span", "l", left));
@@ -1102,7 +1104,7 @@
     host.appendChild(lg);
   }
   function a1Cell(ev, cv, kind) {                               // 칸 도움말
-    var o = A1; if (!o) return tipHide(); var b = cv.getBoundingClientRect(), tf = cv._tf || { tx: 0, ty: 0, c: cv.width / o.W }, cx = Math.floor(((ev.clientX - b.left) / b.width * cv.width - tf.tx) / tf.c), cy = Math.floor(((ev.clientY - b.top) / b.height * cv.height - tf.ty) / tf.c);   // 원판 원 여백 보정
+    var o = A1; if (!o) return tipHide(); var b = cv.getBoundingClientRect(), tf = cv._tf || { tx: 0, ty: 0, cw: cv.width / o.W, ch: cv.height / o.H }, cx = Math.floor(((ev.clientX - b.left) / b.width * cv.width - tf.tx) / tf.cw), cy = Math.floor(((ev.clientY - b.top) / b.height * cv.height - tf.ty) / tf.ch);   // 원판 원 여백 보정
     if (cx < 0 || cy < 0 || cx >= o.W || cy >= o.H) return tipHide();
     var n = cy * o.W + cx, d = o.D[n], rows = [[GA, fmt(o.A[n])], [GB, fmt(o.B[n])], ["차이", d === d ? fmt(d) + (o.sw > 0 ? " (" + sgn(d / o.sw) + "σ)" : "") : "–"]];
     if (kind === "d") rows.push(["주변 평균 차이", o.Z[n] === o.Z[n] ? sgn(o.Z[n]) + "σ" : "–"]);
