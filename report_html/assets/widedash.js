@@ -505,6 +505,29 @@
     if (L.y) { ctx.save(); ctx.translate(10, pm.t + (H - pm.t - pm.b) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText(L.y, 0, 0); ctx.restore(); }
     ctx.globalAlpha = 1; ctx.font = "10px sans-serif"; ctx.fillStyle = theme.css("--muted");
   };
+  /* 기준 띠 그리기(2026-12-11, A 안): 띠가 있는 구간이 이어진 덩어리마다 위 · 아래 경계를 구간 중심점으로 잇는 단조 3차 곡선(Fritsch–Carlson — 점 사이에서 값 범위를 넘지 않음),
+     덩어리 양 끝은 구간 가장자리까지 평평하게. 채우기 1번 + 같은 경로 옅은 테두리(가장자리 번짐) — 그리는 양은 이전과 비슷 */
+  PlotStyle.monoPath = function (ctx, X, Y, move) {           // X 오름차순 점들을 단조 3차 곡선으로(move = 첫 점 moveTo)
+    var n = X.length, d = [], m = [], i; if (move) ctx.moveTo(X[0], Y[0]); else ctx.lineTo(X[0], Y[0]); if (n < 2) return;
+    for (i = 0; i < n - 1; i++) d.push((Y[i + 1] - Y[i]) / ((X[i + 1] - X[i]) || 1));
+    m[0] = d[0]; m[n - 1] = d[n - 2]; for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 3 * (d[i - 1] + d[i]) / (2 / d[i - 1] * (d[i - 1] / d[i] + 1) + 2 / d[i] * (d[i] / d[i - 1] + 1)) || 0;
+    for (i = 0; i < n - 1; i++) { var h = (X[i + 1] - X[i]) / 3; ctx.bezierCurveTo(X[i] + h, Y[i] + m[i] * h, X[i + 1] - h, Y[i + 1] - m[i + 1] * h, X[i + 1], Y[i + 1]); }
+  };
+  PlotStyle.smoothBand = function (ctx, BD, sx, sy, full) {
+    var B = BD.B, runs = [], cur = null, j;
+    for (j = 0; j < B.nb; j++) { if (BD.lo[j] === BD.lo[j]) { if (!cur) runs.push(cur = []); cur.push(j); } else cur = null; }
+    ctx.beginPath();
+    runs.forEach(function (r) {
+      var X = [], U = [], L = [], a = sx(B.e0(r[0])), b = sx(B.e1(r[r.length - 1]));
+      X.push(a); U.push(sy(BD.hi[r[0]])); L.push(sy(BD.lo[r[0]]));
+      r.forEach(function (q) { X.push(sx((B.e0(q) + B.e1(q)) / 2)); U.push(sy(BD.hi[q])); L.push(sy(BD.lo[q])); });
+      X.push(b); U.push(sy(BD.hi[r[r.length - 1]])); L.push(sy(BD.lo[r[r.length - 1]]));
+      PlotStyle.monoPath(ctx, X, U, true);
+      PlotStyle.monoPath(ctx, X.slice().reverse(), L.slice().reverse(), false); ctx.closePath();
+    });
+    ctx.fill();
+    if (full) { ctx.save(); ctx.globalAlpha = .45; ctx.lineWidth = 4; ctx.strokeStyle = ctx.fillStyle; ctx.lineJoin = "round"; ctx.stroke(); ctx.restore(); }   // 가장자리 번짐(큰 차트만)
+  };
   PlotStyle.prototype.legendItem = function (ctx, x, g, lab, sub) { var style = this, theme = this.deps.theme;   // 범례 한 칸(2026-12-11): 알약 안에 [선 + 점] 견본 · 그룹 이름(굵게) · 역할(흐리게). 반환 = 다음 x
     var St = PlotStyle.GSTY[g], col = style.col(g), y = 9, h = 16;
     ctx.save(); ctx.font = "600 10px sans-serif"; var w1 = ctx.measureText(lab).width; ctx.font = "10px sans-serif"; var w2 = sub ? ctx.measureText(sub).width + 4 : 0;
@@ -634,7 +657,7 @@
     var f1 = full ? 1 : 0, sel = selection.of(k, p), out = 0, mut = theme.css("--muted"), hits = [[], []], BD = bands.of(k, v, p, s2, af), bout = 0, bn = 0, so = soloOn(cv);
     // ⑦ 기준 띠(대조군 중앙값 ± 2σ, x 구간별) — 맨 아래
     ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = theme.css("--band");
-    for (var j = 0; j < BD.B.nb; j++) if (BD.lo[j] === BD.lo[j]) { var bx0 = sx(BD.B.e0(j)), bx1 = sx(BD.B.e1(j)), by0 = sy(BD.hi[j]); ctx.fillRect(bx0, by0, bx1 - bx0, sy(BD.lo[j]) - by0); }
+    PlotStyle.smoothBand(ctx, BD, sx, sy, full);                 // 2026-12-11: 구간 직사각형 → 구간 중심을 이은 부드러운 띠(값을 넘쳐 출렁이지 않는 곡선) · 가장자리 살짝 흐리게
     ctx.restore();
     // ① 대조군 먼저(작게·연하게) → 비교군 위(띠 안 = 흐리게, 띠 밖 = 진하게)
     DRAW_ORDER.forEach(function (g) { if (so >= 0 && g !== so) return;   // 그룹 하나만 보기
