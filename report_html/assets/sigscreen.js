@@ -75,7 +75,8 @@
   function nIn() { if (!SCOPE) return NM; var c = 0; for (var i = 0; i < NM; i++) c += SCOPE[i]; return c; }   // 판정한 ITEM 수
   function pct(n) { var d = nIn(); return (d ? n / d * 100 : 0).toFixed(1) + "%"; }
   function unit(c, x, d) { if (x == null || !isFinite(x)) return "–"; return c === "S" ? "×" + Math.exp(x).toFixed(d == null ? 3 : d) : c === "T" ? (x * 100).toFixed(d == null ? 2 : d - 1) + "%p" : x.toFixed(d == null ? 3 : d) + "σ"; }
-  function fl(x, d) { var k = Math.pow(10, d); return (Math.floor(x * k + 1e-9) / k).toFixed(d); }   // 기준 배수는 내림(0.996배를 "1.0배"로 보이지 않게)
+  function fl(x, d) { if (x >= FL_CAP) return FL_CAP + "+"; if (x >= 10) d = 0; var k = Math.pow(10, d); return (Math.floor(x * k + 1e-9) / k).toFixed(d); }   // 2026-12-11: 10배 이상 = 정수 · FL_CAP(100)배 이상 = "100+"(자리수 큰 숫자 방지, 정확한 값은 자세히 표의 크기 · 기준)
+  var FL_CAP = 100;   // 기준 배수는 내림(0.996배를 "1.0배"로 보이지 않게)
   function times(x, d) { return x == null || !isFinite(x) ? "–" : fl(x, d == null ? 2 : d) + "배"; }
   function gname(g, alt) { return typeof g === "string" ? g : (g && (g.name || g.id)) || alt; }
   function byKey(a, b) { return KEYS[a] < KEYS[b] ? -1 : KEYS[a] > KEYS[b] ? 1 : a - b; }
@@ -168,8 +169,15 @@
     return " · " + f.method + " " + fmtN0(f.rank) + "위, 점수 " + (f.score > 0 ? "+" : "") + f.score + "(" + dir + ") · 볼 인자 후보: " + cands;
   }
   function fmtN0(x) { return x == null ? "–" : Math.round(x).toLocaleString("en-US"); }
-  function say(c, i) {
+  function say(c, i, long) {                                    // 판정 문장: 기본 = 짧게(2026-12-11), long = 전체(도움말)
     var e = num(S.e[c][i]);
+    if (!long) {
+      if (c === "L") return GA + " 가 더 " + (e >= 0 ? "높음" : "낮음") + " · " + Math.abs(e).toFixed(1) + "σ";
+      if (c === "S") return (e >= 0 ? GA : GB) + " 가 더 퍼짐 · " + fl(Math.exp(Math.abs(e)), 1) + "배";
+      if (c === "T") return "튀는 슬롯 " + (e >= 0 ? GA : GB) + " 쪽 많음 (" + Math.round(num(S.cA[i])) + " : " + Math.round(num(S.cB[i])) + ")";
+      if (c === "P") return "맵 모양 다름 · " + (PTYPE[S.ptype[i]] || "패턴");
+      var fs = frOf(i); return (fs ? fs.name : S.factor || "구분인자") + " 기울기 다름 · " + Math.abs(e).toFixed(1) + "σ";
+    }
     if (c === "L") return GA + " 가 " + GB + " 보다 전체적으로 " + (e >= 0 ? "높음" : "낮음") + " — " + fmt(Math.abs(num(S.dL[i])), 3) + " (" + Math.abs(e).toFixed(2) + "σ), 슬롯의 " + Math.round(num(S.psup[i]) * 100) + "%에서 " + GA + " > " + GB;
     if (c === "S") return (e >= 0 ? GA : GB) + " 의 산포가 " + (e >= 0 ? GB : GA) + " 의 " + Math.exp(Math.abs(e)).toFixed(2) + "배";
     if (c === "T") return "튀는 슬롯이 " + (e >= 0 ? GA : GB) + " 쪽에 더 많음 — " + GA + " " + Math.round(num(S.cA[i])) + "개 · " + GB + " " + Math.round(num(S.cB[i])) + "개 (" + (Math.abs(e) * 100).toFixed(1) + "%p)";
@@ -208,12 +216,12 @@
   }
   function says(i, L) {                                         // 판정 문장 [{ cls, text }]
     var v = L.vd[i], o = [];
-    if (!v) o.push({ cls: "main", text: "판정할 수 없음 — 한 그룹의 값이 " + MIN_N + "개 미만이거나 값이 모두 같음 (" + GA + " " + S.nA[i] + "개 · " + GB + " " + S.nB[i] + "개)" });
+    if (!v) o.push({ cls: "main", text: "판정할 수 없음 · 값 부족 또는 상수", tip: "판정할 수 없음 — 한 그룹의 값이 " + MIN_N + "개 미만이거나 값이 모두 같음 (" + GA + " " + S.nA[i] + "개 · " + GB + " " + S.nB[i] + "개)" });
     else {
       var over = overComps(i, L);
-      if (over.length) over.forEach(function (c, n) { o.push({ cls: n ? "" : "main", text: say(c, i) }); });
-      else if (v === 1) o.push({ cls: "main", text: "다섯 지표 모두 기준 안쪽 — 두 그룹을 같다고 봐도 됨" });
-      else { o.push({ cls: "main", text: "기준을 확실히 넘지는 않지만, 넘지 않는다고도 말하기 어려움" }); if (L.est[i] > 0) o.push({ cls: "minor", text: "가장 가까운 지표: " + say(L.why[i], i) }); }
+      if (over.length) over.forEach(function (c, n) { o.push({ cls: n ? "" : "main", text: say(c, i), tip: say(c, i, true) }); });
+      else if (v === 1) o.push({ cls: "main", text: "다섯 지표 모두 기준 안쪽", tip: "다섯 지표 모두 기준 안쪽 — 두 그룹을 같다고 봐도 됨" });
+      else { o.push({ cls: "main", text: "기준 근처 · 확실하지 않음", tip: "기준을 확실히 넘지는 않지만, 넘지 않는다고도 말하기 어려움" }); if (L.est[i] > 0) o.push({ cls: "minor", text: "가장 가까운 지표: " + say(L.why[i], i), tip: say(L.why[i], i, true) }); }
     }
     return o;
   }
@@ -239,11 +247,11 @@
     var f = document.createDocumentFragment(), ul = el("ul", "sgb-says");
     var SS = says(i, L), v = L.vd[i];                            // 2026-12-09: 경계 · 차이 없음 = 카드마다 같은 문장 → 한 줄 요약, 긴 문장은 도움말
     if ((v === 1 || v === 2) && SS.length) {
-      var li = el("li", "main short"); li.title = SS.map(function (s) { return s.text; }).join("\n");
+      var li = el("li", "main short"); li.title = SS.map(function (s) { return s.tip || s.text; }).join("\n");
       if (v === 2 && L.est[i] > 0) { li.appendChild(el("span", "k", "가장 가까운 지표 ")); li.appendChild(el("b", null, CN[L.why[i]])); li.appendChild(document.createTextNode(" ≈×" + fl(L.est[i], 1))); }
       else li.appendChild(document.createTextNode(v === 1 ? "다섯 지표 모두 기준 안쪽" : "기준 근처"));
       ul.appendChild(li);
-    } else SS.slice(0, 2).forEach(function (s) { ul.appendChild(el("li", s.cls || null, s.text)); });
+    } else SS.slice(0, 2).forEach(function (s) { var li2 = el("li", s.cls || null, s.text); if (s.tip) li2.title = s.tip; ul.appendChild(li2); });
     f.appendChild(ul);
     if (L.vd[i]) { var ml = el("div", "sgb-m"); ml.appendChild(meters(i, L)); f.appendChild(ml); }
     return f;
@@ -500,7 +508,7 @@
     if (top.length) {
       var rows = top.map(function (k, n) {
         var b = el("button", "sg-sname", KEYS[k]); b.type = "button"; b.title = KEYS[k] + " — PIAPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(k); });
-        var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); var wb = el("b"); if (w) cnEl(wb, w, k); wb.appendChild(document.createTextNode(" " + cv[0])); why.appendChild(wb); why.title = w ? say(w, k) : "";
+        var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); var wb = el("b"); if (w) cnEl(wb, w, k); wb.appendChild(document.createTextNode(" " + cv[0])); why.appendChild(wb); why.title = w ? say(w, k, true) : "";
         var vb = vbadge(J.vd[k]); vb.style.color = "var(" + VI[J.vd[k]].v + ")";
         var no = el("span", n < ne ? "sg-sno c" : "sg-sno", String(n + 1)); if (n < ne) no.title = "오른쪽 차트 " + (n + 1);
         return [no, b, vb, why];
@@ -881,7 +889,7 @@
     $("#sg-d-key").textContent = KEYS[i];
     vd.style.setProperty("--mc", "var(" + VI[v].v + ")"); vd.appendChild(icon(v)); vd.appendChild(document.createTextNode(VI[v].lab + (st.lv !== L0 ? " (" + LV[st.lv].label + ")" : "")));
     $("#sg-go").disabled = false; drawStatus();
-    says(i, J).forEach(function (s) { sl.appendChild(el("li", s.cls || null, s.text)); });
+    says(i, J).forEach(function (s) { var li = el("li", s.cls || null, s.text); if (s.tip) li.title = s.tip; sl.appendChild(li); });   // 짧은 문장 · 마우스 = 전체 설명
     if (v) {
       ml.appendChild(meters(i, J, meterTip(i, J)));
       var sc = el("div", "mscale"); sc.setAttribute("aria-hidden", "true");
