@@ -269,6 +269,24 @@
   };
   FrameIndex.prototype.facIdx = function () { var dstate = this.deps.store.data; for (var i = 0; i < FAC.length; i++) if (FAC[i].name === dstate.fac) return i; return 0; };
   FrameIndex.prototype.x2arr = function () { return this.data.F["f" + this.facIdx()]; };
+  /* S02 x 축 auto-filter(2026-12-11): 고른 구분인자 값에도 같은 규칙 — 카드 partition 의 모든 점(두 그룹)에서 중앙값 ± K σ(σ = P5~P95 점들의 표준편차) 밖을 숨김.
+     켤 때만 쓰임(점 · 기준 띠 · 중심 맞춤 비교 · 브러시). 추세선은 이전처럼 필터와 무관. 결과 = {lo, hi, kmin, kmax, removed}, (인자, partition) 별 캐시 */
+  FrameIndex.prototype.xfilt = function (p) {
+    var fi = this.facIdx(), key = fi + "|" + p, c = this._xf || (this._xf = {}); if (c[key]) return c[key];
+    var F = this.data.F, X2 = F["f" + fi], f = this.x2f(), R = prow(p), a = [];
+    for (var r = R[0]; r < R[1]; r++) { if (X2[r] === NULL16) continue; var x = f(X2[r]); if (x === x) a.push(x); }
+    var o = { lo: -Infinity, hi: Infinity, kmin: Infinity, kmax: -Infinity, removed: 0 };
+    if (a.length >= 5) {
+      a.sort(function (u, w) { return u - w; }); var q = function (t) { return a[Math.min(a.length - 1, Math.max(0, Math.round(t * (a.length - 1))))]; };
+      var med = q(.5), p0 = q(AutoFilter.P_LO), p1 = q(1 - AutoFilter.P_LO), m = 0, n = 0, i;
+      for (i = 0; i < a.length; i++) if (a[i] >= p0 && a[i] <= p1) { m += a[i]; n++; }
+      m /= n || 1; var ss = 0; for (i = 0; i < a.length; i++) if (a[i] >= p0 && a[i] <= p1) ss += (a[i] - m) * (a[i] - m);
+      var sd = n > 1 ? Math.sqrt(ss / (n - 1)) : 0;
+      if (sd > 0) { o.lo = med - AutoFilter.K * sd; o.hi = med + AutoFilter.K * sd; }
+    }
+    for (var j = 0; j < a.length; j++) { if (a[j] < o.lo || a[j] > o.hi) o.removed++; else { if (a[j] < o.kmin) o.kmin = a[j]; if (a[j] > o.kmax) o.kmax = a[j]; } }
+    return (c[key] = o);
+  };
   FrameIndex.prototype.x2f = function () { var f = FAC[this.facIdx()]; return function (q) { return q === NULL16 ? NaN : f.lo + q / (NULL16 - 1) * (f.hi - f.lo); }; };   // S02 x 변환(점 루프 밖에서 1번 만듦)
 
   /* ================= 제외(행 단위) — 단일 = 그 metric 만, 글로벌 = 모든 metric·모든 partition 의 같은 (slot_x, slot_y) =================
@@ -498,10 +516,11 @@
   BandModel.K = 2;
   BandModel.prototype.of = function (k, v, p, s2, af) { var binning = this.deps.binning, data = this.deps.data, frameIndex = this.deps.frameIndex; var F = data.F;
     var key = k + "|" + p + "|" + (s2 ? "f" + frameIndex.facIdx() : "x") + "|" + (af ? 1 : 0), h = this.c.get(key); if (h) return h;   // 제외 무관 → 키에 제외 버전 없음
-    var BN = binning.of(s2), X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), ys = [], j, R = prow(p, REF);   // 기준 띠 = 제외와 무관하게 대조군 전체(diffModel 기준과 같은 원칙)
+    var BN = binning.of(s2), X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), ys = [], j, R = prow(p, REF), xf = s2 && af ? frameIndex.xfilt(p) : null;   // 기준 띠 = 제외와 무관하게 대조군 전체(diffModel 기준과 같은 원칙)
     for (j = 0; j < BN.nb; j++) ys.push([]);
     for (var r = R[0]; r < R[1]; r++) {
       if (v[r] === NULL16) continue; var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;
+      if (xf && (x < xf.lo || x > xf.hi)) continue;
       var y = deq(v[r], k); if (af && (y < af.lo || y > af.hi)) continue; ys[BN.bin(x)].push(y);
     }
     var lo = new Float64Array(BN.nb).fill(NaN), hi = new Float64Array(BN.nb).fill(NaN);
@@ -561,6 +580,8 @@
     var pm = full ? { l: 50, r: 8, t: 24, b: 30 } : { l: 2, r: 2, t: 2, b: 2 };   // 위 = 범례 한 줄 · 왼쪽 · 아래 = 축 이름(2026-12-11)
     var fc = FAC[frameIndex.facIdx()], X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), xlo = s2 ? fc.lo : M.frame.sxlo, xhi = s2 ? fc.hi : M.frame.sxhi, ylo = m.dlo, yhi = m.dhi;
     var ex = excl.mask(k), ai = autoFilter.info(k, v, p), af = dstate.af ? ai : null;   // A 미니도 같은 숨김 + y 축 맞춤
+    var xf = s2 && af ? frameIndex.xfilt(p) : null;            // S02 + 켬 = x(구분인자 값)도 같은 규칙으로 숨기고 축 맞춤(2026-12-11)
+    if (xf && isFinite(xf.kmin) && isFinite(xf.kmax)) { var xp = (xf.kmax - xf.kmin) * .06 || 1; xlo = xf.kmin - xp; xhi = xf.kmax + xp; }
     var y0 = af ? af.kmin : ai.amin, y1 = af ? af.kmax : ai.amax;   // 켬 = 남은 점 · 끔 = 모든 점(이전 끔 = p1–p99 라 켜면 오히려 넓어졌음)
     if (isFinite(y0) && isFinite(y1)) { var pd = (y1 - y0) * .06 || 1; ylo = y0 - pd; yhi = y1 + pd; }
     else { var sp = (m.dhi - m.dlo) * .08; ylo -= sp; yhi += sp; }
@@ -578,6 +599,7 @@
       for (var R = prow(p, g), r = R[0]; r < R[1]; r++) {
         if (v[r] === NULL16 || ex[r]) continue;
         var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;          // S02: 고른 구분인자에 그 슬롯 행이 없으면 점 없음
+        if (xf && (x < xf.lo || x > xf.hi)) continue;
         var y = deq(v[r], k); if (af && (y < af.lo || y > af.hi)) continue;
         var yr = y; if (y < ylo || y > yhi) { out++; y = Math.max(ylo, Math.min(yhi, y)); }
         var X = sx(x), Y = sy(y);
@@ -595,7 +617,7 @@
     if (full) { style.legend(ctx, pm, fit);                     // 점 수 · 기준 밖 · 기울기 · 필터 = 그림에서 빼고 도움말로(2026-12-11)
       cv.title = (s2 ? "구분인자 " + fc.name + " · " : "") + pLab(p, " ") + "점" + (bn ? " · " + GR[CMP] + " 기준 밖 " + bout + "/" + bn + " (" + Math.round(100 * bout / bn) + "%)" : "") + (out ? " · 범위 밖 " + out : "") + (af && af.removed ? " · 필터 −" + af.removed : "")
         + (fit ? "\n기울기: " + [CMP, REF].map(function (g) { return GR[g] + " " + (fit[g] ? fmt(fit[g][0]) : "–"); }).join(" · ") : ""); }
-    cv._sg = { sx: sx, sy: sy, ylo: ylo, yhi: yhi, s2: s2, af: af };
+    cv._sg = { sx: sx, sy: sy, ylo: ylo, yhi: yhi, s2: s2, af: af, xf: xf };
   };
   /* diff plot = "중심 맞춤 비교" (대조군 = gB = 기준, 비교군 = gA — CMP/REF 상수)
      위: 비교군을 수준 차(평균 차)만큼 옮겨 대조군 위에 겹쳐 그림 + 그룹별 추세선 → 중심만 다르면 두 구름·두 선이 포개짐
@@ -612,12 +634,13 @@
   function rsd(a) { if (a.length < 2) return 0; var m = med(a), d = a.map(function (x) { return Math.abs(x - m); }); return 1.4826 * med(d); }   // 강건 σ(MAD) — 튀는 점 몇 개에 흔들리지 않게
   function sdv(a) { if (a.length < 2) return 0; var m = 0, i; for (i = 0; i < a.length; i++) m += a[i]; m /= a.length; var v = 0; for (i = 0; i < a.length; i++) v += (a[i] - m) * (a[i] - m); return Math.sqrt(v / (a.length - 1)); }
   DiffModel.prototype.of = function (k, v, s2, p) { var autoFilter = this.deps.autoFilter, binning = this.deps.binning, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex; var F = data.F;                           // 점 모으기(카드 partition) → 수준 차 · 추세선 · 구간 통계 · 판정
-    var ex = excl.mask(k), af = dstate.af ? autoFilter.info(k, v, p) : null, X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), fc = FAC[frameIndex.facIdx()];
+    var ex = excl.mask(k), af = dstate.af ? autoFilter.info(k, v, p) : null, X2 = s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f(), fc = FAC[frameIndex.facIdx()], xf = s2 && af ? frameIndex.xfilt(p) : null;
     // G = 화면용 점(제외 빠짐, r = 행 번호 · 선택 강조용). Rf = 기준 통계용 대조군 점 = 제외와 무관하게 전체
     // (제외는 화면 숨김 · 비교군 판정에만 반영 — 기준이 제외로 흔들리지 않게)
     var G = [{ x: [], y: [], r: [] }, { x: [], y: [], r: [] }], Rf = { x: [], y: [] }, R = prow(p);
     for (var r = R[0]; r < R[1]; r++) {
       if (v[r] === NULL16) continue; var x = s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;
+      if (xf && (x < xf.lo || x > xf.hi)) continue;
       var y = deq(v[r], k); if (af && (y < af.lo || y > af.hi)) continue; var g = F.g[r];
       if (g === REF) { Rf.x.push(x); Rf.y.push(y); }
       if (ex[r]) continue; var Gg = G[g]; Gg.x.push(x); Gg.y.push(y); Gg.r.push(r);
@@ -637,7 +660,9 @@
       var sa = rsd(A[j]), sb = rsd(B[j]), md = med(D[j]) - med(A[j]), mo = sa > 0 && Math.abs(md) >= DiffModel.BIN_K * sa;   // 중앙값·MAD 기반(강건). 유의 = 효과 크기(gB 1σ)
       bins.push({ sa: sa, sb: sb, md: md, mo: mo, so: sa > 0 && A[j].length >= DiffModel.SPREAD_N && B[j].length >= DiffModel.SPREAD_N && (sb / sa < DiffModel.SPREAD_LO || sb / sa > DiffModel.SPREAD_HI) });   // 점이 적으면 σ 비가 흔들려 산포 판정 안 함
     }
-    return { G: G, yb: yb, off: off, fa: fa, fb: fb, xlo: BN.xlo, xhi: BN.xhi, bins: bins, nb: nb, fc: fc, rem: af ? af.removed : 0 };   // 정수 x 면 xlo/xhi = 값 ± 0.5
+    var dxlo = BN.xlo, dxhi = BN.xhi;                           // S02 + 켬 = x 축도 남은 점에 맞춤(산점과 같게, 2026-12-11)
+    if (xf && isFinite(xf.kmin) && isFinite(xf.kmax)) { var dxp = (xf.kmax - xf.kmin) * .06 || 1; dxlo = Math.max(BN.xlo, xf.kmin - dxp); dxhi = Math.min(BN.xhi, xf.kmax + dxp); }
+    return { G: G, yb: yb, off: off, fa: fa, fb: fb, xlo: dxlo, xhi: dxhi, bins: bins, nb: nb, fc: fc, rem: af ? af.removed + (xf ? xf.removed : 0) : 0 };   // 정수 x 면 xlo/xhi = 값 ± 0.5
   };
   function DiffRenderer(deps) { this.deps = deps; }
   DiffRenderer.prototype.key = function (cv, d, k) { var dstate = this.deps.store.data, frameIndex = this.deps.frameIndex; return "sd|" + d.tab + "|" + k + "|" + d.p + "|" + (d.tab === "sc2" ? frameIndex.facIdx() : "") + "|" + (dstate.af ? 1 : 0); };
@@ -1334,6 +1359,7 @@
       for (r = PR[0]; r < PR[1]; r++) {
         if (v[r] === NULL16 || ex[r]) continue;
         var x = S.s2 ? X2V(X2[r]) : F.sx[r]; if (isNaN(x)) continue;
+        if (S.xf && (x < S.xf.lo || x > S.xf.hi)) continue;
         var y = deq(v[r], k);
         if (S.af && (y < S.af.lo || y > S.af.hi)) continue;
         if (inR(S.sx(x), S.sy(Math.max(S.ylo, Math.min(S.yhi, y))))) mask[r] = 1;
