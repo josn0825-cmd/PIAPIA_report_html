@@ -161,6 +161,8 @@
     this.isPinned = function () { return false; };
     loader.onAll = function () { self.preload(); };
   }
+  DataStore.prototype.dropApply = function (a) { var D = this.drop; if (!D || !D.length || !a || a._dropped) return; a._dropped = 1;   // gA 에 없는 슬롯의 gB 행 = NULL16(2026-12-11, FrameIndex.buildDrop)
+    for (var k in a) if (/^m\d+$/.test(k)) { var v = a[k]; for (var i = 0; i < D.length; i++) v[D[i]] = NULL16; } };
   DataStore.bid = function (b) { return "b" + ("000" + b).slice(-4); };
   /* 선디코드: 일괄 로드면 데이터 도착 + frame 준비 후, 남은 묶음을 한 개씩(사이에 쉼) 미리 풀어 둔다 → 스크롤 중 디코드 멈춤 없음.
      화면에 필요한 묶음은 metric() 이 먼저 요청하므로 순서와 무관하게 먼저 풀림 */
@@ -181,7 +183,7 @@
     var self = this, b = bundleOf(k), BUN = this.bun, BUNP = this.pend, LRU = this.lru;
     if (BUN[b]) { var i = LRU.indexOf(b); if (i >= 0) LRU.splice(i, 1); LRU.push(b); return BUN[b]["m" + k]; }
     if (!BUNP[b]) BUNP[b] = this.loader.load(DataStore.bid(b)).then(function (a) {
-      BUN[b] = a; delete BUNP[b]; LRU.push(b);
+      BUN[b] = a; self.dropApply(a); delete BUNP[b]; LRU.push(b);
       for (var n = LRU.length; LRU.length > self.lruMax && n > 0; n--) { var old = LRU.shift(); if (!self.isPinned(old)) delete BUN[old]; else LRU.push(old); }   // 한 바퀴만 돎: 남은 묶음이 전부 화면 고정이면 상한 초과를 허용(고정 묶음을 돌려 넣기만 하면 끝나지 않으므로)
       self.bus.emit("bundle", { b: b });                                // 그 묶음 카드 다시 그림 · 간략 점수·맵 갱신(Refresher)
     }, function (e) { delete BUNP[b]; self.loader.error(e); });
@@ -197,7 +199,7 @@
   var FAC = M.factors;
 
   /* frame 색인: PAIR[r] = 다른 그룹의 같은 슬롯 행(없으면 -1, frame 로드 후 1번) · 구분인자(저장값 = 구분인자 이름, 재빌드에도 유지) */
-  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.fillTiles(); self.cleanFactors(); self.buildPairs(); }; }
+  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.fillTiles(); self.buildDrop(); self.cleanFactors(); self.buildPairs(); }; }
   /* 타일 빈칸 채우기(2026-12-10, 방어): tile 값이 없는 행을 같은 partition 의 shot 격자로 채움 — 짝 · 타일 경계 · Tile 중앙값 이 쓰기 전에 1번.
      ① 같은 슬롯(sx, sy)의 다른 행(다른 그룹 포함)에 타일이 있으면 그 값
      ② shot 격자: 피치(px, py) = 알려진 타일의 가장 큰 가로 · 세로 폭, 시작점(ox, oy) = 블록마다 타일 하나 · 타일마다 블록 하나(어긋남 0)가 되는 자리.
@@ -272,6 +274,19 @@
   /* 구분인자 이상치 정리(2026-12-11): frame 로드 직후 1번, 구분인자(f0…)마다 · partition 마다 중앙값 ± K σ(σ = P5~P95 점들의 표준편차, auto-filter 와 같은 규칙) 밖의
      인자 값을 NULL16 으로 바꿈 — 그 행의 ITEM 값은 그대로(지도 · S01 · S03 에는 남고 S02 점 · 추세선 · 기준 띠 · 중심 맞춤 비교에서만 빠짐).
      S02 x 축 · 구간 = 남은 값 범위(FAC[i].xlo/xhi, 전체 partition), 양자화 lo/hi 는 그대로. 결과 = this.facClean = [{name, removed}] */
+  /* gA 에 없는 슬롯의 gB 행 제외(2026-12-11): partition 마다 gA 슬롯(sx, sy) 집합 밖의 gB 행 = data.drop(행 번호) · data.dropM(행 표시).
+     값 묶음이 풀릴 때 그 행 값 = NULL16(통계 · 산점 · ECDF · 비교 모두 빠짐), 구분인자 값도 NULL16, 그리드 맵은 그 칸을 그리지 않음. sig.js(tools/sig_screen.py)도 같은 규칙 */
+  FrameIndex.prototype.buildDrop = function () {
+    var F = this.data.F, d = [];
+    M.partitions.forEach(function (P) { var W = P.x1 - P.x0 + 1, has = new Uint8Array(W * (P.y1 - P.y0 + 1)), r;
+      for (r = P.r0; r < P.gs; r++) has[(F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)] = 1;
+      for (r = P.gs; r < P.r1; r++) if (!has[(F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)]) d.push(r); });
+    var dm = new Uint8Array(M.rows); d.forEach(function (r) { dm[r] = 1; });
+    this.data.drop = Int32Array.from(d); this.data.dropM = d.length ? dm : null; GridRenderer.dropM = this.data.dropM; GridRenderer.CIRC = {};
+    for (var i = 0; i < FAC.length; i++) { var X = F["f" + i]; if (X) d.forEach(function (r) { X[r] = NULL16; }); }
+    var self = this; Object.keys(this.data.bun).forEach(function (b) { self.data.dropApply(self.data.bun[b]); });   // 이미 풀린 묶음
+    if (d.length && window.console) console.info("[gB 슬롯 정리] gA 에 없는 슬롯의 gB " + d.length + "행 제외");
+  };
   function facBounds(a) {                                         // a = 정렬된 값 → {lo, hi}, 점 5개 미만 · σ 0 이면 무한(정리 안 함)
     var o = { lo: -Infinity, hi: Infinity }; if (a.length < 5) return o;
     var q = function (t) { return a[Math.min(a.length - 1, Math.max(0, Math.round(t * (a.length - 1))))]; };
@@ -557,14 +572,15 @@
     var inSel = function (r) { return sel.mask[r] || (dif && PAIR[r] >= 0 && sel.mask[PAIR[r]]); };
     var mu = sel ? theme.hex("--muted") : null, gry = sel ? [pan[0] * .8 + mu[0] * .2, pan[1] * .8 + mu[1] * .2, pan[2] * .8 + mu[2] * .2] : null;   // 선택 밖 = 값 색 없는 균일 옅은 회색(제외 = 바탕색과 구분)
     kit.off.width = W; kit.off.height = H; var oc = kit.off.getContext("2d"), img = oc.createImageData(W, H), d = img.data;
-    for (var r = r0; r < r1; r++) {
+    var DM = data.dropM;                                     // gA 에 없는 슬롯의 gB 행 = 그리지 않음(2026-12-11)
+    for (var r = r0; r < r1; r++) { if (DM && DM[r]) continue;
       var xr = X(r), c = xr ? pan : (col(r) || nul), i = ((F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)) * 4;
       if (sel && !xr && !inSel(r)) c = gry;
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     }
     oc.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(kit.off, ox, oy, W * sx, H * sy);
     if (sel && full && s >= 4) { ctx.strokeStyle = theme.css("--fg"); ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.beginPath();   // 선택 칸 테두리(큰 맵만)
-      for (r = r0; r < r1; r++) if (!X(r) && inSel(r)) ctx.rect(ox + (F.sx[r] - P.x0) * sx + .5, oy + (F.sy[r] - P.y0) * sy + .5, sx - 1, sy - 1);
+      for (r = r0; r < r1; r++) if (!(DM && DM[r]) && !X(r) && inSel(r)) ctx.rect(ox + (F.sx[r] - P.x0) * sx + .5, oy + (F.sy[r] - P.y0) * sy + .5, sx - 1, sy - 1);
       ctx.stroke(); ctx.globalAlpha = 1; }
     if (full && s >= 5) {                                    // 칸 간격(확대 크기일 때만)
       ctx.strokeStyle = theme.css("--card"); ctx.lineWidth = 1; ctx.beginPath();
@@ -574,15 +590,15 @@
     }
     if (s >= 3) {                                            // 결측 빗금: 미니 맵에도(쿨-웜 가운데 회색과 결측 색이 헷갈리지 않게)
       ctx.strokeStyle = theme.css("--hatch"); ctx.lineWidth = 1; ctx.beginPath();
-      for (r = r0; r < r1; r++) if (!X(r) && !col(r)) { var hx = ox + (F.sx[r] - P.x0) * sx, hy = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(hx + 1, hy + sy - 1); ctx.lineTo(hx + sx - 1, hy + 1); }
+      for (r = r0; r < r1; r++) if (!(DM && DM[r]) && !X(r) && !col(r)) { var hx = ox + (F.sx[r] - P.x0) * sx, hy = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(hx + 1, hy + sy - 1); ctx.lineTo(hx + sx - 1, hy + 1); }
       ctx.stroke();
     }
     if (full && s >= 4) { ctx.strokeStyle = theme.css("--muted"); ctx.lineWidth = 1; ctx.beginPath();   // 제외 슬롯 ×
-      for (r = r0; r < r1; r++) if (X(r)) { var x = ox + (F.sx[r] - P.x0) * sx, y = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + sx - 1, y + sy - 1); ctx.moveTo(x + sx - 1, y + 1); ctx.lineTo(x + 1, y + sy - 1); }
+      for (r = r0; r < r1; r++) if (!(DM && DM[r]) && X(r)) { var x = ox + (F.sx[r] - P.x0) * sx, y = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + sx - 1, y + sy - 1); ctx.moveTo(x + sx - 1, y + 1); ctx.lineTo(x + 1, y + sy - 1); }
       ctx.stroke(); }
     if (full && HAS_T && s >= 3) {                           // 타일 경계(오른쪽·아래 이웃과 타일이 다르면 선)
       var GI = values.grid(p, g === 1 ? 1 : 0); ctx.strokeStyle = theme.css("--fg"); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.beginPath();
-      for (r = r0; r < r1; r++) {
+      for (r = r0; r < r1; r++) { if (DM && DM[r]) continue;
         var cx = F.sx[r] - P.x0, cy = F.sy[r] - P.y0, rr = cx + 1 < W ? GI.a[cy * W + cx + 1] : -1, rb = cy + 1 < H ? GI.a[(cy + 1) * W + cx] : -1;
         if (rr >= 0 && F.t[rr] !== F.t[r]) { ctx.moveTo(ox + (cx + 1) * sx, oy + cy * sy); ctx.lineTo(ox + (cx + 1) * sx, oy + (cy + 1) * sy); }
         if (rb >= 0 && F.t[rb] !== F.t[r]) { ctx.moveTo(ox + cx * sx, oy + (cy + 1) * sy); ctx.lineTo(ox + (cx + 1) * sx, oy + (cy + 1) * sy); }
@@ -595,10 +611,11 @@
   GridRenderer.CIRC = {};                                     // partition 별 원판 원: 중심(셀) · 범위(ax · ay 칸) · 정규 반지름 ru(범위를 가로 · 세로 따로 1 로 늘린 좌표에서 가장 먼 슬롯 모서리 + 여유) — 두 그룹 슬롯 합, frame 하나에 고정
   GridRenderer.circ = function (F, p) { var c = GridRenderer.CIRC[p]; if (c !== undefined) return c;
     var P = M.partitions[p], x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, r, R2 = 0;
-    for (r = P.r0; r < P.r1; r++) { var x = F.sx[r] - P.x0, y = F.sy[r] - P.y0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    var DMc = GridRenderer.dropM;
+    for (r = P.r0; r < P.r1; r++) { if (DMc && DMc[r]) continue; var x = F.sx[r] - P.x0, y = F.sy[r] - P.y0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (!(x1 >= x0)) return (GridRenderer.CIRC[p] = null);
     var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, AX = x1 - x0 + 1, AY = y1 - y0 + 1;
-    for (r = P.r0; r < P.r1; r++) { var qx = F.sx[r] - P.x0, qy = F.sy[r] - P.y0, dx = Math.max(Math.abs(qx - cx), Math.abs(qx + 1 - cx)) / AX, dy = Math.max(Math.abs(qy - cy), Math.abs(qy + 1 - cy)) / AY; R2 = Math.max(R2, dx * dx + dy * dy); }
+    for (r = P.r0; r < P.r1; r++) { if (DMc && DMc[r]) continue; var qx = F.sx[r] - P.x0, qy = F.sy[r] - P.y0, dx = Math.max(Math.abs(qx - cx), Math.abs(qx + 1 - cx)) / AX, dy = Math.max(Math.abs(qy - cy), Math.abs(qy + 1 - cy)) / AY; R2 = Math.max(R2, dx * dx + dy * dy); }
     return (GridRenderer.CIRC[p] = { cx: cx, cy: cy, ax: AX, ay: AY, ru: Math.sqrt(R2) + .35 / Math.max(AX, AY) });
   };
 
@@ -984,7 +1001,7 @@
   CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
   CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
     [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
-  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 S01~S03 · B S01~S03";
+  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 · B 의 X - Item · M - Item · Item Dist.";
   CardTemplate.JUDGE_TIP = " — 눌러서 변경 · 단축키 1 PENDING / 2 CHECK / 3 PASS · Z 되돌리기";   // 판정 배지 title 끝(카드 · 리스트 공통)
   CardTemplate.cv = function (kind, k, p, g, full, tab) { return '<canvas data-kind="' + kind + '" data-mk="' + k + '" data-p="' + p + '"' + (g !== undefined ? ' data-g="' + g + '"' : "") + ' data-full="' + (full ? 1 : 0) + '"' + (tab ? ' data-tab="' + tab + '"' : "") + "></canvas>"; };
   CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
@@ -1007,8 +1024,8 @@
     var dmap = this.deps.store.data.dmap;                      // diff map 켜짐 → 둘째 맵 = DIFF(gA − gB), 꺼짐 → gB
     return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) +
       (dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, false) + "</figure>" : CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false))) + "</div>" +
-      '<div class="pcol">' + CardTemplate.figA("S01 산점", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('S02 산점 <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
-      CardTemplate.figA("S03 ecdf", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
+      '<div class="pcol">' + CardTemplate.figA("X - Item", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('M - Item <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
+      CardTemplate.figA("Item Dist.", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
       '<div class="mtr"></div>'; };
   CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · " + (SIG ? (SL.vd[k] ? "기준 대비 <b>" + SIG.times(SL.best[k], 1) + "</b>" : "판정 불가") : "패턴차 <b>" + fmt(mm.score) + "</b>"); };
   CardTemplate.prototype.dzCap = function (k, t) { if (SIG) return ""; var self = this; var z = (M.metrics[k].rk || [])[t === "sc2" ? 1 : 0]; return typeof z === "number" ? " · 패턴차 " + fmt(z) : ""; };
@@ -1201,7 +1218,7 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "그리드", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "S01 산점", tip: "x = slot_x" }, { id: "sc2", label: "S02 산점", tip: "x = 구분인자 값" }, { id: "ec3", label: "S03 ecdf", tip: "누적 분포" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
+  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Item Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
@@ -1242,7 +1259,7 @@
     exg: { tip: "글로벌 제외 — 모든 metric·partition 에서 같은 (slot_x, slot_y) 제외", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5"/><path d="M6 12l6 6M12 12l-6 6"/>' }
   };
   PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
-  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B S01~S03 에 함께 적용(그리드 맵은 무관)";
+  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B 의 X - Item · M - Item · Item Dist. 에 함께 적용(그리드 맵은 무관)";
   PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
     var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
     return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
@@ -1652,7 +1669,7 @@
     this.sort.addEventListener("change", function () { $("#dsort").value = this.value; store.set({ sort: this.value }); });
     if (this.part) this.part.addEventListener("change", function () { $("#dpart").value = this.value; store.set({ part: this.value }); });
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
-    b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="S02 산점의 x축 (A 카드 S02 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
+    b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="M - Item 의 x축 (A 카드 M - Item 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
         FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join("") + "</select></label>" : "") +
       (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
     var L = V.el("d-legend"), bh = L.parentNode; bh.insertBefore(b, L.nextSibling);
