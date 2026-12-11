@@ -548,8 +548,10 @@
   GridRenderer.prototype.key = function (cv, d, k, full) { var dstate = this.deps.store.data; return "g|" + k + "|" + d.p + "|" + d.g + "|" + (full ? 1 : 0) + "|" + dstate.scale + "|" + dstate.mode; };   // 색 스케일·맵 표시
   GridRenderer.prototype.draw = function (cv, o, v) { var data = this.deps.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex, kit = this.deps.kit, selection = this.deps.selection, theme = this.deps.theme, values = this.deps.values; var PAIR = frameIndex.PAIR; var F = data.F;                              // partition p · group g(0 gA, 1 gB, 2 = diff gA−gB) · metric k 격자(슬롯 1개 = 1칸)
     var k = +cv.dataset.mk, p = +cv.dataset.p, g = +cv.dataset.g, dif = g === 2, ctx = o.ctx, P = M.partitions[p], full = cv.dataset.full === "1";
-    var W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, pad = full ? 8 : 2, CI = GridRenderer.circ(F, p), sp = CI ? Math.max(W, H, 2 * CI.r + .2) : 0;   // 원판 원(2026-12-11): 슬롯을 감싸는 원이 들어가게 칸 크기 · 가운데 = 원 중심
-    var s = CI ? Math.min((o.W - 2 * pad) / sp, (o.H - 2 * pad) / sp) : Math.min((o.W - 2 * pad) / W, (o.H - 2 * pad) / H), ox = CI ? o.W / 2 - CI.cx * s : (o.W - W * s) / 2, oy = CI ? o.H / 2 - CI.cy * s : (o.H - H * s) / 2;
+    var W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, pad = full ? 8 : 2, CI = GridRenderer.circ(F, p);   // 원판 원(2026-12-11): 슬롯 범위를 가로 · 세로 따로 늘려 원 안에 둥글게(칸 = 직사각형 가능) · 가운데 = 원 중심
+    var D = Math.min(o.W, o.H) - 2 * pad, kk = CI ? D / (2 * CI.ru) : 0;
+    var sx = CI ? kk / CI.ax : Math.min((o.W - 2 * pad) / W, (o.H - 2 * pad) / H), sy = CI ? kk / CI.ay : sx, s = Math.min(sx, sy);   // s = 작은 쪽(크기 문턱 판단용)
+    var ox = CI ? o.W / 2 - CI.cx * sx : (o.W - W * sx) / 2, oy = CI ? o.H / 2 - CI.cy * sy : (o.H - H * sy) / 2;
     var r0 = g === 1 ? P.gs : P.r0, r1 = g === 1 ? P.r1 : P.gs, ex = excl.mask(k), sel = selection.of(k, p), nul = theme.hex("--null"), pan = theme.hex("--panel");
     var col = dif ? values.diffColor(k, v) : values.color(k, v), X = function (r) { return dif && PAIR[r] >= 0 ? ex[r] || ex[PAIR[r]] : ex[r]; };
     var inSel = function (r) { return sel.mask[r] || (dif && PAIR[r] >= 0 && sel.mask[PAIR[r]]); };
@@ -560,44 +562,44 @@
       if (sel && !xr && !inSel(r)) c = gry;
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     }
-    oc.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(kit.off, ox, oy, W * s, H * s);
+    oc.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(kit.off, ox, oy, W * sx, H * sy);
     if (sel && full && s >= 4) { ctx.strokeStyle = theme.css("--fg"); ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.beginPath();   // 선택 칸 테두리(큰 맵만)
-      for (r = r0; r < r1; r++) if (!X(r) && inSel(r)) ctx.rect(ox + (F.sx[r] - P.x0) * s + .5, oy + (F.sy[r] - P.y0) * s + .5, s - 1, s - 1);
+      for (r = r0; r < r1; r++) if (!X(r) && inSel(r)) ctx.rect(ox + (F.sx[r] - P.x0) * sx + .5, oy + (F.sy[r] - P.y0) * sy + .5, sx - 1, sy - 1);
       ctx.stroke(); ctx.globalAlpha = 1; }
     if (full && s >= 5) {                                    // 칸 간격(확대 크기일 때만)
       ctx.strokeStyle = theme.css("--card"); ctx.lineWidth = 1; ctx.beginPath();
-      for (var gx = 0; gx <= W; gx++) { ctx.moveTo(ox + gx * s, oy); ctx.lineTo(ox + gx * s, oy + H * s); }
-      for (var gy = 0; gy <= H; gy++) { ctx.moveTo(ox, oy + gy * s); ctx.lineTo(ox + W * s, oy + gy * s); }
+      for (var gx = 0; gx <= W; gx++) { ctx.moveTo(ox + gx * sx, oy); ctx.lineTo(ox + gx * sx, oy + H * sy); }
+      for (var gy = 0; gy <= H; gy++) { ctx.moveTo(ox, oy + gy * sy); ctx.lineTo(ox + W * sx, oy + gy * sy); }
       ctx.stroke();
     }
     if (s >= 3) {                                            // 결측 빗금: 미니 맵에도(쿨-웜 가운데 회색과 결측 색이 헷갈리지 않게)
       ctx.strokeStyle = theme.css("--hatch"); ctx.lineWidth = 1; ctx.beginPath();
-      for (r = r0; r < r1; r++) if (!X(r) && !col(r)) { var hx = ox + (F.sx[r] - P.x0) * s, hy = oy + (F.sy[r] - P.y0) * s; ctx.moveTo(hx + 1, hy + s - 1); ctx.lineTo(hx + s - 1, hy + 1); }
+      for (r = r0; r < r1; r++) if (!X(r) && !col(r)) { var hx = ox + (F.sx[r] - P.x0) * sx, hy = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(hx + 1, hy + sy - 1); ctx.lineTo(hx + sx - 1, hy + 1); }
       ctx.stroke();
     }
     if (full && s >= 4) { ctx.strokeStyle = theme.css("--muted"); ctx.lineWidth = 1; ctx.beginPath();   // 제외 슬롯 ×
-      for (r = r0; r < r1; r++) if (X(r)) { var x = ox + (F.sx[r] - P.x0) * s, y = oy + (F.sy[r] - P.y0) * s; ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + s - 1, y + s - 1); ctx.moveTo(x + s - 1, y + 1); ctx.lineTo(x + 1, y + s - 1); }
+      for (r = r0; r < r1; r++) if (X(r)) { var x = ox + (F.sx[r] - P.x0) * sx, y = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + sx - 1, y + sy - 1); ctx.moveTo(x + sx - 1, y + 1); ctx.lineTo(x + 1, y + sy - 1); }
       ctx.stroke(); }
     if (full && HAS_T && s >= 3) {                           // 타일 경계(오른쪽·아래 이웃과 타일이 다르면 선)
       var GI = values.grid(p, g === 1 ? 1 : 0); ctx.strokeStyle = theme.css("--fg"); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.beginPath();
       for (r = r0; r < r1; r++) {
         var cx = F.sx[r] - P.x0, cy = F.sy[r] - P.y0, rr = cx + 1 < W ? GI.a[cy * W + cx + 1] : -1, rb = cy + 1 < H ? GI.a[(cy + 1) * W + cx] : -1;
-        if (rr >= 0 && F.t[rr] !== F.t[r]) { ctx.moveTo(ox + (cx + 1) * s, oy + cy * s); ctx.lineTo(ox + (cx + 1) * s, oy + (cy + 1) * s); }
-        if (rb >= 0 && F.t[rb] !== F.t[r]) { ctx.moveTo(ox + cx * s, oy + (cy + 1) * s); ctx.lineTo(ox + (cx + 1) * s, oy + (cy + 1) * s); }
+        if (rr >= 0 && F.t[rr] !== F.t[r]) { ctx.moveTo(ox + (cx + 1) * sx, oy + cy * sy); ctx.lineTo(ox + (cx + 1) * sx, oy + (cy + 1) * sy); }
+        if (rb >= 0 && F.t[rb] !== F.t[r]) { ctx.moveTo(ox + cx * sx, oy + (cy + 1) * sy); ctx.lineTo(ox + (cx + 1) * sx, oy + (cy + 1) * sy); }
       }
       ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (CI) { ctx.strokeStyle = theme.css("--muted"); ctx.globalAlpha = .75; ctx.lineWidth = full ? 1.3 : 1; ctx.beginPath(); ctx.arc(ox + CI.cx * s, oy + CI.cy * s, CI.r * s, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }   // 원판 원
-    cv._geo = { ox: ox, oy: oy, s: s, r0: r0, r1: r1, P: P, g: g };
+    if (CI) { ctx.strokeStyle = theme.css("--muted"); ctx.globalAlpha = .75; ctx.lineWidth = full ? 1.3 : 1; ctx.beginPath(); ctx.arc(o.W / 2, o.H / 2, D / 2, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }   // 원판 원
+    cv._geo = { ox: ox, oy: oy, s: sx, sy: sy, r0: r0, r1: r1, P: P, g: g };   // s = 가로 칸 · sy = 세로 칸
   };
-  GridRenderer.CIRC = {};                                     // partition 별 원판 원(셀 단위: 중심 · 반지름 = 가장 먼 슬롯 모서리 + 0.35칸) — 두 그룹 슬롯 합, frame 하나에 고정
+  GridRenderer.CIRC = {};                                     // partition 별 원판 원: 중심(셀) · 범위(ax · ay 칸) · 정규 반지름 ru(범위를 가로 · 세로 따로 1 로 늘린 좌표에서 가장 먼 슬롯 모서리 + 여유) — 두 그룹 슬롯 합, frame 하나에 고정
   GridRenderer.circ = function (F, p) { var c = GridRenderer.CIRC[p]; if (c !== undefined) return c;
     var P = M.partitions[p], x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, r, R2 = 0;
     for (r = P.r0; r < P.r1; r++) { var x = F.sx[r] - P.x0, y = F.sy[r] - P.y0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (!(x1 >= x0)) return (GridRenderer.CIRC[p] = null);
-    var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
-    for (r = P.r0; r < P.r1; r++) { var ax = F.sx[r] - P.x0, ay = F.sy[r] - P.y0, dx = Math.max(Math.abs(ax - cx), Math.abs(ax + 1 - cx)), dy = Math.max(Math.abs(ay - cy), Math.abs(ay + 1 - cy)); R2 = Math.max(R2, dx * dx + dy * dy); }
-    return (GridRenderer.CIRC[p] = { cx: cx, cy: cy, r: Math.sqrt(R2) + .35 });
+    var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, AX = x1 - x0 + 1, AY = y1 - y0 + 1;
+    for (r = P.r0; r < P.r1; r++) { var qx = F.sx[r] - P.x0, qy = F.sy[r] - P.y0, dx = Math.max(Math.abs(qx - cx), Math.abs(qx + 1 - cx)) / AX, dy = Math.max(Math.abs(qy - cy), Math.abs(qy + 1 - cy)) / AY; R2 = Math.max(R2, dx * dx + dy * dy); }
+    return (GridRenderer.CIRC[p] = { cx: cx, cy: cy, ax: AX, ay: AY, ru: Math.sqrt(R2) + .35 / Math.max(AX, AY) });
   };
 
   function ScatterRenderer(deps) { this.deps = deps; }
@@ -1389,7 +1391,7 @@
   BrushController.prototype.maskOf = function (b, q) { var data = this.deps.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex; var F = data.F;          // 박스 q 안에 그려진(제외 아닌) 행 = 1
     var c = b.c, k = +c.dataset.mk, v = data.metric(k), n = M.rows, mask = new Uint8Array(n), R = b.r, ex = excl.mask(k);
     function inR(x, y) { x += R.left; y += R.top; return x >= q.l && x <= q.r && y >= q.t && y <= q.b; }
-    if (c.dataset.kind === "grid") { var G = c._geo; for (var r = G.r0; r < G.r1; r++) if (!ex[r] && inR(G.ox + (F.sx[r] - G.P.x0 + .5) * G.s, G.oy + (F.sy[r] - G.P.y0 + .5) * G.s)) mask[r] = 1; }
+    if (c.dataset.kind === "grid") { var G = c._geo; for (var r = G.r0; r < G.r1; r++) if (!ex[r] && inR(G.ox + (F.sx[r] - G.P.x0 + .5) * G.s, G.oy + (F.sy[r] - G.P.y0 + .5) * (G.sy || G.s))) mask[r] = 1; }
     else if (c.dataset.kind === "ec") return this.deps.ecdfHit.mask(c, inR);   // ecdf = 박스 안에 그려진 곡선 지점의 행
     else {                                                    // 산점 = 카드 partition 의 점만
       var S = c._sg, PR = prow(+c.dataset.p), X2 = S.s2 ? frameIndex.x2arr() : null, X2V = frameIndex.x2f();
@@ -1414,7 +1416,7 @@
   }
   HoverTip.prototype.cellRow = function (cv, ev) { var values = this.deps.values;
     var G = cv._geo; if (!G) return -1; var R = cv.getBoundingClientRect(), P = G.P, W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1;
-    var X = Math.floor((ev.clientX - R.left - G.ox) / G.s), Y = Math.floor((ev.clientY - R.top - G.oy) / G.s);
+    var X = Math.floor((ev.clientX - R.left - G.ox) / G.s), Y = Math.floor((ev.clientY - R.top - G.oy) / (G.sy || G.s));
     return X < 0 || Y < 0 || X >= W || Y >= H ? -1 : values.grid(+cv.dataset.p, G.g === 1 ? 1 : 0).a[Y * W + X];
   };
   HoverTip.prototype.describe = function (cv, r) { var data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex, selection = this.deps.selection, values = this.deps.values; var PAIR = frameIndex.PAIR; var F = data.F;
@@ -1920,11 +1922,11 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1), ctx = CanvasKit.fit(cv, Math.round(w * dpr), Math.round(h * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!map) { ctx.fillStyle = theme.css("--muted"); ctx.font = "9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("…", w / 2, h / 2 + 3); return; }
-    var s = Math.min(w / this.W, h / this.H), ox = (w - s * this.W) / 2, oy = (h - s * this.H) / 2, a = map.a, D = map.dom || 1;
+    var DD = Math.min(w, h), sx = DD / this.W, sy = DD / this.H, s = sx, ox = (w - DD) / 2, oy = (h - DD) / 2, a = map.a, D = map.dom || 1;   // 2026-12-11: 슬롯 범위를 정사각 칸에 꽉(가로 · 세로 따로) — 원판이 홀쭉하게 보이지 않게
     var LD = palette.lut(palette.div);
     for (var y = 0; y < this.H; y++) for (var x = 0; x < this.W; x++) {
       var val = a[y * this.W + x]; if (val !== val) continue; var c = lutAt(LD, (Math.max(-1, Math.min(1, val / D)) + 1) / 2);
-      ctx.fillStyle = "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; ctx.fillRect(ox + x * s, oy + y * s, Math.ceil(s), Math.ceil(s));
+      ctx.fillStyle = "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; ctx.fillRect(ox + x * sx, oy + y * sy, Math.ceil(sx), Math.ceil(sy));
     }
   };
 
