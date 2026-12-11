@@ -752,3 +752,4 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 #sg-sum .sg-sweet .sg-sh { flex-wrap: wrap; row-gap: 2px; }   /* 안내 한 줄: 좁은 화면에서 줄바꿈 */
 #sg-sum .sg-sweet .sg-sh b { flex: none; }
 #sg-sum .sg-sweet .sg-sh > span { white-space: normal; }
+#sg-sum .sg-swrul .ml { stroke: var(--accent); stroke-width: 2; }   /* 최적점 세로선(타일 사이 위치) */
