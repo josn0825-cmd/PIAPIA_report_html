@@ -702,6 +702,6 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-outp { color: var(--muted); font-size: 13px; margin: 8px 2px; }
 .sg-page .sg-mpills > .sg-scope { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
-/* 제안 목록 단독 ITEM(묶음 없음, 2026-12-11): 행마다 위 구분선 + '단독' 표시 — 앞 묶음의 하위로 보이지 않게 */
-.sg-page .sg-row.sg-solo { border-top: 1px solid var(--line); }
-.sg-page .sg-row.sg-solo .sg-solotag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font: 500 10px/14px var(--font, sans-serif); color: var(--muted); vertical-align: 1px; }
+/* 제안 목록 단독 ITEM(묶음 없음, 2026-12-11): 위아래 구분선 — 앞 묶음의 하위로 보이지 않게(이웃한 단독끼리는 한 줄) */
+.sg-page .sg-row.sg-solo { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.sg-page .sg-row.sg-solo + .sg-row.sg-solo { border-top: 0; }

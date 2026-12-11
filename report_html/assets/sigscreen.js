@@ -635,7 +635,7 @@
         var h = el("div", "sg-fam"); h.dataset.f = f; h.appendChild(ico("folder")); h.appendChild(el("b", null, FAMN[f])); var hs = el("span", null, FAMTOT[f] > 1 ? fam[f].length + " / " + FAMTOT[f] : "단독"); hs.title = FAMTOT[f] > 1 ? "계열 " + FAMTOT[f] + "개 중 " + fam[f].length + "개" : "계열 없는 ITEM"; h.appendChild(hs); host.appendChild(h); }
         var lim = st.open[FAMN[f]] ? fam[f].length : FAM_LIM; if (st.open[FAMN[f]] && fam[f].length > FAM_LIM) nOpen++;
         fam[f].slice(0, lim).forEach(function (i) { var r = rowOf(i);
-          if (FAMTOT[f] <= 1) { r.classList.add("sg-solo"); var t = el("span", "sg-solotag", "단독"); t.title = "묶음(앞 3토큰)이 없는 ITEM"; $(".nm", r).appendChild(t); }   // 2026-12-11: 단독 = 행마다 구분선 · 표시(위 묶음의 하위처럼 보이지 않게)
+          if (FAMTOT[f] <= 1) r.classList.add("sg-solo");        // 2026-12-11: 단독(묶음 없음) = 위아래 구분선(위 묶음의 하위처럼 보이지 않게)
           host.appendChild(r); SHOWN.push(i); });
         if (fam[f].length > lim) {
           var b = el("button", "sg-more", "나머지 " + (fam[f].length - lim) + "개 펼치기"); b.type = "button";
