@@ -548,7 +548,8 @@
   GridRenderer.prototype.key = function (cv, d, k, full) { var dstate = this.deps.store.data; return "g|" + k + "|" + d.p + "|" + d.g + "|" + (full ? 1 : 0) + "|" + dstate.scale + "|" + dstate.mode; };   // 색 스케일·맵 표시
   GridRenderer.prototype.draw = function (cv, o, v) { var data = this.deps.data, excl = this.deps.excl, frameIndex = this.deps.frameIndex, kit = this.deps.kit, selection = this.deps.selection, theme = this.deps.theme, values = this.deps.values; var PAIR = frameIndex.PAIR; var F = data.F;                              // partition p · group g(0 gA, 1 gB, 2 = diff gA−gB) · metric k 격자(슬롯 1개 = 1칸)
     var k = +cv.dataset.mk, p = +cv.dataset.p, g = +cv.dataset.g, dif = g === 2, ctx = o.ctx, P = M.partitions[p], full = cv.dataset.full === "1";
-    var W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, pad = full ? 8 : 2, s = Math.min((o.W - 2 * pad) / W, (o.H - 2 * pad) / H), ox = (o.W - W * s) / 2, oy = (o.H - H * s) / 2;
+    var W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, pad = full ? 8 : 2, CI = GridRenderer.circ(F, p), sp = CI ? Math.max(W, H, 2 * CI.r + .2) : 0;   // 원판 원(2026-12-11): 슬롯을 감싸는 원이 들어가게 칸 크기 · 가운데 = 원 중심
+    var s = CI ? Math.min((o.W - 2 * pad) / sp, (o.H - 2 * pad) / sp) : Math.min((o.W - 2 * pad) / W, (o.H - 2 * pad) / H), ox = CI ? o.W / 2 - CI.cx * s : (o.W - W * s) / 2, oy = CI ? o.H / 2 - CI.cy * s : (o.H - H * s) / 2;
     var r0 = g === 1 ? P.gs : P.r0, r1 = g === 1 ? P.r1 : P.gs, ex = excl.mask(k), sel = selection.of(k, p), nul = theme.hex("--null"), pan = theme.hex("--panel");
     var col = dif ? values.diffColor(k, v) : values.color(k, v), X = function (r) { return dif && PAIR[r] >= 0 ? ex[r] || ex[PAIR[r]] : ex[r]; };
     var inSel = function (r) { return sel.mask[r] || (dif && PAIR[r] >= 0 && sel.mask[PAIR[r]]); };
@@ -586,7 +587,17 @@
       }
       ctx.stroke(); ctx.globalAlpha = 1;
     }
+    if (CI) { ctx.strokeStyle = theme.css("--muted"); ctx.globalAlpha = .75; ctx.lineWidth = full ? 1.3 : 1; ctx.beginPath(); ctx.arc(ox + CI.cx * s, oy + CI.cy * s, CI.r * s, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }   // 원판 원
     cv._geo = { ox: ox, oy: oy, s: s, r0: r0, r1: r1, P: P, g: g };
+  };
+  GridRenderer.CIRC = {};                                     // partition 별 원판 원(셀 단위: 중심 · 반지름 = 가장 먼 슬롯 모서리 + 0.35칸) — 두 그룹 슬롯 합, frame 하나에 고정
+  GridRenderer.circ = function (F, p) { var c = GridRenderer.CIRC[p]; if (c !== undefined) return c;
+    var P = M.partitions[p], x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, r, R2 = 0;
+    for (r = P.r0; r < P.r1; r++) { var x = F.sx[r] - P.x0, y = F.sy[r] - P.y0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!(x1 >= x0)) return (GridRenderer.CIRC[p] = null);
+    var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+    for (r = P.r0; r < P.r1; r++) { var ax = F.sx[r] - P.x0, ay = F.sy[r] - P.y0, dx = Math.max(Math.abs(ax - cx), Math.abs(ax + 1 - cx)), dy = Math.max(Math.abs(ay - cy), Math.abs(ay + 1 - cy)); R2 = Math.max(R2, dx * dx + dy * dy); }
+    return (GridRenderer.CIRC[p] = { cx: cx, cy: cy, r: Math.sqrt(R2) + .35 });
   };
 
   function ScatterRenderer(deps) { this.deps = deps; }
@@ -1994,7 +2005,7 @@
   BriefModel.prototype.viewFilter = function (V) { var dstate = this.deps.store.data; var nm = dstate.amode === "brief" ? this.nodeMask() : null, f = V.filter; return nm || f ? function (k) { return (!nm || nm[k]) && (!f || f(k)); } : null; };
   BriefModel.cardOk = function (k, p, Q, pf) { return (!pf || M.partitions[p].id === pf) && Q.test(M.partitions[p].id.toLowerCase() + " " + M.metrics[k].key.toLowerCase()); };
   BriefModel.prototype.scoreCtx = function (V) { var cardOrder = this.deps.order, dstate = this.deps.store.data;              // 트리 집계 범위 = 뷰 필터(Check +) · partition 필터 · 항목 검색 (노드 선택은 제외: 트리는 전체를 보여줌)
-    var Q = cardOrder.query(), pf = dstate.part, f = V.filter, id = V.pre + "|" + pf + "|" + Q.text;   // id = 판정 무관 범위(노드 집계는 그 노드 ITEM 판정에만 의존 → 노드 판정 버전과 함께 키) · mid = + 뷰 소속 버전(전체 정상 기준 키)
+    var Q = cardOrder.query(), pf = dstate.part, f = V.filter, id = V.pre + "|" + pf + "|" + Q.text + (V.spec.hides && RK.viewScopeVer ? "|s" + RK.viewScopeVer : "");   // 2026-12-11: 분석 뷰 필터에 들어가는 보기 범위(RK.viewScope) 버전도 키에 — 빠지면 범위를 바꿔도 이전 범위 집계(묶음 갈래 · ITEM 수)가 남음   // id = 판정 무관 범위(노드 집계는 그 노드 ITEM 판정에만 의존 → 노드 판정 버전과 함께 키) · mid = + 뷰 소속 버전(전체 정상 기준 키)
     return { id: id, mid: id + "|" + this.sv.member(V.spec), pf: pf, only: V.spec.only || "", m: function (k) { return !f || f(k); }, p: function (k, p) { return BriefModel.cardOk(k, p, Q, pf); } };
   };
 
@@ -2567,7 +2578,10 @@
         var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
         return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
       showKeys: function () { help.open(); },
-      rescope: function () { views.rebuildShown(true); },                                // 분석 시트 보기 범위(RK.viewScope)가 바뀜                                            // 셸 사이드바 "단축키" 버튼
+      rescope: function () {                                   // 분석 시트 보기 범위(RK.viewScope)가 바뀜 — 고른 묶음에 새 범위 ITEM 이 없으면 묶음 선택을 풂(빈 목록 방지, 2026-12-11)
+        var nd = dstate.node && brief.tree.get(dstate.node), V0 = views.get("sec-analysis");
+        if (nd && V0 && V0.filter && !nd.items.some(function (k) { return V0.filter(k); })) { store.set({ node: "" }); return; }   // node 변경 = 재구성(Refresher)
+        views.rebuildShown(true); },                                            // 셸 사이드바 "단축키" 버튼
       /* 선별 결과 시트(sigscreen.js)용: 검토 판정 읽기 · 판정(같은 저장 · 기록 · 알림) · 되돌리기 · 키 해석 · ITEM 원값 */
       statusOf: function (k) { return status.of(k); },
       judge: function (k, s) { if (!(k >= 0 && k < NM) || !StatusStore.RANK.hasOwnProperty(s)) return false;
