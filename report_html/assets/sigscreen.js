@@ -531,7 +531,7 @@
     if (ne) { var cg = el("div", "sg-scharts"); top.slice(0, ne).forEach(function (k, n) { cg.appendChild(sumEcdf(k, n + 1)); }); r2.appendChild(cg); }
     box.appendChild(r2);
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
-    var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11)
+    var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
     var nx = $("#sg-next", host); host.insertBefore(box, nx || null);
   }
@@ -688,6 +688,12 @@
     function rgb(c) { var m = /^#([0-9a-f]{3,6})$/i.exec(c.trim()); if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]; return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
       var n = c.match(/\d+(\.\d+)?/g); return n ? n.slice(0, 3).map(Number) : [200, 200, 200]; }
     var A = rgb(a), B = rgb(b); return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
+  }
+  function sideImg(m) {                                        // Sweet Tile 왼쪽 정사각 이미지 칸(summary.js side_img = {src, title?, alt?, caption?}, 2026-12-11). 없으면 빈 자리 안내
+    var ok = m && typeof m.src === "string" && m.src, c = sumCard("sg-sside", ok && m.title ? m.title : "이미지"), bx = el(ok ? "a" : "div", "sg-sqimg" + (ok ? "" : " empty"));
+    if (ok) { bx.href = m.src; bx.target = "_blank"; bx.rel = "noopener"; bx.title = (m.title || "이미지") + " — 새 탭에서 원본"; var im = el("img"); im.src = m.src; im.alt = m.alt || m.title || ""; im.loading = "lazy"; bx.appendChild(im); }
+    else bx.appendChild(el("span", null, "이미지 연결 위치 · summary.js side_img"));
+    c.appendChild(bx); if (ok && m.caption) c.appendChild(el("div", "sg-scap", m.caption)); return c;
   }
   function sweetCard(items) {
     var c = sumCard("sg-sweet", "Sweet Tile 제안", "PIAPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, 이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다");

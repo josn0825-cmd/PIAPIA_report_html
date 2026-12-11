@@ -537,6 +537,7 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - 파일 `data/summary.js`:
   `window.SG_SUMMARY = {"schema": "summary-1", "maps": [{"title", "src", "alt"?, "caption"?} …], "cases": {"title"?, "columns": [{"key", "label", "type"?, "format"?, "unit"?} …], "rows": [[…] …]}};`
   `src` = html 기준 경로(`pages.js` figure 와 같음). `columns` · `format` 은 `pages.js` 표와 같은 뜻(`num` + `#,##0` · `0.00` · `0.0%`). maps · cases 는 각각 생략 가능.
+  `"side_img": {"src", "title"?, "alt"?, "caption"?}`(선택, 2026-12-11) = 맨 위 Sweet Tile 제안 **왼쪽 정사각 이미지 칸**(누르면 새 탭 원본). 없으면 빈 칸에 '이미지 연결 위치' 안내.
   `sig.js` · `must.js` 다음 동기 `<script src>` — **리포트를 만들 때 있어야** 태그가 들어갑니다(내용만 바꾸면 다시 만들 필요 없음).
   형식 오류 = 오류 `sig-summary`(html 을 만들지 않음) · 지도 3장 이상 = 경고 `sig-summary-maps`(앞 2장) · 찾지 못한 이미지 = 경고 `sig-summary-img` · 빈 내용 = 경고 `sig-summary-empty`.
 - 요약 본문 전체가 `sigscreen.js` 의 것이라 `sig.js` 가 없으면 나오지 않습니다(기존 요약 시트는 이전 그대로).
