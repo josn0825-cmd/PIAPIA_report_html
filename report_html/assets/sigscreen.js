@@ -1,4 +1,4 @@
-/* sigscreen.js — 시트 "PIAPIA 제안"(유의차 자동 선별 결과) + 대시보드가 함께 쓰는 선별 모델 RK.sig. sig.js 가 있을 때만 html 에 들어간다.
+/* sigscreen.js — 시트 "SenPIA 제안"(유의차 자동 선별 결과) + 대시보드가 함께 쓰는 선별 모델 RK.sig. sig.js 가 있을 때만 html 에 들어간다.
    데이터 = window.SG_SCREEN (data/sig.js, schema sig-1). 로더 머리의 동기 <script src> 로 읽힌다. 계약 = INTEGRATION.md §11.
    판정은 데이터에 들어 있다(민감도 단계마다 ITEM × 지표 숫자 0–4). 여기서는 보여 주기 · 정렬만 한다 — 판정 규칙 사본 없음.
    순서: shell.js → 이 파일 → widedash.js. 이 파일이 읽히는 순간(시작 전) RK.sig(선별 모델)를 만든다 — DOM · RK.dash 는 쓰지 않음.
@@ -62,7 +62,7 @@
   var FAMI = null, FAMN = null, FAMTOT = null;
   var MUST = null, NMUST = 0, NREST = 0, SCOPE = null;          // SCOPE = sig.js 판정 범위(없으면 전체) — 밖 = '판정 안 함'
   function inScope(i) { return !SCOPE || !!SCOPE[i]; }
-  var OUT_LAB = "판정 안 함", OUT_TIP = "판정 안 함 — T ITEM 이 아니라 PIAPIA 판정 범위 밖";                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
+  var OUT_LAB = "판정 안 함", OUT_TIP = "판정 안 함 — T ITEM 이 아니라 SenPIA 판정 범위 밖";                                   // 필수 ITEM(data/must.js, 선택) — 분석 시트의 기본 보기 범위
 
   /* ================= 수 · 글자 ================= */
   function num(x) { return x == null ? NaN : x; }
@@ -243,7 +243,7 @@
     return f;
   }
   function panelEl(i, L) {                                      // ⑥ B 판정 탭 카드 본문: ① 줄은 카드가 따로 — 문장(최대 2) + 막대
-    if (!inScope(i)) { var fo = document.createDocumentFragment(); fo.appendChild(el("p", "sg-outp", "T ITEM 이 아니라 PIAPIA 판정을 하지 않았습니다.")); return fo; }
+    if (!inScope(i)) { var fo = document.createDocumentFragment(); fo.appendChild(el("p", "sg-outp", "T ITEM 이 아니라 SenPIA 판정을 하지 않았습니다.")); return fo; }
     var f = document.createDocumentFragment(), ul = el("ul", "sgb-says");
     var SS = says(i, L), v = L.vd[i];                            // 2026-12-09: 경계 · 차이 없음 = 카드마다 같은 문장 → 한 줄 요약, 긴 문장은 도움말
     if ((v === 1 || v === 2) && SS.length) {
@@ -264,7 +264,7 @@
     n: NM, keys: KEYS, comp: COMP, cn: CN, L0: L0, ids: LVIDS, lv: LV, level: level, VI: VI, times: times,
     why: whyText, badgeText: badgeText, lineEl: lineEl, cells: cells, lineText: lineText, says: says, meters: meters, panelEl: panelEl,
     dsmooth: dsmooth, dbin: dbin, dwin: DWIN,                  // 차이 맵(분석 시트 B DIFF 맵도 이것으로 그림)
-    star: star, must: function (i) { return !!(MUST && MUST[i]); }, rec: function (i) { return !!level(L0).rec[i]; }   // 분석 시트 카드: ★ = PIAPIA 추천 · 필수 여부
+    star: star, must: function (i) { return !!(MUST && MUST[i]); }, rec: function (i) { return !!level(L0).rec[i]; }   // 분석 시트 카드: ★ = SenPIA 추천 · 필수 여부
   };
 
   /* ================= 시트 상태 ================= */
@@ -274,11 +274,11 @@
   function isRec(i) { return !!J.rec[i]; }
   function mustTag(i, L) {                                      // "T" = 필수 검토 ITEM 이라 갈래 안에서 먼저 뽑힌 제안(2026-12-11)
     if (!MUST || !MUST[i] || !(L || level(L0)).rec[i]) return null;
-    var t = el("b", "sg-mt", "T"); t.title = "PIAPIA 제안 · T ITEM — 갈래 안에서 유의차 순서보다 먼저 뽑음"; return t;
+    var t = el("b", "sg-mt", "T"); t.title = "SenPIA 제안 · T ITEM — 갈래 안에서 유의차 순서보다 먼저 뽑음"; return t;
   }
-  function star(i, L) {                                         // ★ = PIAPIA 제안(강한 차이 + 차이 있음 중 갈래마다 상위 3개) — 분석 시트 카드 · 목록에서 같은 표시
+  function star(i, L) {                                         // ★ = SenPIA 제안(강한 차이 + 차이 있음 중 갈래마다 상위 3개) — 분석 시트 카드 · 목록에서 같은 표시
     if (!(L || J || level(L0)).rec[i]) return null;
-    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "PIAPIA 제안";
+    var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "SenPIA 제안";
     var mt = mustTag(i, L || J || level(L0)); if (mt) { k.appendChild(mt); k.title = mt.title; }
     return k;
   }
@@ -332,7 +332,7 @@
     host._sync = function () { $$("button", host).forEach(function (b) { b.setAttribute("aria-pressed", String(String(get()) === b.dataset.v)); }); };
   }
   function match(i) {
-    var v = J.vd[i]; if (!inScope(i)) return false;            // 판정 범위 밖 ITEM 은 PIAPIA 제안 시트에 없음
+    var v = J.vd[i]; if (!inScope(i)) return false;            // 판정 범위 밖 ITEM 은 SenPIA 제안 시트에 없음
     if (st.q) { if (KEYL[i].indexOf(st.q) < 0) return false; }
     else if (st.vf === "rec" ? !J.rec[i] : st.vf !== "all" && v !== +st.vf) return false;
     if (st.cf) { if (!v) return false; return v >= 3 ? cstate(i, st.cf, J) >= 3 : J.why[i] === st.cf; }
@@ -364,11 +364,11 @@
     return s + "\n기본 단계(대시보드 기준) · 리포트 기본 CHECK " + (nDef ? "= 제안 " + nRec.toLocaleString("en-US") + "개 중 " + nDef.toLocaleString("en-US") + "개 (엔지니어가 바꾼 판정이 우선)" : "없음");
   }
 
-  /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(PIAPIA 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
+  /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(SenPIA 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
      필수 목록(must.js)이 없으면 2 = 분석(제안 외 ITEM 전체), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
-    var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "PIAPIA 제안 = 강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개" },
+    var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "SenPIA 제안 = 강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개" },
       { id: MUST ? "must" : "all", lab: MUST ? "T 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "T ITEM — 분석 시트의 기본 보기" : "제안 외 ITEM 전체 — 분석 시트" }];
     if (MUST && NREST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "T 가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
@@ -385,7 +385,7 @@
   function drawRail(host, where) {
     if (!host) return; host.textContent = "";
     var G = stages(), cur = curStage(where), nx = cur + 1 < G.length ? cur + 1 : -1;
-    if (where === "sum") {                                      // 요약 = 0단계(지금) → 1 PIAPIA 제안이 다음(2026-12-10)
+    if (where === "sum") {                                      // 요약 = 0단계(지금) → 1 SenPIA 제안이 다음(2026-12-10)
       var z = el("div", "sg-rst on sg-r0"); z.dataset.stage = "sum"; z.setAttribute("aria-current", "step");
       z.appendChild(el("span", "num", "0")); var zi = ico("grid"); zi.classList.add("si"); z.appendChild(zi);
       z.appendChild(el("span", "sl", "요약")); z.appendChild(el("span", "sn", "전체 훑어보기"));
@@ -437,12 +437,12 @@
     host.appendChild(bx);
   }
   function drawFlow() { drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
-  function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USERPIA 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
-  function anPill() {                                           // 사이드바 USERPIA 분석 알약 = 지금 단계 남은 일(2026-12-09)
+  function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USER 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
+  function anPill() {                                           // 사이드바 USER 분석 알약 = 지금 단계 남은 일(2026-12-09)
     var t = $('.rk-navbtn[data-page="sec-analysis"] .rk-npill'); if (!t) return; var r = anPillVal();
     t.textContent = r[0]; t.title = r[1]; t.classList.toggle("todo", r[2]);
   }
-  function nextCard() {                                         // 요약(0단계) 맨 아래: 다음 = 1 PIAPIA 제안(2026-12-09)
+  function nextCard() {                                         // 요약(0단계) 맨 아래: 다음 = 1 SenPIA 제안(2026-12-09)
     var host = $("#sec-summary .rk-blocks"); if (!host) return;
     var c = $("#sg-next", host);
     if (!c) { c = el("div", "sg-nextcard"); c.id = "sg-next"; host.appendChild(c);
@@ -452,11 +452,11 @@
     if (host.lastElementChild !== c) host.appendChild(c);
     var G = stages(), g = G[0], cnt = J.cnt;
     c.innerHTML = ""; var t = el("div", "t");
-    t.appendChild(el("span", "k", "다음 단계")); var b = el("b"); b.appendChild(el("span", "num", "1")); b.appendChild(document.createTextNode(" PIAPIA 제안")); t.appendChild(b);
+    t.appendChild(el("span", "k", "다음 단계")); var b = el("b"); b.appendChild(el("span", "num", "1")); b.appendChild(document.createTextNode(" SenPIA 제안")); t.appendChild(b);
     t.appendChild(el("span", "d", g.n ? "제안 " + fmtN(g.n) + "개 — 차이 있음 이상 " + fmtN(cnt[4] + cnt[3]) + "개 중 갈래마다 상위 " + REC_FAM + "개 · 자동 선별 결과를 먼저 확인"
       : "제안된 ITEM 이 없습니다 — 2단계부터 직접 봅니다"));
     c.appendChild(t);
-    var go = el("button", "go", "PIAPIA 제안 보기 →"); go.type = "button"; c.appendChild(go);
+    var go = el("button", "go", "SenPIA 제안 보기 →"); go.type = "button"; c.appendChild(go);
   }
   function drawRails() { drawFlow(); }
 
@@ -507,7 +507,7 @@
     var ic = sumCard("sg-sitem", "대표 유의차 ITEM", "");
     if (top.length) {
       var rows = top.map(function (k, n) {
-        var b = el("button", "sg-sname", KEYS[k]); b.type = "button"; b.title = KEYS[k] + " — PIAPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(k); });
+        var b = el("button", "sg-sname", KEYS[k]); b.type = "button"; b.title = KEYS[k] + " — SenPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(k); });
         var w = J.why[k], cv = w ? cval(w, k) : ["–", ""], why = el("span", "sg-swhy"); var wb = el("b"); if (w) cnEl(wb, w, k); wb.appendChild(document.createTextNode(" " + cv[0])); why.appendChild(wb); why.title = w ? say(w, k, true) : "";
         var vb = vbadge(J.vd[k]); vb.style.color = "var(" + VI[J.vd[k]].v + ")";
         var no = el("span", n < ne ? "sg-sno c" : "sg-sno", String(n + 1)); if (n < ne) no.title = "오른쪽 차트 " + (n + 1);
@@ -522,11 +522,11 @@
         if (ne) trs.forEach(function (tr, n) { if (n >= ne && tr.getBoundingClientRect().bottom > lim + .5) tr.hidden = true; else shown++; });
         else shown = trs.length;
         trs.forEach(function (tr, n) { if (n >= shown) tr.hidden = true; });
-        sub.textContent = "PIAPIA 제안 상위 " + shown + (shown < top.length ? " / " + top.length : "");
+        sub.textContent = "SenPIA 제안 상위 " + shown + (shown < top.length ? " / " + top.length : "");
       };
       if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(fit); }).observe(r2);
       requestAnimationFrame(fit);
-    } else ic.appendChild(el("div", "sg-sempty", "PIAPIA 가 제안한 ITEM 이 없습니다."));
+    } else ic.appendChild(el("div", "sg-sempty", "SenPIA 가 제안한 ITEM 이 없습니다."));
     r2.appendChild(ic);
     if (ne) { var cg = el("div", "sg-scharts"); top.slice(0, ne).forEach(function (k, n) { cg.appendChild(sumEcdf(k, n + 1)); }); r2.appendChild(cg); }
     box.appendChild(r2);
@@ -538,7 +538,7 @@
   /* ================= Sweet Tile 제안(2026-12-11, 요약 시트 3줄) =================
      지도 = gA 슬롯 배치(값 색 없음) + 타일 구분선. 사용자가 기준 타일 1개를 누르고 EEE · FFF · EEE_diff · FFF_diff 를 넣으면
      최적 타일 ①(+ 후보 ② ③)을 지도에 표시하고 그 타일의 EEE · FFF 를 보여줌.
-     위험 = PIAPIA 제안 ITEM 의 튀는 슬롯(분석 시트 맵의 점과 같은 정의, a1Calc mark) + 지도 가장자리 바깥.
+     위험 = SenPIA 제안 ITEM 의 튀는 슬롯(분석 시트 맵의 점과 같은 정의, a1Calc mark) + 지도 가장자리 바깥.
      타일 점수 = 그 타일 슬롯 중 가장 가까운 위험까지 거리(슬롯 단위)의 최솟값(= 마진) 큰 순 → 같으면 타일 안 σ 합 평균(gA − gB 평활 차, |Z|) 낮은 순.
      EEE = EEE + (오른쪽으로 타일 칸 수) × EEE_diff · FFF = FFF + (위쪽으로 타일 칸 수) × FFF_diff. 타일 칸 = shot 격자(피치 = 가장 큰 타일 폭) */
   var SWT = null, SWQ = null, SWKEY = null, SW_MAPW = 280, SW_SUB = 5, SW_TIE = .15;   // 지도 최대 폭(px) · 최적점 칸 나눔 수 · 같은 높이로 볼 거리 차(슬롯)
@@ -695,7 +695,7 @@
     c.appendChild(bx); if (ok && m.caption) c.appendChild(el("div", "sg-scap", m.caption)); return c;
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안", "PIAPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, 이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다");
+    var c = sumCard("sg-sweet", "Sweet Tile 제안", "SenPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, 이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다");
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
     mw.appendChild(cv);
@@ -754,7 +754,7 @@
   }
   function J0vd(k) { return level(L0).vd[k]; }
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
-    if (level(L0).rec[k]) return false;                         // 제안 ITEM = 1단계(PIAPIA 제안 · Check +) — 2 · 3 단계는 제안 밖만
+    if (level(L0).rec[k]) return false;                         // 제안 ITEM = 1단계(SenPIA 제안 · Check +) — 2 · 3 단계는 제안 밖만
     if (MUST && (st.sc === "rest" && NREST ? MUST[k] : !MUST[k])) return false;
     return st.rf !== "todo" || stOf(k) === "pending";
   }
@@ -768,18 +768,18 @@
     var na = $('.rk-navbtn[data-page="sec-analysis"]'); if (na) na.click();
     if (from === "sig") arrive(); else { var ar = $("#sg-arrive"); if (ar) ar.hidden = true; }
   }
-  function arrive() {                                           // PIAPIA 제안 → 분석: 한 줄 안내(8초 · ✕)
+  function arrive() {                                           // SenPIA 제안 → 분석: 한 줄 안내(8초 · ✕)
     var a = $("#sg-arrive"); if (!a) return;
     var G = stages(), g = G[curStage("an")];
     a.textContent = ""; a.appendChild(ico("out"));
-    a.appendChild(el("span", null, "PIAPIA 제안에서 넘어왔습니다 · " + (g.id === "all" ? "" : g.lab.replace(" 분석", "") + " ") + (st.rf === "todo" ? "미검토 " + fmtN(g.left) + "개부터" : fmtN(g.n - g.ps) + "개를") + " 보여 드려요"));
+    a.appendChild(el("span", null, "SenPIA 제안에서 넘어왔습니다 · " + (g.id === "all" ? "" : g.lab.replace(" 분석", "") + " ") + (st.rf === "todo" ? "미검토 " + fmtN(g.left) + "개부터" : fmtN(g.n - g.ps) + "개를") + " 보여 드려요"));
     var x = el("button", "x", "✕"); x.type = "button"; x.title = "닫기"; x.setAttribute("aria-label", "안내 닫기"); x.addEventListener("click", function () { a.hidden = true; }); a.appendChild(x);
     a.hidden = false; clearTimeout(arrive.tm); arrive.tm = setTimeout(function () { a.hidden = true; }, 8000);
   }
   function endCard() {                                          // 추천 목록 끝: 다음 단계 안내(추천은 기본 CHECK 라 완료 조건 없음 — 늘 보임)
     var G = stages(); if (!G[0].n) return null;
     var g = G[1], c = el("div", "sg-endcard"); c.appendChild(ico(g.ico));
-    var t = el("div", "t"); t.appendChild(el("b", null, "다음: 2 " + g.lab)); t.appendChild(el("span", null, MUST ? "제안 확인을 마쳤으면, 제안되지 않은 T ITEM 을 직접 봅니다" : "제안 확인을 마쳤으면, 제안되지 않은 ITEM 을 USERPIA 분석에서 직접 봅니다")); c.appendChild(t);
+    var t = el("div", "t"); t.appendChild(el("b", null, "다음: 2 " + g.lab)); t.appendChild(el("span", null, MUST ? "제안 확인을 마쳤으면, 제안되지 않은 T ITEM 을 직접 봅니다" : "제안 확인을 마쳤으면, 제안되지 않은 ITEM 을 USER 분석에서 직접 봅니다")); c.appendChild(t);
     var b = el("button", "go", (MUST ? "T 미검토 " : "미검토 ") + fmtN(g.left) + "개 보기 →"); b.type = "button"; b.addEventListener("click", function () { goStage(g.id, "sig"); }); c.appendChild(b);
     return c;
   }
@@ -929,7 +929,7 @@
     var n = sorted.length; if (!n) return NaN; var pos = p * (n - 1), lo = Math.floor(pos), hi = Math.min(lo + 1, n - 1), w = pos - lo;
     return sorted[lo] * (1 - w) + sorted[hi] * w;
   }
-  /* 차이 맵 — PIAPIA 판정 카드(A1)와 분석 시트 B DIFF 맵이 함께 쓰는 한 곳의 계산:
+  /* 차이 맵 — SenPIA 판정 카드(A1)와 분석 시트 B DIFF 맵이 함께 쓰는 한 곳의 계산:
      같은 슬롯 짝 d = gA − gB(gA 행 기준) → 중앙값 ± K_TAIL × σq(사분위 σ) 밖은 잘라서 → 주변 h×h(sig.js window) 평균(창 안 유효 칸 max(3, ⌊h²/4⌋) 이상) ÷ sw(σ).
      색 = −1σ ~ +1σ 7단계(dbin → 색 변수 --sg-d0…6). y = 행 값(결측 NaN), g · sx · sy = frame, pair = 같은 슬롯 짝 행(없음 −1) */
   function dsmooth(i, y, g, sx, sy, pair) {
@@ -1170,7 +1170,7 @@
 
   /* ================= [분석에서 보기] ================= */
   var DEST = {                                                  // 판정 → 그 ITEM 이 있는 시트(이동 버튼 · 알림)
-    pending: { page: "sec-analysis", lab: "USERPIA 분석", cls: "go-an", ico: "chart" },
+    pending: { page: "sec-analysis", lab: "USER 분석", cls: "go-an", ico: "chart" },
     check: { page: "sec-check", lab: "Check +", cls: "go-check", ico: "flag" },
     pass: { page: "sec-pass", lab: "Pass +", cls: "go-pass", ico: "check" } };
   function openSheet(i) {
@@ -1255,7 +1255,7 @@
       var a = el("div", "sg-arrive"); a.id = "sg-arrive"; a.setAttribute("role", "status"); a.hidden = true; bar.appendChild(a);
       an.insertBefore(bar, dr);
     })();
-    ["sec-analysis", "sec-check", "sec-pass"].forEach(function (id) {   // 분석 · Check + · Pass + 머리 = PIAPIA 제안과 같은 줄(이름 + 아이콘 · ITEM 수 · gA vs gB, 2026-12-10)
+    ["sec-analysis", "sec-check", "sec-pass"].forEach(function (id) {   // 분석 · Check + · Pass + 머리 = SenPIA 제안과 같은 줄(이름 + 아이콘 · ITEM 수 · gA vs gB, 2026-12-10)
       var sec = document.getElementById(id), nb = $('.rk-navbtn[data-page="' + id + '"]'); if (!sec || $(".sg-hd", sec)) return;
       var hd = el("div", "ph sg-hd"), h = el("h2", null, sec.dataset.title || ""); h.setAttribute("aria-hidden", "true");   // 읽기 머리글은 기존 숨김 h2 가 맡음
       var ic = nb && $("svg.ico", nb); if (ic) { var c = ic.cloneNode(true); c.setAttribute("class", "sgchip"); c.removeAttribute("id"); h.appendChild(c); }
@@ -1272,7 +1272,7 @@
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
       cap.appendChild(el("span", null, "지도 · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
-      cap.appendChild(el("b", null, "① PIAPIA 제안"));
+      cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
       var r = el("div", "sg-flow sg-rail"); r.id = "sg-rail-sum"; r.setAttribute("role", "group"); r.setAttribute("aria-label", "단계: 0 요약 → 1 제안 → 2 " + (MUST ? "T 분석 → 3 그 외" : "분석")); bar.appendChild(r);
@@ -1302,17 +1302,17 @@
     var side = document.getElementById("rk-side"); if (!side || $(".sg-sidechip", side)) return;
     var c = el("button", "sg-sidechip" + (ok ? " ok" : " bad")); c.type = "button";
     c.appendChild(ico("sheet")); c.appendChild(el("span", "n", "sig.js")); c.appendChild(el("i", "d"));
-    c.title = ok ? "선별 결과(sig.js) — 지금 데이터와 짝 맞음 · 누르면 PIAPIA 제안" : msg;
+    c.title = ok ? "선별 결과(sig.js) — 지금 데이터와 짝 맞음 · 누르면 SenPIA 제안" : msg;
     c.setAttribute("aria-label", c.title);
     c.addEventListener("click", function () { var b = $('.rk-navbtn[data-page="sec-sig"]'); if (b) b.click(); });
     var anchor = document.getElementById("rk-diag"); (anchor && anchor.parentNode || side).insertBefore(c, anchor || null);   // 폭 진단이 [⚙ 더보기] 안으로 옮겨졌으면 그 옆
   }
   var start = RK.start;
-  function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: PIAPIA 제안 → USERPIA 분석(기존 body.html 은 그대로 "분석")
+  function renameSheets() {                                     // 선별 결과가 있을 때 짝 이름: SenPIA 제안 → USER 분석(기존 body.html 은 그대로 "분석")
     var sec = document.getElementById("sec-analysis"), nb = $('.rk-navbtn[data-page="sec-analysis"]');
-    if (sec) sec.dataset.title = "USERPIA 분석";
-    if (nb) { var ic = $("svg.ico", nb); if (ic) ic.innerHTML = '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.8 6.5-5.8 1.2 0 2.3.3 3.2.8"/><circle cx="17" cy="15.5" r="3"/><path d="M19.2 17.7L21.5 20"/>';   // 사람 + 돋보기 = 사용자가 직접 분석(PIAPIA 제안 = 반짝임)
-      var lb = $(".lbl", nb); if (lb) lb.textContent = "USERPIA 분석"; nb.title = "USERPIA 분석 (PIAPIA가 제안하지 않은 ITEM 을 직접 판정)"; }
+    if (sec) sec.dataset.title = "USER 분석";
+    if (nb) { var ic = $("svg.ico", nb); if (ic) ic.innerHTML = '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.8 6.5-5.8 1.2 0 2.3.3 3.2.8"/><circle cx="17" cy="15.5" r="3"/><path d="M19.2 17.7L21.5 20"/>';   // 사람 + 돋보기 = 사용자가 직접 분석(SenPIA 제안 = 반짝임)
+      var lb = $(".lbl", nb); if (lb) lb.textContent = "USER 분석"; nb.title = "USER 분석 (SenPIA가 제안하지 않은 ITEM 을 직접 판정)"; }
   }
   RK.start = function () {
     if (RK.sig) try { renameSheets(); } catch (e) { }
