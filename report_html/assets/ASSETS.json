@@ -1,20 +1,20 @@
 {
  "format": 1,
- "app": "2026.12.11+9a8ce06c",
+ "app": "2026.12.13+f2334b66",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
   "head.html": "34b09c2851d60114b899895b16444b083b03eee12e2ff4d39dc389e99d9b47ac",
-  "app.css": "bcc4283075d4642a0bd3170144c327a5c9f05638e241e3f08cc8bb66e5afcabf",
-  "body.html": "676ae6b35254066675d5e865f74c374264b1a798388f0818eb407f1780ff747c",
+  "app.css": "0fb892207691f4dedf6623886a8a0049a161cb92a62d6b4b2421c09d61a21c7d",
+  "body.html": "1e343483ad0214072ff41c14ad14f59101524e9226161563438f7d37296d39be",
   "shell.js": "179a6a379c4f4905778623772091b979dd2680b12caa302a71f12bdbcfca7378",
-  "widedash.js": "ce64c14ce4fc212fd8fd8913645bbddfef2eccf99698ae31f590d65f9be753b9",
+  "widedash.js": "58df46e452607c8f9b42a54fffdc497ec8961432d4608d0dc58ab80495ed95d8",
   "tables.js": "9c9405f76525dd388c2a0e79bda67f529f1a6a06fef33bfc9060af156ce5c5b9",
   "dynpages.css": "f6c31353ae895e3becceb45e96eb714941112cb3df5a61f0c108c18b1ce34a12",
   "dynpages.js": "6b8b1038176d9e2173997d3c02966560c341f36492aaad4ebb13f8f02f520c84",
-  "sigscreen.html": "8b2d6775300d2897201799fa4fffe2d330274431f2fa2e0a5324d7d26e549e34",
-  "sigscreen.css": "0a72100d9214d2217e081fdd6518942c93f094fab67d46c9959e90997d38ff07",
-  "sigscreen.js": "32a0038ef407518b677ba8f67e4c27bd020525a972dc29b3d3d1e69fa8cb5899"
+  "sigscreen.html": "7e36fde8290bcedc388a3ba303562e484fd7f7dc04c14b87da1158c2ac5d6101",
+  "sigscreen.css": "b2208ae8c10b3e601ec19ee7fa481cf20da6632929ee4a724956f1a0fa4f2188",
+  "sigscreen.js": "fa2f9ba01cc5f105adff98f8bdd7db9c58d0ad6235e5136f7b46764c464af468"
  },
  "slots": [
   "created",

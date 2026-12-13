@@ -5,7 +5,7 @@
 만드는 것:
     data/sig.js     리포트용 선별 결과(window.SG_SCREEN, schema sig-1 — 계약은 report_html/INTEGRATION.md).
                     판정은 민감도 3단계(엄격 ×1.6 · 표준 ×1 · 민감 ×0.6) 모두 여기서 계산해 넣는다(리포트에는 판정 규칙이 없다).
-                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "PIAPIA 제안"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
+                    리포트를 다시 만들면 분석 시트 바로 앞에 시트 "SenPIA 제안"가 들어간다. 데이터를 다시 만들면 이 도구도 다시 돌린다.
 --default-check 를 주면 data 폴더의 manifest.js 도 고친다:
     표준 민감도에서 제안(강함 + 유의 중 갈래 — 이름 앞 3토큰 — 마다 유의차 큰 순 상위 3개)인 ITEM 을 status0 = "check" 로 기록한다. status0 은 리포트의 빌드 초기 판정이라
     대시보드는 브라우저에 저장된 판정이 없는 ITEM 을 CHECK 로 보여 준다(분석 · Check + · 요약 개수). 엔지니어가 바꾼 판정이 항상 우선.
@@ -329,7 +329,7 @@ def sig1(M, R, keys, levels, factor, pairs, window, fr=None):
 
 
 def rec_of(out):
-    """제안(= 리포트 'PIAPIA 제안' · 기본 CHECK) ITEM 번호. 판정 ≥ 유의 중 갈래마다 유의차 큰 순 상위 REC_FAM 개.
+    """제안(= 리포트 'SenPIA 제안' · 기본 CHECK) ITEM 번호. 판정 ≥ 유의 중 갈래마다 유의차 큰 순 상위 REC_FAM 개.
     순서 = 판정 → 확실한 최소 배수(lo/T 최대) → 추정 배수(|e|/T 최대) → 이름 → 번호. sig.js 에 쓴 값(반올림 뒤)으로 계산해 리포트와 똑같이 고른다."""
     lv = next(L for L in out["levels"] if L["id"] == out["level0"]); T = lv["T"]; st = out["state"][out["level0"]]; nc = len(COMP)
     keys_n = out["n"]; rows = []
@@ -483,7 +483,7 @@ def read_frank(path, M, keys):
 
 def main():
     global LEVEL0
-    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 'PIAPIA 제안' 시트용)")
+    ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 'SenPIA 제안' 시트용)")
     ap.add_argument("data"); ap.add_argument("--truth", help="생성 샘플의 정답표(truth.csv) — 혼동표를 출력")
     ap.add_argument("--window", type=int, default=0, help="패턴 평활 창(홀수). 기본 = 타일 크기")
     ap.add_argument("--level0", choices=[lid for lid, _, _ in LEVELS], default=LEVEL0,
@@ -554,7 +554,7 @@ def main():
     if a.truth:
         T = {r["key"]: r for r in csv.DictReader(open(a.truth, encoding="utf-8"))}
     out = sig1(M, R, keys, levels, factor, int(len(ia)), h, fr)
-    if scope is not None:                                       # 판정 범위 = 필수 ITEM(리포트: 범위 밖 = '판정 안 함', PIAPIA 제안 시트에서 빠짐)
+    if scope is not None:                                       # 판정 범위 = 필수 ITEM(리포트: 범위 밖 = '판정 안 함', SenPIA 제안 시트에서 빠짐)
         out["scope"] = dict(kind="must", n=int(scope.sum()), inn="".join("1" if b else "0" for b in scope))   # levels[].cnt 는 state 그대로(범위 밖 = 0 에 셈) — 리포트가 범위 안만 다시 셈
     rec_i = pick_rec(out, keys, must)
     print(f"제안: 강함 + 유의 {int(((v == '강함') | (v == '유의')).sum())}개 중 갈래마다 상위 {REC_FAM}개 = {len(rec_i)}개"
@@ -569,7 +569,7 @@ def main():
         else:
             print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
     p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", out)
-    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 'PIAPIA 제안' 시트가 들어감")
+    print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 'SenPIA 제안' 시트가 들어감")
     if T:
         tt = np.array([T[k]["tier"] or "none" for k in keys]); VS = ("강함", "유의", "경계", "없음", "불가")
         print("\n정답표와 비교(행 = 심은 세기, 열 = 판정)\n" + f"{'':8s}{'n':>6s}" + "".join(f"{x:>6s}" for x in VS))

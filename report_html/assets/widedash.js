@@ -14,7 +14,7 @@
   /* 선별 결과(sig.js → sigscreen.js 가 시작 전에 만든 RK.sig, ITEM 모드만): 있으면 패턴차 대신 유의차(판정 · 순서)를 쓴다. 없으면 모두 지금 식.
      SL = 표준 단계 결과(vd 판정 0–4 · best · est · ord · pos · rank) */
   var SIG = ONEP && RK.sig && RK.sig.n === NM ? RK.sig : null, SL = SIG ? SIG.level(SIG.L0) : null;
-  var SG_CHIP = '<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg>';   // PIAPIA 아이콘(칩, 변마다 다리 3개, 가운데 R · G · B 세 줄) — 트리의 추천 수 앞
+  var SG_CHIP = '<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg>';   // SenPIA 아이콘(칩, 변마다 다리 3개, 가운데 R · G · B 세 줄) — 트리의 추천 수 앞
   function sigIc(v) { return '<span class="sg-ic" style="color:var(' + SIG.VI[v].v + ')" aria-hidden="true">' + SIG.VI[v].ic + "</span>"; }
   function pLab(p, sep) { return ONEP ? "" : M.partitions[p].id + (sep || ""); }   // 문구용 partition 이름(ITEM 모드면 빈 문자열)
   var esc = RK.esc;
@@ -433,8 +433,8 @@
     if (dstate.scale === "quantile") { var ed = this.qEdges(k, v); return function (r) { var x = vals[r]; if (isNaN(x)) return null; var b = 0; while (b < 9 && x >= ed[b]) b++; return lutAt(LS, b / 9); }; }
     return function (r) { var x = vals[r]; return isNaN(x) ? null : lutAt(LS, (x - m.dlo) / ((m.dhi - m.dlo) || 1)); };
   };
-  /* 선별 결과가 있으면 B DIFF 맵 = PIAPIA 차이 맵과 같은 그림(SIG.dsmooth 한 곳의 계산: 튀는 값을 자른 뒤 주변 h×h 평균 ÷σ, −1σ ~ +1σ 7단계, 색 변수 --sg-d0…6).
-     값 = 원값(맵 표시 · 색 스케일 옵션은 gA · gB 맵에만). 제외 슬롯은 지금처럼 칸만 비움(평균에는 들어감 — PIAPIA 판정과 같은 값) */
+  /* 선별 결과가 있으면 B DIFF 맵 = SenPIA 차이 맵과 같은 그림(SIG.dsmooth 한 곳의 계산: 튀는 값을 자른 뒤 주변 h×h 평균 ÷σ, −1σ ~ +1σ 7단계, 색 변수 --sg-d0…6).
+     값 = 원값(맵 표시 · 색 스케일 옵션은 gA · gB 맵에만). 제외 슬롯은 지금처럼 칸만 비움(평균에는 들어감 — SenPIA 판정과 같은 값) */
   ValueModel.prototype.sigZ = function (k, v) { var data = this.deps.data, frameIndex = this.deps.frameIndex; var F = data.F, PAIR = frameIndex.PAIR;   // 행 → 주변 평균 차이(σ), gA 행 자리만
     var key = "z" + k, h = this.c.get(key); if (h) return h;
     var y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = deq(v[r], k);
@@ -1031,8 +1031,8 @@
   CardTemplate.OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
   CardTemplate.DTAG = '<span class="dtag">DIFF</span>';
   CardTemplate.SGDSC = SIG ? '<div class="sgdsc" title="' + esc("차이 ÷ σ · 7단계 (−1σ 아래 · +1σ 위 = 끝 색)") + '"><span>' + esc(GR[1]) + ' 높음 −1σ</span><span class="sgdleg" aria-hidden="true">' +
-    [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음)
-  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 · B 의 X - Item · M - Item · Item Dist.";
+    [0, 1, 2, 3, 4, 5, 6].map(function (n) { return '<i style="background:var(--sg-d' + n + ')"></i>'; }).join("") + "</span><span>+1σ " + esc(GR[0]) + " 높음</span></div>" : "";   // 선별 결과: B DIFF 맵 아래 색 눈금(SenPIA 차이 맵과 같음)
+  CardTemplate.AF_TIP = "auto-filter: 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김 (σ = P5~P95 안 점들의 표준편차) · 적용 = A 서머리 미니 · B 의 X - Item · M - Item · Dist.";
   CardTemplate.JUDGE_TIP = " — 눌러서 변경 · 단축키 1 PENDING / 2 CHECK / 3 PASS · Z 되돌리기";   // 판정 배지 title 끝(카드 · 리스트 공통)
   CardTemplate.cv = function (kind, k, p, g, full, tab) { return '<canvas data-kind="' + kind + '" data-mk="' + k + '" data-p="' + p + '"' + (g !== undefined ? ' data-g="' + g + '"' : "") + ' data-full="' + (full ? 1 : 0) + '"' + (tab ? ' data-tab="' + tab + '"' : "") + "></canvas>"; };
   CardTemplate.figA = function (cap, canvas) { return "<figure><figcaption>" + cap + "</figcaption>" + canvas + "</figure>"; };
@@ -1042,7 +1042,7 @@
       (ONEP ? '<b class="ik" title="' + esc(mm.key) + '">' + esc(mm.key) + "</b>" : "<b>" + esc(M.partitions[p].id) + "</b><span class=\"mk\">" + esc(mm.key) + "</span>") +   // ITEM 모드: 머리 = ITEM 이름
       '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button>" +   // A·B 카드 모두 판정 변경 가능
       self.tags(k, p, isA) +
-      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="PIAPIA 근거 보기 (B 패널 판정 탭)" aria-label="PIAPIA 근거 보기">' + SIG.VI[4].ic + "</button>" : "") +   // 2026-12-09: 글자 '판정' → 신호 막대 아이콘(판정 버튼과 헷갈림)   // 선별 결과: A → B 판정 카드
+      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="SenPIA 근거 보기 (B 패널 판정 탭)" aria-label="SenPIA 근거 보기">' + SIG.VI[4].ic + "</button>" : "") +   // 2026-12-09: 글자 '판정' → 신호 막대 아이콘(판정 버튼과 헷갈림)   // 선별 결과: A → B 판정 카드
       (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
       '<button type="button" class="dl" tabindex="-1" aria-label="그림 복사" title="그림 복사 (클립보드, PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
@@ -1056,7 +1056,7 @@
     return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) +
       (dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, false) + "</figure>" : CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false))) + "</div>" +
       '<div class="pcol">' + CardTemplate.figA("X - Item", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('M - Item <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
-      CardTemplate.figA("Item Dist.", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
+      CardTemplate.figA("Dist.", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
       '<div class="mtr"></div>'; };
   CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · " + (SIG ? (SL.vd[k] ? "기준 대비 <b>" + SIG.times(SL.best[k], 1) + "</b>" : "판정 불가") : "패턴차 <b>" + fmt(mm.score) + "</b>"); };
   CardTemplate.prototype.dzCap = function (k, t) { if (SIG) return ""; var self = this; var z = (M.metrics[k].rk || [])[t === "sc2" ? 1 : 0]; return typeof z === "number" ? " · 패턴차 " + fmt(z) : ""; };
@@ -1232,7 +1232,7 @@
   ];
   ViewRegistry.filterOf = function (spec, status) {
     if (spec.only) return function (k) { return status.of(k) === spec.only; };
-    if (spec.hides) return function (k) { return status.of(k) !== spec.hides && (!RK.viewScope || RK.viewScope(k)); };   // RK.viewScope = PIAPIA 제안 의 보기 범위(필수 · 미검토, 없으면 그대로)
+    if (spec.hides) return function (k) { return status.of(k) !== spec.hides && (!RK.viewScope || RK.viewScope(k)); };   // RK.viewScope = SenPIA 제안 의 보기 범위(필수 · 미검토, 없으면 그대로)
     return null;
   };
   ViewRegistry.prototype.get = function (page) { return this.m[page] || null; };
@@ -1249,11 +1249,11 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Item Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "PIAPIA 판정" }] : []);
+  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "SenPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
-    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = PIAPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
+    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = SenPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
       " 평균 ÷ σ · 보라 = " + GR[1] + " 높음, 주황 = " + GR[0] + " 높음 · −1σ ~ +1σ 7단계") + '">' + s + "</span>"; };
   TabBar.prototype.legend = function (V) { var dstate = this.deps.store.data;                                   // B 그리드 탭: 색 스케일 범례 + diff 범례 + 맵 표시 + 결측
     var L = V.el("d-legend"); if (!L) return;
@@ -1290,7 +1290,7 @@
     exg: { tip: "글로벌 제외 — 모든 metric·partition 에서 같은 (slot_x, slot_y) 제외", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5"/><path d="M6 12l6 6M12 12l-6 6"/>' }
   };
   PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
-  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B 의 X - Item · M - Item · Item Dist. 에 함께 적용(그리드 맵은 무관)";
+  PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 자동 맞춤 · A 서머리 미니와 B 의 X - Item · M - Item · Dist. 에 함께 적용(그리드 맵은 무관)";
   PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
     var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
     return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
@@ -1593,8 +1593,8 @@
   JudgeShortcut.isUndo = function (e) { return e.code === "KeyZ" && !e.shiftKey && !e.altKey; };   // Z · Ctrl+Z · Cmd+Z
   JudgeShortcut.MSG = {
     stay: function (name, s) { return name + ": " + StatusStore.LABEL[s] + " · Z 되돌리기"; },
-    move: function (name, s, k) { var inSig = s === "pending" && k != null && RK.sig && RK.sig.rec && RK.sig.rec(k);   // 제안 ITEM 의 PENDING = 분석 시트 아님(PIAPIA 제안 목록에 남음, 2026-12-10)
-      return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : s === "check" ? " → Check + 로 이동" : inSig ? " → PIAPIA 제안 목록에 남음" : " → " + (($("#sec-analysis") || {}).dataset || {}).title + "으로 이동") + " · Z 되돌리기"; },
+    move: function (name, s, k) { var inSig = s === "pending" && k != null && RK.sig && RK.sig.rec && RK.sig.rec(k);   // 제안 ITEM 의 PENDING = 분석 시트 아님(SenPIA 제안 목록에 남음, 2026-12-10)
+      return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : s === "check" ? " → Check + 로 이동" : inSig ? " → SenPIA 제안 목록에 남음" : " → " + (($("#sec-analysis") || {}).dataset || {}).title + "으로 이동") + " · Z 되돌리기"; },
     undo: function (name, s) { return "되돌림: " + name + " → " + StatusStore.LABEL[s]; }
   };
   JudgeShortcut.prototype.handle = function (e, el) { var status = this.deps.status, history = this.deps.history, cursor = this.deps.cursor, toast = this.deps.toast, views = this.deps.views;
@@ -2161,7 +2161,7 @@
       '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff 맵이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
       '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
       '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
-      '<div class="tlegend" title="' + esc((SIG ? "n = PIAPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
+      '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
         : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
         " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
         (SIG ? SG_CHIP + "제안 수" : "점수") + " · 맵 · 막대 = 상위 10% 평균 diff</div>" +
@@ -2237,7 +2237,7 @@
       '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff 맵이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
       '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
-      (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="PIAPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
+      (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
         : '<b class="ts" title="카드 점수 상위 10% 평균' + (s.exact ? "" : " (데이터 준비 전: metric 점수로 임시 계산)") + '">' + fmt(s.score < 0 ? NaN : s.score) + (s.exact ? "" : "*") + "</b>") +
       '<canvas class="tmap" data-path="' + esc(n.path) + '" aria-hidden="true"' + thumbs.attr("tmap") + "></canvas>" +
       '<canvas class="tdiff" data-path="' + esc(n.path) + '" role="img" aria-label="상위 10% ITEM 평균 diff (기준 = 대조군 gB)"' + thumbs.attr("tdiff") + "></canvas>" +
@@ -2295,7 +2295,7 @@
     var cx = this.scoreCtx(), s = brief.stats.of(n, cx);
     cr.hidden = false;
     cr.innerHTML = '<span class="lbl">노드</span>' + brief.tree.chain(n).map(function (x, i) { return (i ? '<span class="sep">›</span>' : "") + '<button type="button" data-crumb="' + esc(x.path) + '"' + (x === n ? ' aria-current="true"' : "") + ">" + esc(x.name) + "</button>"; }).join("") +
-      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="PIAPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
+      '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
       '<button type="button" class="clr" data-crumb="">← 전체</button>';
   };
   TreeView.prototype.bind = function () { var store = this.deps.store, dstate = this.deps.store.data, brief = this.deps.brief, nav = this.deps.nav;

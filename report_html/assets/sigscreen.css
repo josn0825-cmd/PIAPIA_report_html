@@ -1,9 +1,9 @@
-/* sigscreen.css — 시트 "PIAPIA 제안"(유의차 자동 선별). sig.js 가 있을 때만 html 에 들어간다. 셀렉터는 .sg-page · .sg- 접두로 한정(대시보드에서도 쓰는 .sg-ic · .sg-vb · .sg-meter 와 .wcard .sgv · .sgb 는 범위 밖).
+/* sigscreen.css — 시트 "SenPIA 제안"(유의차 자동 선별). sig.js 가 있을 때만 html 에 들어간다. 셀렉터는 .sg-page · .sg- 접두로 한정(대시보드에서도 쓰는 .sg-ic · .sg-vb · .sg-meter 와 .wcard .sgv · .sgb 는 범위 밖).
    판정 색(한 색상 순서쌍, 블록 바탕 #faf9f5 / #262624 에서 검사 통과): 강함 = 진하게(라이트) · 밝게(다크), 유의 = 그 반대 쪽 한 단계.
    경계 = 호박색(2026-12-09, 시안 — 한 번 볼 만한 것), 없음 · 불가 = 회색. 판정은 늘 아이콘 + 글자로도 보인다(색만으로 구분하지 않음). */
 :root { --sg-v4: #a8321f; --sg-v3: #e0844a; --sg-v2: #c98a1e; --sg-v1: #9c9a92; --sg-v0: #9c9a92; }
 [data-theme="dark"] { --sg-v4: #f2987a; --sg-v3: #b9583a; --sg-v2: #e2b55c; --sg-v1: #84827a; --sg-v0: #84827a; }
-/* 차이 맵 7단계(−1σ ~ +1σ, 보라 = gB 높음 · 주황 = gA 높음) — PIAPIA 차이 맵 · 분석 시트 B DIFF 맵 · 그 범례가 함께 씀 */
+/* 차이 맵 7단계(−1σ ~ +1σ, 보라 = gB 높음 · 주황 = gA 높음) — SenPIA 차이 맵 · 분석 시트 B DIFF 맵 · 그 범례가 함께 씀 */
 :root { --sg-d0: #5e3c99; --sg-d1: #8e7cc3; --sg-d2: #cdc5e4; --sg-d3: #f7f7f7; --sg-d4: #fdd49e; --sg-d5: #fdae61; --sg-d6: #e66101; }
 [data-theme="dark"] { --sg-d0: #b9a6ec; --sg-d1: #8a76c6; --sg-d2: #5a4c80; --sg-d3: #3a3a37; --sg-d4: #84501f; --sg-d5: #cc7a30; --sg-d6: #ffa85e; }
 
@@ -170,7 +170,7 @@
 .sgb .sgb-m .f { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sgb .sgb-m .mwrap { padding-right: 10px; }
 .lrow .lsc .sg-ic { margin-right: 3px; }
-/* PIAPIA 아이콘(칩) + 추천 수: 간략 트리 숫자 칸 · B 경로 표시 · 범례. 추천 1개 이상 = 행 강조색(.trow.hot), 0 = 옅게 */
+/* SenPIA 아이콘(칩) + 추천 수: 간략 트리 숫자 칸 · B 경로 표시 · 범례. 추천 1개 이상 = 행 강조색(.trow.hot), 0 = 옅게 */
 .sgchip { display: inline-block; width: 14px; height: 14px; vertical-align: -3px; margin-right: 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .sgchip .r, .sgchip .g, .sgchip .b { stroke: none; }   /* 칩 가운데 = R · G · B 세 줄(테두리 · 다리는 글자색) */
 .sgchip .r { fill: #e53935; } .sgchip .g { fill: #43a047; } .sgchip .b { fill: #1e88e5; }
@@ -192,7 +192,7 @@
   border: 1px solid var(--line); border-radius: var(--radius-xs); cursor: pointer; }
 .wcard .nm .sgj:hover { color: var(--fg); border-color: var(--accent); background: var(--accent-soft); }
 .wcard .nm .sgj + .dl { margin-left: 0; }
-/* 분석 시트 B DIFF 맵 아래 색 눈금(PIAPIA 차이 맵과 같음): 셋째 열 아래 한 줄 — 세 맵 크기는 그대로 */
+/* 분석 시트 B DIFF 맵 아래 색 눈금(SenPIA 차이 맵과 같음): 셋째 열 아래 한 줄 — 세 맵 크기는 그대로 */
 .wcard .gpair.sgd { grid-template-rows: minmax(0, 1fr) auto; }
 .wcard .gpair.sgd > figure { grid-row: 1; }
 .wcard .sgdsc { grid-row: 2; grid-column: 3; display: flex; align-items: center; justify-content: center; gap: 5px; height: 14px; margin-top: -4px;
@@ -509,7 +509,7 @@
 .sg-page .sg-fprog .pl { gap: 8px; }
 
 /* ===== 2026-12-09 단계 줄(두 시트 공통): 1 추천 검토 → 2 필수 분석 → 3 그 외 | 참고 Check + · Pass +
-   PIAPIA 제안(#sg-flow) · 분석 시트(#sg-anbar) 머리에 같은 모양 — 지금 단계만 펼침, 다음 단계 칸 = 그 자리 버튼 ===== */
+   SenPIA 제안(#sg-flow) · 분석 시트(#sg-anbar) 머리에 같은 모양 — 지금 단계만 펼침, 다음 단계 칸 = 그 자리 버튼 ===== */
 .sg-anbar { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
 .sg-rail, .sg-page .sg-flow.sg-rail { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-md, 12px); }
 .sg-page .sg-flow.sg-rail { margin: 2px 0 12px; }
@@ -550,12 +550,12 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-anbar .sg-fgob .sg-ico { width: 15px; height: 15px; }
 .sg-anbar .sg-fgob .sg-ico:first-child { color: var(--warn); } .sg-anbar .sg-fgob.pass .sg-ico:first-child { color: var(--ok); }
 .sg-anbar .sg-fgob .sg-ico:last-child { width: 13px; height: 13px; color: var(--muted); }
-/* 도착 안내(PIAPIA 제안 → 분석) */
+/* 도착 안내(SenPIA 제안 → 분석) */
 .sg-arrive { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); font-size: 13px; }
 .sg-arrive[hidden] { display: none; }
 .sg-arrive .sg-ico { width: 15px; height: 15px; color: var(--accent); flex: none; }
 .sg-arrive .x { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; }
-/* ★ = PIAPIA 추천(분석 시트 카드 판정 줄) */
+/* ★ = SenPIA 추천(분석 시트 카드 판정 줄) */
 .sg-star { display: inline-flex; align-items: center; color: var(--accent); margin-right: 2px; }
 .sg-star .sg-ico { width: 13px; height: 13px; fill: currentColor; }
 .sg-row .nm .sg-mt { display: inline-block; margin-left: 6px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; font-weight: 800; line-height: 14px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); vertical-align: 1px; }
@@ -603,7 +603,7 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-nextcard .go { border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
 .sg-nextcard .go:hover { filter: brightness(1.06); }
 
-/* 2026-12-10 요약 시트 머리: 0단계 안내 한 줄 + 같은 단계 줄(0 요약 = 지금 → 1 PIAPIA 제안 = 다음, 채운 버튼) */
+/* 2026-12-10 요약 시트 머리: 0단계 안내 한 줄 + 같은 단계 줄(0 요약 = 지금 → 1 SenPIA 제안 = 다음, 채운 버튼) */
 .sg-sumbar { margin: 2px 0 12px; }
 .sg-railcap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); padding: 0 2px; }
 .sg-railcap .k { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-right: 4px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
@@ -674,7 +674,7 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
   margin-left: 5px; padding: 0 6px; line-height: 17px; border-radius: 999px; background: var(--bg-hover, var(--panel)); border: 1px solid var(--line);
   color: var(--muted); font-size: 11px; font-weight: 500; font-family: var(--font-mono, ui-monospace, monospace); }
 
-/* 2026-12-10 PIAPIA 제안 목록: 검토 열 = 누르는 판정 버튼(▾) + 고르기 칸(PENDING · CHECK · PASS, 단축키 표시) */
+/* 2026-12-10 SenPIA 제안 목록: 검토 열 = 누르는 판정 버튼(▾) + 고르기 칸(PENDING · CHECK · PASS, 단축키 표시) */
 .sg-page .sg-lcols, .sg-page .sg-row { grid-template-columns: 12px minmax(0, 1fr) 92px 120px 78px; }
 .sg-page .sg-row .st .badge, .sg-page .sg-row .st .badge.none { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 74px; height: 24px; padding: 0 4px 0 8px;
   font: inherit; font-size: 10px; font-weight: 700; letter-spacing: .02em; cursor: pointer; transition: filter .12s, box-shadow .12s; }
@@ -691,7 +691,7 @@ button.sg-rst:hover { background: var(--bg-hover, var(--panel)); }
 .sg-pk .lb { flex: 1; }
 .sg-pk .kk { font-style: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 16px; }
 
-/* 2026-12-10 분석 · Check + · Pass + 머리 = PIAPIA 제안과 같은 줄(이름 + 아이콘 · ITEM 수 · gA vs gB) */
+/* 2026-12-10 분석 · Check + · Pass + 머리 = SenPIA 제안과 같은 줄(이름 + 아이콘 · ITEM 수 · gA vs gB) */
 .sg-hd { flex-wrap: wrap; flex: none; }
 .sg-hd h2 .sgchip { width: 16px; height: 16px; margin-left: 5px; vertical-align: -2px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sg-hd .sg-meta.sg-mpills { display: inline-flex; gap: 6px; flex-wrap: wrap; margin: 0; }

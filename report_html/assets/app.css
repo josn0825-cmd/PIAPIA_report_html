@@ -523,7 +523,7 @@ figure.diff figcaption { color: var(--fg) !important; font-weight: 700; }
 .rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-analysis"]) + li > .rk-navbtn[data-page="sec-check"]::before,
 .rk-shell:not([data-side="rail"]) .rk-navlist > li:has(> .rk-navbtn[data-page="sec-check"]) + li > .rk-navbtn[data-page="sec-pass"]::before { top: -4px; height: calc(50% + 4px); }
 .rk-shell:not([data-side="rail"]) .rk-navlist > li.rk-subnav { position: relative; }   /* 분석 하위(메뉴만 옮김, shell.js PageNav.subSheets) */
-/* 사이드바 머리: PIAPIA 로고 블록(리포트 id 는 그 아래 작게) */
+/* 사이드바 머리: SenPIA 로고 블록(리포트 id 는 그 아래 작게) */
 .rk-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .rk-brand-ic { width: 26px; height: 26px; flex: none; }
 .rk-brand-ic rect { fill: var(--accent); }
@@ -676,7 +676,7 @@ button.badge[data-st]:focus-visible { outline: none; box-shadow: 0 0 0 2px var(-
 .rk-more .rk-morepop .rk-btn .lbl { display: inline !important; }
 .rk-more .rk-morepop .rk-diag { margin: 0; }
 .rk-side-tools { position: relative; }
-/* 사이드바 USERPIA 분석 알약 = 남은 일 */
+/* 사이드바 USER 분석 알약 = 남은 일 */
 .rk-navbtn .rk-npill.todo { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .aview .asub[hidden] { display: none; }
 .rk-shell .rk-side-tools .rk-more .rk-morepop .rk-btn .lbl { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: inline; font-size: 12.5px; }
