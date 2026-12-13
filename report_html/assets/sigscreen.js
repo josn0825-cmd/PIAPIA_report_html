@@ -605,6 +605,12 @@
     return { cx: cx, cy: cy, ax: ax, ay: ay, ru: Math.sqrt(r2) + .35 / Math.max(ax, ay) };
   }
   function swBlk(L, px, py) { return { fx: (px - L.ox) / L.px - .5, fy: (py - L.oy) / L.py - .5 }; }   // 셀 단위 점 → 소수 타일 칸(타일 중심 = 정수)
+  function swDefRef(L) {                                       // 기본 기준 타일: 타일 칸 중심이 원판 중심에 가장 가까운 타일 — 같으면(타일 수 짝수) 위쪽 → 오른쪽
+    if (!L.list.length) return -1; var ci = L.circ || (L.circ = swCirc(L)), best = null, bd = Infinity;
+    L.list.forEach(function (o) { var tx = L.ox + (o.bx + .5) * L.px, ty = L.oy + (o.by + .5) * L.py, d = (tx - ci.cx) * (tx - ci.cx) + (ty - ci.cy) * (ty - ci.cy);
+      if (d < bd - 1e-6 || (Math.abs(d - bd) <= 1e-6 && (o.by < best.by || (o.by === best.by && o.bx > best.bx)))) { bd = Math.min(bd, d); best = o; } });
+    return best ? best.code : -1;
+  }
   function swNum(v) { var x = parseFloat(v); return isFinite(x) ? x : null; }
   function swVals(o) {                                         // 기준 타일 · 입력 → 그 타일의 EEE · FFF (입력이 덜 차면 null)
     var r = SWT.T[SWQ.ref], E = swNum(SWQ.E), F = swNum(SWQ.F), dE = swNum(SWQ.dE), dF = swNum(SWQ.dF);
@@ -641,6 +647,7 @@
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
     var halo = css("--card") || "#fff", rc0 = ref ? [(L.ox + (ref.bx + .5) * L.px) * cw, (L.oy + (ref.by + .5) * L.py) * ch] : null;   // 기준 = 그 타일 칸의 중심
     if (rc0) { g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rc0[0], rc0[1]); g.fillStyle = cRef; g.fillText("기준", rc0[0], rc0[1]); }
+    if (ref) cv.setAttribute("aria-label", GA + " 슬롯 배치 · 기준 타일 " + ref.name + (SWQ.auto ? "(기본 = 원판 중심)" : "") + " — 눌러서 기준 타일 바꾸기");
     if (B) { var p1 = [B.x * cw, B.y * ch];
       if (rc0) { var dx = p1[0] - rc0[0], dy = p1[1] - rc0[1], dl = Math.sqrt(dx * dx + dy * dy);   // 기준 → ★ 화살표(어느 쪽으로 얼마나)
         if (dl > cs * 1.2) { var ux = dx / dl, uy = dy / dl, ah = Math.max(6, cs * .7), s0 = Math.min(dl * .35, cs * 1.3), s1 = Math.min(dl * .3, cs * .9), ax = p1[0] - ux * s1, ay = p1[1] - uy * s1;
@@ -654,7 +661,7 @@
     if (!L.list.length) { msg.textContent = "타일 정보가 없습니다"; return; }
     if (!L.ready) { msg.textContent = "계산 중… " + L.done + " / " + L.tot; return; }
     if (!ref) { msg.textContent = "지도에서 기준 타일을 누르세요"; return; }
-    if (!vals) { msg.textContent = "값을 모두 넣으세요"; return; }
+    if (!vals) { msg.textContent = (SWQ.auto ? "기준 = 가운데 타일(바꾸려면 지도에서 누르기) · " : "") + "값을 모두 넣으세요"; return; }
     msg.hidden = true;
     var fb = swBlk(L, B.x, B.y), bv = swVals(fb), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
     var dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
@@ -707,12 +714,13 @@
     side.appendChild(form); side.appendChild(msg);
     body.appendChild(mw); body.appendChild(side); body.appendChild(el("div", "sg-swres")); c.appendChild(body);   // 결과 표 = 입력 아래(좁은 화면은 지도 · 입력 아래 전체 폭)
     cv.addEventListener("click", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch);
-      if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; swSave(); swDraw(c); });
+      if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; SWQ.auto = false; swSave(); swDraw(c); });
     cv.addEventListener("mousemove", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
       cv.title = o ? "타일 " + o.name + " · slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯" : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
     var started = false;
     function start() { if (started) return; started = true;
-      a1Rows(items.length ? items[0] : 0).then(function (R) { SWT = swLayout(R); if (SWQ.ref >= 0 && !SWT.T[SWQ.ref]) SWQ.ref = -1; swDraw(c); swGather(items, c); })
+      a1Rows(items.length ? items[0] : 0).then(function (R) { SWT = swLayout(R); if (SWQ.ref >= 0 && !SWT.T[SWQ.ref]) SWQ.ref = -1;
+        if (SWQ.ref < 0) { SWQ.ref = swDefRef(SWT); SWQ.auto = SWQ.ref >= 0; }   /* 기본 기준 타일 = 원판 중심에 가장 가까운 타일(2026-12-13) */ swDraw(c); swGather(items, c); })
         .catch(function (e) { msg.textContent = "지도를 그리지 못했습니다: " + (e && e.message || e); }); }
     if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }); io.observe(c); } else start();
     if (window.ResizeObserver) new ResizeObserver(function () { if (SWT) requestAnimationFrame(function () { swDraw(c); }); }).observe(mw);
