@@ -695,9 +695,13 @@
       var n = c.match(/\d+(\.\d+)?/g); return n ? n.slice(0, 3).map(Number) : [200, 200, 200]; }
     var A = rgb(a), B = rgb(b); return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
   }
+  var SQ_ZOOM = 1.08;                                           // 이미지 칸: 칸 비율과 다른 이미지를 최대 8% 더 키움(잘리는 가장자리 = 긴 쪽 양끝 약 3.7% — 보통 원판 이미지의 여백 안 · 원본은 눌러서 새 탭)
   function sideImg(m) {                                        // Sweet Tile 왼쪽 정사각 이미지 칸(summary.js side_img = {src, title?, alt?, caption?}, 2026-12-11). 없으면 빈 자리 안내
     var ok = m && typeof m.src === "string" && m.src, c = sumCard("sg-sside", ok && m.title ? m.title : "이미지"), bx = el(ok ? "a" : "div", "sg-sqimg" + (ok ? "" : " empty"));
-    if (ok) { bx.href = m.src; bx.target = "_blank"; bx.rel = "noopener"; bx.title = (m.title || "이미지") + " — 새 탭에서 원본"; var im = el("img"); im.src = m.src; im.alt = m.alt || m.title || ""; im.loading = "lazy"; bx.appendChild(im); }
+    if (ok) { bx.href = m.src; bx.target = "_blank"; bx.rel = "noopener"; bx.title = (m.title || "이미지") + " — 새 탭에서 원본"; var im = el("img"); im.alt = m.alt || m.title || ""; im.loading = "lazy";
+      im.onload = function () { var bw = bx.clientWidth, bh = bx.clientHeight, a = im.naturalWidth / (im.naturalHeight || 1); if (!bw || !bh || !(a > 0)) return;   /* 2026-12-14: 칸을 최대한 채우되 과하지 않게 = 다 보이는 크기(contain)에서 칸을 꽉 채우는 크기(cover)까지 키우되 최대 SQ_ZOOM 배 */
+        var r = bw / bh, z = Math.min(a > r ? a / r : r / a, SQ_ZOOM); im.style.transform = z > 1.001 ? "scale(" + z.toFixed(3) + ")" : ""; };
+      im.src = m.src; bx.appendChild(im); }
     else bx.appendChild(el("span", null, "이미지 연결 위치 · summary.js side_img"));
     c.appendChild(bx); if (ok && m.caption) c.appendChild(el("div", "sg-scap", m.caption)); return c;
   }
