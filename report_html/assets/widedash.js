@@ -424,7 +424,7 @@
   ValueModel.prototype.tileN = function (r) { var data = this.deps.data; var F = data.F; if (!HAS_T || F.t[r] === NULL16) return 0; var c = 0, P = M.partitions[F.p[r]]; for (var i = F.g[r] ? P.gs : P.r0; i < (F.g[r] ? P.r1 : P.gs); i++) if (F.t[i] === F.t[r]) c++; return c; };
   ValueModel.prototype.mode = function (k, v) { var dstate = this.deps.store.data, b = dstate.mode === "tile" && HAS_T ? this.tile(k, v) : this.raw(k, v), af = this.afMask(k, v); if (!af) return b;   // auto-filter 켬 = 범위 밖 슬롯은 결측(빗금)
     var key = "f" + k + dstate.mode + this.afSfx(k), h = this.c.get(key); if (h) return h; var o = Float32Array.from(b); for (var r = 0; r < o.length; r++) if (af[r]) o[r] = NaN; return this.c.set(key, o); };
-  ValueModel.prototype.afMask = function (k, v) { var dstate = this.deps.store.data; return dstate.af && this.deps.autoFilter ? this.deps.autoFilter.mask(k, v) : null; };   // 2026-12-14
+  ValueModel.prototype.afMask = function (k, v) { var dstate = this.deps.store.data; return v && dstate.af && this.deps.autoFilter ? this.deps.autoFilter.mask(k, v) : null; };   // v 없음(묶음 아직 안 풀림) = null   // 2026-12-14
   ValueModel.prototype.afSfx = function (k) { var dstate = this.deps.store.data; return dstate.af && this.deps.autoFilter ? "|a" + this.deps.excl.ver(k) : ""; };
   ValueModel.prototype.dom = function (k, v) { var m = M.metrics[k], af = v ? this.afMask(k, v) : null; if (!af) return [m.dlo, m.dhi];   // 고정 색 범위: 끔 = 빌드 때 p1~p99 · 켬 = 범위 밖 점을 뺀 원값 p1~p99(모든 partition 공통)
     var key = "L" + k + this.afSfx(k), h = this.c.get(key); if (h) return h; var raw = this.raw(k, v), a = [];
