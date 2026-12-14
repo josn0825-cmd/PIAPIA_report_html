@@ -374,6 +374,7 @@
     var tot = { check: 0, pass: 0 };
     for (var i = 0; i < NM; i++) {
       var s = stOf(i); if (s !== "pending") tot[s]++;
+      if (noVerdict(i)) continue;                               // 판정 불가 = 단계 개수에서도 뺌(분석 시트에 안 보임)
       var rc = !!J.rec[i], hit = [rc, !rc && (MUST ? !!MUST[i] : true), !rc && MUST ? !MUST[i] : false];   // 2 · 3 = 제안 밖(2026-12-10: 1 과 겹치지 않게 — 필수 목록이 없으면 2 = 제안 외 전체)
       for (var n = 0; n < o.length; n++) if (hit[n]) { o[n].n++; if (s === "check") o[n].ck++; else if (s === "pass") o[n].ps++; }
     }
@@ -765,7 +766,9 @@
     return c;
   }
   function J0vd(k) { return level(L0).vd[k]; }
+  function noVerdict(k) { return inScope(k) && !level(L0).vd[k]; }   // 판정 불가(데이터 부족 · 상수) — 2026-12-14: USER 분석 시트에서 카드째 뺌
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
+    if (noVerdict(k)) return false;
     if (level(L0).rec[k]) return false;                         // 제안 ITEM = 1단계(SenPIA 제안 · Check +) — 2 · 3 단계는 제안 밖만
     if (MUST && (st.sc === "rest" && NREST ? MUST[k] : !MUST[k])) return false;
     return st.rf !== "todo" || stOf(k) === "pending";
@@ -1292,7 +1295,10 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
-    RK.viewScope = scopeOk; rescope(); RK.analysisPill = anPillVal;
+    RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
+      var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
+      return n ? " · 판정 불가 " + fmtN(n) + "개 제외" : ""; };
+    rescope(); RK.analysisPill = anPillVal;
     var J0 = level(L0), badge = $(".rk-navbtn .sg-ckn"); if (badge) badge.textContent = String(J0.nrec);
     var made = S.made ? String(S.made).replace("T", " ").slice(0, 16) : "", meta = $("#sg-meta");
     meta.textContent = ""; meta.classList.add("sg-mpills");
