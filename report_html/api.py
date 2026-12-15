@@ -18,6 +18,7 @@ from .sigscreen import SigAnalyzer, SigRenderer
 from .template import SlotFiller
 from .validation import CheckContext, PagesStage, SigStage, SrcResolvesRule, Validator
 from .writer import AtomicWriter
+from .xlimg import XlImageSidecar
 
 
 @dataclass(frozen=True)
@@ -50,8 +51,15 @@ class ReportHtmlBuilder:
         meta = self.meta_factory.create(folder.manifest(), folder.files().manifest)
         plan = self.plan_factory.create(folder, out.parent)
         self.writer.write(out, self.composer.compose(meta, plan, pages.model, sig.model), overwrite)
+        xl = self._xlimg(folder.root, out.parent) if sig.model is not None else []   # Excel 추출용 이미지 곁파일(2026-12-15)
         return BuildResult(out, meta.report_id, len(plan.chunk_ids),
-                           tuple(meta.warnings) + tuple(pages.warnings) + tuple(sig.warnings))
+                           tuple(meta.warnings) + tuple(pages.warnings) + tuple(sig.warnings) + tuple(xl))
+
+    def _xlimg(self, data_root: Path, out_dir: Path) -> list:
+        try:
+            return XlImageSidecar(self.reader).write(data_root, out_dir)
+        except OSError as e:                                     # 곁파일은 부가 기능 — 못 써도 html 은 그대로
+            return [f"[xlimg-write] Excel 추출용 이미지 곁파일을 쓰지 못함: {e}"]
 
     def _validate(self, folder: DataFolder, out_dir: Path, stage: PagesStage = None, sig: SigStage = None) -> None:
         try:

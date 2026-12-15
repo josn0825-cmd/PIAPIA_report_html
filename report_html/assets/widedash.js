@@ -503,6 +503,7 @@
   var CMP = 0, REF = 1, DRAW_ORDER = [REF, CMP];
   /* 그룹 하나만 보기(2026-12-11): B 큰 차트(S01 · S02 · S03 · 중심 맞춤 비교)의 범례 알약을 누르면 그 ITEM 카드에서만 그 그룹 점 · 선만 그림.
      아무 데나 다시 누르면 모두 보기. 상태 = ITEM 키 → 그룹(한 번에 한 ITEM), 저장하지 않음. 이미지 캐시 키에 들어감 */
+  var XLSEQ = 0;                                              // Excel 추출 집계 범위 번호(트리 집계 캐시 키가 겹치지 않게)
   var SOLO = { s: {}, of: function (k) { var g = this.s[k]; return g === undefined ? -1 : g; }, any: function () { return Object.keys(this.s).length > 0; } };
   function soloOn(cv) { return cv && cv.dataset && cv.dataset.full === "1" ? SOLO.of(+cv.dataset.mk) : -1; }   // 이 캔버스에 걸린 그룹(-1 = 모두)
   function soloFit(fit, so) { if (!fit || so < 0) return fit; var o = []; o[so] = fit[so]; return o; }
@@ -1380,11 +1381,16 @@
   function CardDownloader(draw, deps) { this.deps = deps; this.draw = draw; }
   CardDownloader.PAD = 16; CardDownloader.RAD = 12; CardDownloader.MAT = "#ffffff";   // 복사 그림 액자: 바깥 여백(px) · 카드 모서리 · 여백 색(투명이면 일부 앱에서 검게 붙음)
   function rrect(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }          // draw(cv) = 캔버스 즉시 그리기(cv._dpr 배율)
-  CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data, theme = this.deps.theme;
+  /* compose(el, S) = 카드 그림(액자 포함) 캔버스만 만듦 — 클립보드 복사(save)와 Excel 추출(2026-12-15)이 함께 씀. S = 배율(기본 2) */
+  CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data;
+    var out = this.compose(el); if (!out) return;
+    this.deliver(el, out, dstate);
+  };
+  CardDownloader.prototype.compose = function (el, S0) { var theme = this.deps.theme;
     var draw = this.draw;
-    var cvs = $$("canvas", el); if (!cvs.length) return;
-    cvs.forEach(function (c) { c._dpr = 2; draw(c); });   // 2배·캐시 안 씀
-    var R = el.getBoundingClientRect(), S = 2, PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
+    var cvs = $$("canvas", el); if (!cvs.length) return null;
+    var S = S0 || 2; cvs.forEach(function (c) { c._dpr = S; draw(c); });   // S 배·캐시 안 씀
+    var R = el.getBoundingClientRect(), PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
     var g = out.getContext("2d"); g.scale(S, S);
     g.fillStyle = CardDownloader.MAT; g.fillRect(0, 0, R.width + 2 * PAD, R.height + 2 * PAD);   // 액자(2026-12-11): 흰 여백 · 옅은 그림자 · 둥근 카드 · 1px 테두리
     g.translate(PAD, PAD); rrect(g, 0, 0, R.width, R.height, RAD);
@@ -1432,6 +1438,9 @@
     });
     g.restore(); rrect(g, .5, .5, R.width - 1, R.height - 1, RAD); g.strokeStyle = theme.css("--line"); g.lineWidth = 1; g.stroke();   // 테두리는 내용 위에
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
+    return out;
+  };
+  CardDownloader.prototype.deliver = function (el, out, dstate) {
     var code = +el.dataset.code, name = (pLab(code % NP, "_") + M.metrics[(code / NP) | 0].key + "_" + (el.dataset.pane === "a" ? "A" : "B_" + dstate.tab)).replace(/[\\/:*?"<>|\s]+/g, "_") + ".png";
     var btn = el.querySelector("button.dl");                    // 2026-12-09: 클립보드에 PNG 복사(사용자 결정 — 모듈에 직접). 안 되는 환경이면 파일로 저장
     function mark(ok) { if (!btn) return; btn.classList.add(ok ? "done" : "fail"); btn.innerHTML = ok ? CardTemplate.OK : CardTemplate.DL; btn.title = ok ? "복사됨" : "복사하지 못해 파일로 저장함";
@@ -2667,6 +2676,36 @@
         var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
         return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
       showKeys: function () { help.open(); },
+      /* Excel 추출(2026-12-15, sigscreen.js xlExport 가 부름) — 화면 밖에서 카드 · 묶음 그림을 만듦. 화면 상태 · 캐시는 건드리지 않음 */
+      xl: {
+        load: function (ks) {                                     // ITEM 들의 값 묶음을 모두 받아 둠 → Promise
+          return data.loadFrame().then(function () { var ps = []; ks.forEach(function (k) { if (!data.metric(k)) { var pr = data.pend[bundleOf(k)]; if (pr && ps.indexOf(pr) < 0) ps.push(pr); } }); return Promise.all(ps); });
+        },
+        card: function (k, w, S) {                                // A 서머리 카드 그림(액자 포함) → 캔버스. w = 카드 CSS 폭
+          var W = w || 460, H = ACardGeom.height(W), host = document.createElement("div");
+          host.style.cssText = "position:fixed;left:-30000px;top:0;width:" + W + "px;height:" + H + "px;overflow:hidden;pointer-events:none";
+          var el = document.createElement("article"); el.className = "wcard wa"; el.dataset.pane = "a"; el.dataset.code = k * NP; el.style.cssText = "top:0;left:0;width:" + W + "px;height:" + H + "px";
+          host.appendChild(el); document.body.appendChild(host);
+          try { cardFill.fill(el); return downloader.compose(el, S || 2); } finally { host.remove(); }
+        },
+        tree: function (ks, tag) {                               // ks 가 든 묶음(가지) 행 — 트리 순서(위 → 아래). 잎(ITEM 하나)은 빼고 묶음만
+          var set = new Uint8Array(NM); ks.forEach(function (k) { set[k] = 1; }); XLSEQ++;
+          var cx = { id: "xl|" + tag + "|" + XLSEQ, mid: "xl|" + tag + "|" + XLSEQ, pf: "", only: "", m: function (k) { return !!set[k]; }, p: function () { return true; } };
+          var rows = [], order = [];
+          (function walk(n) {
+            var c = 0; for (var i = 0; i < n.items.length; i++) if (set[n.items[i]]) c++; if (!c) return;
+            if (n.parent && n.children.length) { var st = brief.stats.of(n, cx), ps = 0, ck = 0; n.items.forEach(function (k) { if (!set[k]) return; var s = status.of(k); if (s === "pass") ps++; else if (s === "check") ck++; });
+              rows.push({ path: n.path, name: n.name, depth: n.depth, n: c, rec: st.rec || 0, chk: ck, pass: ps, vmax: st.vmax || 0, rep: st.worst >= 0 ? st.worst : -1, node: n, st: st }); }
+            n.own.forEach(function (k) { if (set[k]) order.push(k); });
+            n.children.forEach(walk);
+          })(brief.tree.root);
+          return { rows: rows, order: order };
+        },
+        diff: function (row, w, h) {                             // 묶음 DIFF 막대 썸네일 → 캔버스(값 묶음은 load 로 미리)
+          var cv = document.createElement("canvas"); cv._w = w || 160; cv._h = h || 36;
+          brief.ndiff.draw(cv, brief.ndiff.of(row.node, row.st, "")); return cv;
+        }
+      },
       rescope: function () {                                   // 분석 시트 보기 범위(RK.viewScope)가 바뀜 — 고른 묶음에 새 범위 ITEM 이 없으면 묶음 선택을 풂(빈 목록 방지, 2026-12-11)
         var nd = dstate.node && brief.tree.get(dstate.node), V0 = views.get("sec-analysis");
         if (nd && V0 && V0.filter && !nd.items.some(function (k) { return V0.filter(k); })) { store.set({ node: "" }); return; }   // node 변경 = 재구성(Refresher)
