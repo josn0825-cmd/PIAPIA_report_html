@@ -26,9 +26,9 @@
             <label>항목 검색<input type="search" id="dq" placeholder="검색"></label>
             <label>partition<select id="dpart"></select></label>
             <label title="M - Item 의 x축">구분인자<select id="dfac"></select></label>
-            <label>맵 표시<select id="dmode">
+            <label>Map 표시<select id="dmode">
               <option value="raw">원값</option><option value="tile">타일 중앙값</option></select></label>
-            <label>맵 색 스케일<select id="dscale">
+            <label>Map 색 스케일<select id="dscale">
               <option value="clamp">고정 p1–p99</option><option value="quantile">분위 10단계</option><option value="z">표준화 z</option></select></label>
             <label class="opt-chk"><input type="checkbox" id="ddmap"> diff map</label>
             <label class="opt-chk"><input type="checkbox" id="ddplot"> diff plot</label>
@@ -48,6 +48,7 @@
       </ul>
     </nav>
 
+    <button type="button" class="rk-btn rk-xlbtn" id="rk-xl" hidden title="Excel 추출 — 요약 · Map + 고른 ITEM 그룹"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l4 5m0-5l-4 5M14 9h3M14 13h3M8 17h9"/></svg><span class="lbl">Excel 추출</span></button>
     <div class="rk-side-tools">
       <button type="button" class="rk-btn" data-global="expand" title="전체 펼치기"><svg class="ico" viewBox="0 0 24 24"><path d="M7 8l5 5 5-5M7 13l5 5 5-5"/></svg><span class="lbl">전체 펼치기</span></button>
       <button type="button" class="rk-btn" data-global="collapse" title="전체 접기"><svg class="ico" viewBox="0 0 24 24"><path d="M7 16l5-5 5 5M7 11l5-5 5 5"/></svg><span class="lbl">전체 접기</span></button>

@@ -503,6 +503,7 @@
   var CMP = 0, REF = 1, DRAW_ORDER = [REF, CMP];
   /* 그룹 하나만 보기(2026-12-11): B 큰 차트(S01 · S02 · S03 · 중심 맞춤 비교)의 범례 알약을 누르면 그 ITEM 카드에서만 그 그룹 점 · 선만 그림.
      아무 데나 다시 누르면 모두 보기. 상태 = ITEM 키 → 그룹(한 번에 한 ITEM), 저장하지 않음. 이미지 캐시 키에 들어감 */
+  var XLSEQ = 0;                                              // Excel 추출 집계 범위 번호(트리 집계 캐시 키가 겹치지 않게)
   var SOLO = { s: {}, of: function (k) { var g = this.s[k]; return g === undefined ? -1 : g; }, any: function () { return Object.keys(this.s).length > 0; } };
   function soloOn(cv) { return cv && cv.dataset && cv.dataset.full === "1" ? SOLO.of(+cv.dataset.mk) : -1; }   // 이 캔버스에 걸린 그룹(-1 = 모두)
   function soloFit(fit, so) { if (!fit || so < 0) return fit; var o = []; o[so] = fit[so]; return o; }
@@ -1266,11 +1267,11 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "SenPIA 판정" }] : []);
+  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB Map (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "SenPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
-    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = SenPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
+    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF Map = SenPIA 차이 Map과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
       " 평균 ÷ σ · 보라 = " + GR[1] + " 높음, 주황 = " + GR[0] + " 높음 · −1σ ~ +1σ 7단계") + '">' + s + "</span>"; };
   TabBar.prototype.legend = function (V) { var dstate = this.deps.store.data;                                   // B 그리드 탭: 색 스케일 범례 + diff 범례 + 맵 표시 + 결측
     var L = V.el("d-legend"); if (!L) return;
@@ -1380,11 +1381,16 @@
   function CardDownloader(draw, deps) { this.deps = deps; this.draw = draw; }
   CardDownloader.PAD = 16; CardDownloader.RAD = 12; CardDownloader.MAT = "#ffffff";   // 복사 그림 액자: 바깥 여백(px) · 카드 모서리 · 여백 색(투명이면 일부 앱에서 검게 붙음)
   function rrect(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }          // draw(cv) = 캔버스 즉시 그리기(cv._dpr 배율)
-  CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data, theme = this.deps.theme;
+  /* compose(el, S) = 카드 그림(액자 포함) 캔버스만 만듦 — 클립보드 복사(save)와 Excel 추출(2026-12-15)이 함께 씀. S = 배율(기본 2) */
+  CardDownloader.prototype.save = function (el) { var dstate = this.deps.store.data;
+    var out = this.compose(el); if (!out) return;
+    this.deliver(el, out, dstate);
+  };
+  CardDownloader.prototype.compose = function (el, S0) { var theme = this.deps.theme;
     var draw = this.draw;
-    var cvs = $$("canvas", el); if (!cvs.length) return;
-    cvs.forEach(function (c) { c._dpr = 2; draw(c); });   // 2배·캐시 안 씀
-    var R = el.getBoundingClientRect(), S = 2, PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
+    var cvs = $$("canvas", el); if (!cvs.length) return null;
+    var S = S0 || 2; cvs.forEach(function (c) { c._dpr = S; draw(c); });   // S 배·캐시 안 씀
+    var R = el.getBoundingClientRect(), PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
     var g = out.getContext("2d"); g.scale(S, S);
     g.fillStyle = CardDownloader.MAT; g.fillRect(0, 0, R.width + 2 * PAD, R.height + 2 * PAD);   // 액자(2026-12-11): 흰 여백 · 옅은 그림자 · 둥근 카드 · 1px 테두리
     g.translate(PAD, PAD); rrect(g, 0, 0, R.width, R.height, RAD);
@@ -1432,6 +1438,9 @@
     });
     g.restore(); rrect(g, .5, .5, R.width - 1, R.height - 1, RAD); g.strokeStyle = theme.css("--line"); g.lineWidth = 1; g.stroke();   // 테두리는 내용 위에
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
+    return out;
+  };
+  CardDownloader.prototype.deliver = function (el, out, dstate) {
     var code = +el.dataset.code, name = (pLab(code % NP, "_") + M.metrics[(code / NP) | 0].key + "_" + (el.dataset.pane === "a" ? "A" : "B_" + dstate.tab)).replace(/[\\/:*?"<>|\s]+/g, "_") + ".png";
     var btn = el.querySelector("button.dl");                    // 2026-12-09: 클립보드에 PNG 복사(사용자 결정 — 모듈에 직접). 안 되는 환경이면 파일로 저장
     function mark(ok) { if (!btn) return; btn.classList.add(ok ? "done" : "fail"); btn.innerHTML = ok ? CardTemplate.OK : CardTemplate.DL; btn.title = ok ? "복사됨" : "복사하지 못해 파일로 저장함";
@@ -1741,7 +1750,7 @@
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
     b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="M - Item 의 x축 (A 카드 M - Item 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
         FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join("") + "</select></label>" : "") +
-      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
+      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="Map 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
     var L = V.el("d-legend"), bh = L.parentNode; bh.insertBefore(b, L.nextSibling);
     var fs = b.querySelector(".ofac select"); if (fs) fs.addEventListener("change", function () { $("#dfac").value = this.value; store.set({ fac: this.value }); });
     // B 머리 두 줄(늘 같은 자리): 1줄 = 탭 · [⊞ 그리드 크기], 2줄 = 보기 칸(탭 전용) · 도구 줄
@@ -2196,13 +2205,13 @@
       '<button type="button" class="chip" data-tf="tfold" title="' + (!SIG ? "점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 노드를 한 줄로 접기"
         : V.spec.only === "pass" ? "제안 ITEM 이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상"
         : "볼 것(CHECK ITEM, 또는 제안인데 PASS 가 아닌 ITEM)이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상") + '">정상 접기</button>' +
-      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff 맵이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
+      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff Map이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
       '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
       '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
-      '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
-        : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
+      '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · Map = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
+        : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
         " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
-        (SIG ? SG_CHIP + "제안 수" : "점수") + " · 맵 · 막대 = 상위 10% 평균 diff</div>" +
+        (SIG ? SG_CHIP + "제안 수" : "점수") + " · Map · 막대 = 상위 10% 평균 diff</div>" +
       '<div class="tree" role="tree" aria-label="ITEM 트리"></div>';
     aBody.parentNode.insertBefore(tb, aBody.nextSibling); this.tree = tb.querySelector(".tree");
     var cr = this.crumb = document.createElement("div"); cr.className = "crumb"; cr.id = V.pre + "crumb"; cr.hidden = true; cr.setAttribute("aria-label", "선택 노드 경로");
@@ -2272,7 +2281,7 @@
     return '<div class="trow' + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
       ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + '">' +
       (n.children.length ? '<button type="button" class="tg" data-tg tabindex="-1" aria-label="' + (open ? "접기" : "펼치기") + '">' + (open ? "▾" : "▸") + "</button>" : '<span class="tg" aria-hidden="true">·</span>') +
-      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff 맵이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
+      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff Map이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
       '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
       (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
@@ -2667,6 +2676,36 @@
         var nodes = [root]; if (t) $$(".trow[data-path]", t).forEach(function (r) { var n = brief.tree.get(r.dataset.path); if (n) nodes.push(n); });
         return brief.stats.audit(nodes, root, brief.scoreCtx(V)); },
       showKeys: function () { help.open(); },
+      /* Excel 추출(2026-12-15, sigscreen.js xlExport 가 부름) — 화면 밖에서 카드 · 묶음 그림을 만듦. 화면 상태 · 캐시는 건드리지 않음 */
+      xl: {
+        load: function (ks) {                                     // ITEM 들의 값 묶음을 모두 받아 둠 → Promise
+          return data.loadFrame().then(function () { var ps = []; ks.forEach(function (k) { if (!data.metric(k)) { var pr = data.pend[bundleOf(k)]; if (pr && ps.indexOf(pr) < 0) ps.push(pr); } }); return Promise.all(ps); });
+        },
+        card: function (k, w, S) {                                // A 서머리 카드 그림(액자 포함) → 캔버스. w = 카드 CSS 폭
+          var W = w || 460, H = ACardGeom.height(W), host = document.createElement("div");
+          host.style.cssText = "position:fixed;left:-30000px;top:0;width:" + W + "px;height:" + H + "px;overflow:hidden;pointer-events:none";
+          var el = document.createElement("article"); el.className = "wcard wa"; el.dataset.pane = "a"; el.dataset.code = k * NP; el.style.cssText = "top:0;left:0;width:" + W + "px;height:" + H + "px";
+          host.appendChild(el); document.body.appendChild(host);
+          try { cardFill.fill(el); return downloader.compose(el, S || 2); } finally { host.remove(); }
+        },
+        tree: function (ks, tag) {                               // ks 가 든 묶음(가지) 행 — 트리 순서(위 → 아래). 잎(ITEM 하나)은 빼고 묶음만
+          var set = new Uint8Array(NM); ks.forEach(function (k) { set[k] = 1; }); XLSEQ++;
+          var cx = { id: "xl|" + tag + "|" + XLSEQ, mid: "xl|" + tag + "|" + XLSEQ, pf: "", only: "", m: function (k) { return !!set[k]; }, p: function () { return true; } };
+          var rows = [], order = [];
+          (function walk(n) {
+            var c = 0; for (var i = 0; i < n.items.length; i++) if (set[n.items[i]]) c++; if (!c) return;
+            if (n.parent && n.children.length) { var st = brief.stats.of(n, cx), ps = 0, ck = 0; n.items.forEach(function (k) { if (!set[k]) return; var s = status.of(k); if (s === "pass") ps++; else if (s === "check") ck++; });
+              rows.push({ path: n.path, name: n.name, depth: n.depth, n: c, rec: st.rec || 0, chk: ck, pass: ps, vmax: st.vmax || 0, rep: st.worst >= 0 ? st.worst : -1, node: n, st: st }); }
+            n.own.forEach(function (k) { if (set[k]) order.push(k); });
+            n.children.forEach(walk);
+          })(brief.tree.root);
+          return { rows: rows, order: order };
+        },
+        diff: function (row, w, h) {                             // 묶음 DIFF 막대 썸네일 → 캔버스(값 묶음은 load 로 미리)
+          var cv = document.createElement("canvas"); cv._w = w || 160; cv._h = h || 36;
+          brief.ndiff.draw(cv, brief.ndiff.of(row.node, row.st, "")); return cv;
+        }
+      },
       rescope: function () {                                   // 분석 시트 보기 범위(RK.viewScope)가 바뀜 — 고른 묶음에 새 범위 ITEM 이 없으면 묶음 선택을 풂(빈 목록 방지, 2026-12-11)
         var nd = dstate.node && brief.tree.get(dstate.node), V0 = views.get("sec-analysis");
         if (nd && V0 && V0.filter && !nd.items.some(function (k) { return V0.filter(k); })) { store.set({ node: "" }); return; }   // node 변경 = 재구성(Refresher)

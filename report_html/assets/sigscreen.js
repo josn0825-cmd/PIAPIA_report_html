@@ -44,7 +44,7 @@
         : '<rect x="' + (r[0] + .5) + '" y="' + (r[1] + .5) + '" width="2" height="' + (r[2] - 1) + '" rx=".8" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>'; }).join("") + "</svg>";
   }
   var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자" };
-  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "맵 모양", F: "인자 기울기" };
+  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "Map 모양", F: "인자 기울기" };
   var PTYPE = { 1: "x 방향 기울기", 2: "y 방향 기울기", 3: "중심–가장자리", 4: "국소·복합 패턴" };
   var STLAB = { pending: "PENDING", check: "CHECK", pass: "PASS" };
   var VF = ["rec", "4", "3", "2", "1", "0", "all"];             // 판정 필터 값(rec = 강함 + 유의)
@@ -175,13 +175,13 @@
       if (c === "L") return GA + " 가 더 " + (e >= 0 ? "높음" : "낮음") + " · " + Math.abs(e).toFixed(1) + "σ";
       if (c === "S") return (e >= 0 ? GA : GB) + " 가 더 퍼짐 · " + fl(Math.exp(Math.abs(e)), 1) + "배";
       if (c === "T") return "튀는 슬롯 " + (e >= 0 ? GA : GB) + " 쪽 많음 (" + Math.round(num(S.cA[i])) + " : " + Math.round(num(S.cB[i])) + ")";
-      if (c === "P") return "맵 모양 다름 · " + (PTYPE[S.ptype[i]] || "패턴");
+      if (c === "P") return "Map 모양 다름 · " + (PTYPE[S.ptype[i]] || "패턴");
       var fs = frOf(i); return (fs ? fs.name : S.factor || "구분인자") + " 기울기 다름 · " + Math.abs(e).toFixed(1) + "σ";
     }
     if (c === "L") return GA + " 가 " + GB + " 보다 전체적으로 " + (e >= 0 ? "높음" : "낮음") + " — " + fmt(Math.abs(num(S.dL[i])), 3) + " (" + Math.abs(e).toFixed(2) + "σ), 슬롯의 " + Math.round(num(S.psup[i]) * 100) + "%에서 " + GA + " > " + GB;
     if (c === "S") return (e >= 0 ? GA : GB) + " 의 산포가 " + (e >= 0 ? GB : GA) + " 의 " + Math.exp(Math.abs(e)).toFixed(2) + "배";
     if (c === "T") return "튀는 슬롯이 " + (e >= 0 ? GA : GB) + " 쪽에 더 많음 — " + GA + " " + Math.round(num(S.cA[i])) + "개 · " + GB + " " + Math.round(num(S.cB[i])) + "개 (" + (Math.abs(e) * 100).toFixed(1) + "%p)";
-    if (c === "P") return "두 그룹의 맵 모양이 다름 — " + (PTYPE[S.ptype[i]] || "패턴") + ", 굴곡 크기 " + e.toFixed(2) + "σ";
+    if (c === "P") return "두 그룹의 Map 모양이 다름 — " + (PTYPE[S.ptype[i]] || "패턴") + ", 굴곡 크기 " + e.toFixed(2) + "σ";
     var f = frOf(i); return (f ? "구분인자 " + f.name : S.factor || "구분인자") + " 에 대한 기울기가 다름 — 인자 범위 전체에서 " + Math.abs(e).toFixed(2) + "σ 벌어짐" + frTxt(f);
   }
   function whyText(i, L) {                                      // 사유 글(수치 있음) — 시트 목록 · ① 도움말
@@ -661,8 +661,8 @@
     var msg = $(".sg-swmsg", box), res = $(".sg-swres", box); res.textContent = ""; msg.hidden = false; SWRW = res.clientWidth;
     if (!L.list.length) { msg.textContent = "타일 정보가 없습니다"; return; }
     if (!L.ready) { msg.textContent = "계산 중… " + L.done + " / " + L.tot; return; }
-    if (!ref) { msg.textContent = "지도에서 기준 타일을 누르세요"; return; }
-    if (!vals) { msg.textContent = (SWQ.auto ? "기준 = 가운데 타일(바꾸려면 지도에서 누르기) · " : "") + "값을 모두 넣으세요"; return; }
+    if (!ref) { msg.textContent = "Map에서 기준 타일을 누르세요"; return; }
+    if (!vals) { msg.textContent = (SWQ.auto ? "기준 = 가운데 타일(바꾸려면 Map에서 누르기) · " : "") + "값을 모두 넣으세요"; return; }
     msg.hidden = true;
     var fb = swBlk(L, B.x, B.y), bv = swVals(fb), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
     var dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
@@ -726,7 +726,7 @@
     function start() { if (started) return; started = true;
       a1Rows(items.length ? items[0] : 0).then(function (R) { SWT = swLayout(R); if (SWQ.ref >= 0 && !SWT.T[SWQ.ref]) SWQ.ref = -1;
         if (SWQ.ref < 0) { SWQ.ref = swDefRef(SWT); SWQ.auto = SWQ.ref >= 0; }   /* 기본 기준 타일 = 원판 중심에 가장 가까운 타일(2026-12-13) */ swDraw(c); swGather(items, c); })
-        .catch(function (e) { msg.textContent = "지도를 그리지 못했습니다: " + (e && e.message || e); }); }
+        .catch(function (e) { msg.textContent = "Map을 그리지 못했습니다: " + (e && e.message || e); }); }
     if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }); io.observe(c); } else start();
     if (window.ResizeObserver) new ResizeObserver(function () { if (SWT) requestAnimationFrame(function () { swDraw(c); }); }).observe(mw);
     return c;
@@ -766,6 +766,337 @@
     return c;
   }
   function J0vd(k) { return level(L0).vd[k]; }
+  /* ================= Excel 추출 (2026-12-15) — 버튼 · 고르기 창 · xlsx 만들기(아래 xlRun) =================
+     기본 시트 = 요약 · 지도. 추가 = ITEM 그룹 4개(SenPIA 제안 · T 분석 대상 · Check + · Pass +) — 그룹마다 시트 1개, 겹치는 ITEM 은 시트마다 넣음.
+     고른 값은 localStorage(SKEY + ":xl") 에 기억 */
+  var XL_G = [{ id: "rec", lab: "SenPIA 제안", tip: "SenPIA 제안 시트의 ITEM" }, { id: "must", lab: "T 분석 대상", tip: "T 분석 단계의 ITEM(제안 · 판정 불가 제외 — 분석 시트와 같음)" },
+    { id: "check", lab: "Check +", tip: "CHECK 판정 ITEM" }, { id: "pass", lab: "Pass +", tip: "PASS 판정 ITEM" }];
+  function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
+  function xlLoad() { try { var v = JSON.parse(localStorage.getItem(SKEY + ":xl") || "null"); if (Array.isArray(v)) return v; } catch (e) { } return ["rec"]; }
+  function xlSave(v) { try { localStorage.setItem(SKEY + ":xl", JSON.stringify(v)); } catch (e) { } }
+  function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); }
+  function xlOpen() {
+    var d = document.getElementById("sg-xl"); if (d) d.remove();
+    d = el("dialog", "sg-xl"); d.id = "sg-xl"; d.setAttribute("aria-labelledby", "sg-xl-h");
+    var f = el("form"); f.method = "dialog"; d.appendChild(f);
+    var h = el("h3", null, "Excel 추출"); h.id = "sg-xl-h"; f.appendChild(h);
+    f.appendChild(el("p", "sg-xl-sub", "늘 들어가는 시트와, 넣을 ITEM 그룹을 고르세요"));
+    var base = el("div", "sg-xl-sec"); base.appendChild(el("div", "sg-xl-h", "기본 시트"));
+    ["요약", "Map"].forEach(function (t) { var r = el("label", "sg-xl-row on fixed"); var c = el("input"); c.type = "checkbox"; c.checked = true; c.disabled = true; r.appendChild(c); r.appendChild(el("span", "nm", t)); r.appendChild(el("span", "ct", "항상")); base.appendChild(r); });
+    f.appendChild(base);
+    var sec = el("div", "sg-xl-sec"), N = xlCounts(), pick = xlLoad(); sec.appendChild(el("div", "sg-xl-h", "ITEM 그룹 (그룹마다 시트 1개)"));
+    var boxes = XL_G.map(function (g) { var n = N[g.id], r = el("label", "sg-xl-row"), c = el("input"); c.type = "checkbox"; c.value = g.id; c.checked = pick.indexOf(g.id) >= 0 && n > 0; c.disabled = !n;
+      r.title = g.tip; r.appendChild(c); r.appendChild(el("span", "nm", g.lab)); r.appendChild(el("span", "ct", fmtN(n) + "개")); if (!n) r.classList.add("off"); sec.appendChild(r); return c; });
+    f.appendChild(sec);
+    var tot = el("p", "sg-xl-tot"); f.appendChild(tot);
+    f.appendChild(el("p", "sg-xl-note", "같은 ITEM 이 여러 그룹에 있으면 그룹 시트마다 넣습니다"));
+    var act = el("div", "sg-xl-act"), cancel = el("button", "sg-xl-btn", "취소"), go = el("button", "sg-xl-btn pri", "추출");
+    cancel.type = "button"; go.type = "button"; act.appendChild(cancel); act.appendChild(go); f.appendChild(act);
+    function upd() { var on = boxes.filter(function (c) { return c.checked; }), n = 0; on.forEach(function (c) { n += N[c.value]; });
+      d.querySelectorAll(".sg-xl-row:not(.fixed)").forEach(function (r) { r.classList.toggle("on", r.querySelector("input").checked); });
+      tot.textContent = "시트 " + (2 + on.length) + "개 · ITEM " + fmtN(n) + "개(중복 포함)"; }
+    boxes.forEach(function (c) { c.addEventListener("change", upd); }); upd();
+    cancel.addEventListener("click", function () { d.close(); });
+    var busy = false;
+    go.addEventListener("click", function () { if (busy) return; var v = boxes.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); xlSave(v);
+      busy = true; go.disabled = cancel.disabled = true; boxes.forEach(function (c) { c.disabled = true; }); go.textContent = "만드는 중"; tot.classList.add("wip");
+      var t0 = Date.now(), prog = function (t) { tot.textContent = t + " · " + Math.round((Date.now() - t0) / 1000) + "초"; };
+      xlRun(v, prog).then(function (o) {
+        var a = document.createElement("a"); a.href = URL.createObjectURL(o.blob); a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
+        tot.textContent = "완료 · " + o.name + " (" + (o.blob.size / 1048576).toFixed(1) + "MB · 그림 " + o.n + "개 · " + Math.round((Date.now() - t0) / 1000) + "초)"; RK.lastXl = o;
+      }, function (e) { tot.textContent = "만들지 못했습니다: " + (e && e.message || e); if (window.console) console.error(e); })
+        .then(function () { busy = false; cancel.disabled = false; cancel.textContent = "닫기"; go.hidden = true; });
+    });
+    d.addEventListener("cancel", function (e) { if (busy) e.preventDefault(); });   // 만드는 중에는 Esc 로 닫지 않음
+    d.addEventListener("close", function () { d.remove(); });
+    document.body.appendChild(d); d.showModal(); go.focus();
+  }
+
+  /* ---------- Excel 추출 2단계(2026-12-15): xlsx 작성기 — 외부 라이브러리 없음(오프라인). zip(deflate-raw · 이미지는 저장만) + OOXML ---------- */
+  var XL_ROW = 20, XL_EMU = 9525;                               // 기본 행 높이(px, 15pt) · px → EMU
+  var XL_CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function xlCrc(u) { var c = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c = XL_CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function xlDeflate(u) { var cs; try { cs = new CompressionStream("deflate-raw"); } catch (e) { return Promise.resolve(null); }
+    return new Response(new Blob([u]).stream().pipeThrough(cs)).arrayBuffer().then(function (b) { return new Uint8Array(b); }, function () { return null; }); }
+  function xlZip(files) {                                       // [{ name, data: Uint8Array, store }] → Blob
+    var te = new TextEncoder();
+    return Promise.all(files.map(function (f) { return (f.store ? Promise.resolve(null) : xlDeflate(f.data)).then(function (z) { var use = z && z.length < f.data.length; return { nm: te.encode(f.name), raw: f.data, body: use ? z : f.data, m: use ? 8 : 0, crc: xlCrc(f.data) }; }); }))
+      .then(function (E) { var parts = [], cen = [], off = 0, csz = 0;
+        E.forEach(function (e) {
+          var h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, e.m, true); h.setUint16(12, 0x21, true);
+          h.setUint32(14, e.crc, true); h.setUint32(18, e.body.length, true); h.setUint32(22, e.raw.length, true); h.setUint16(26, e.nm.length, true); parts.push(h.buffer, e.nm, e.body);
+          var c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, e.m, true); c.setUint16(14, 0x21, true);
+          c.setUint32(16, e.crc, true); c.setUint32(20, e.body.length, true); c.setUint32(24, e.raw.length, true); c.setUint16(28, e.nm.length, true); c.setUint32(42, off, true); cen.push(c.buffer, e.nm);
+          off += 30 + e.nm.length + e.body.length; csz += 46 + e.nm.length; });
+        var end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, E.length, true); end.setUint16(10, E.length, true); end.setUint32(12, csz, true); end.setUint32(16, off, true);
+        return new Blob(parts.concat(cen, [end.buffer]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }); });
+  }
+  function xlEsc(t) { return String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function xlCol(c) { var s = ""; c++; while (c) { var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = (c - 1 - m) / 26; } return s; }
+  function xlRef(r, c) { return xlCol(c) + (r + 1); }
+  function xlSheetRef(name) { return "'" + name.replace(/'/g, "''") + "'"; }
+  /* 시트: cols = 열 폭(px). put(행, 열, 값, 서식) · band(행, 서식) = 그 행 전체 칸에 서식 · pic(행, x px, 그림, 폭, 높이) → 차지한 행 수 · link(행, 열, 시트!칸) */
+  function XSheet(book, name, cols) { this.book = book; this.name = name; this.cols = cols; this.cells = {}; this.ht = {}; this.pics = []; this.links = []; this.filter = null; this.end = 0; }
+  XSheet.prototype.put = function (r, c, v, s) { var R = this.cells[r] || (this.cells[r] = {}); R[c] = { v: v, s: s || 0 }; if (r >= this.end) this.end = r + 1; return this; };
+  XSheet.prototype.band = function (r, s) { var R = this.cells[r] || (this.cells[r] = {}); for (var c = 0; c < this.cols.length; c++) { if (R[c]) R[c].s = s; else R[c] = { v: null, s: s }; } if (r >= this.end) this.end = r + 1; };
+  XSheet.prototype.pic = function (r, x, p, w, h, name) { if (!p) return 0; this.pics.push({ r: r, x: x, p: p, w: Math.round(w), h: Math.round(h), name: name || "" }); var n = Math.ceil(h / XL_ROW); if (r + n > this.end) this.end = r + n; return n; };
+  XSheet.prototype.link = function (r, c, loc) { this.links.push({ r: r, c: c, loc: loc }); };
+  XSheet.prototype.x = function (c) { var a = 0; for (var i = 0; i < c && i < this.cols.length; i++) a += this.cols[i]; return a; };   // 열 c 의 왼쪽 px
+  XSheet.prototype.colAt = function (x) { var c = 0, a = 0; while (c < this.cols.length - 1 && a < x - .5) { a += this.cols[c]; c++; } return c; };   // x 이상에서 시작하는 첫 열(그림 · 이름 칸을 열 왼쪽에 맞춤)
+  XSheet.prototype.anchor = function (x) { var c = 0, a = 0; while (c < this.cols.length - 1 && a + this.cols[c] <= x) { a += this.cols[c]; c++; } return [c, x - a]; };
+  XSheet.prototype.xml = function (drawRid) {
+    var self = this, o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" zoomScale="90" zoomScaleNormal="90"/></sheetViews><sheetFormatPr defaultRowHeight="15" customHeight="1"/><cols>'];
+    this.cols.forEach(function (px, c) { o.push('<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + Math.max(1, (px - 5) / 7).toFixed(2) + '" customWidth="1"/>'); });
+    o.push('</cols><sheetData>');
+    Object.keys(this.cells).map(Number).sort(function (a, b) { return a - b; }).forEach(function (r) {
+      var R = self.cells[r], ht = self.ht[r]; o.push('<row r="' + (r + 1) + '" ht="' + ((ht || XL_ROW) * .75).toFixed(2) + '" customHeight="1">');   // 모든 행 높이 고정 → 그림 위치(행 기준)가 프로그램마다 같게
+      Object.keys(R).map(Number).sort(function (a, b) { return a - b; }).forEach(function (c) { var e = R[c], at = ' r="' + xlRef(r, c) + '"' + (e.s ? ' s="' + e.s + '"' : "");
+        if (e.v == null || e.v === "") o.push('<c' + at + '/>');
+        else if (typeof e.v === "number" && isFinite(e.v)) o.push('<c' + at + '><v>' + e.v + '</v></c>');
+        else o.push('<c' + at + ' t="inlineStr"><is><t xml:space="preserve">' + xlEsc(e.v) + '</t></is></c>'); });
+      o.push('</row>'); });
+    o.push('</sheetData>');
+    if (this.filter) o.push('<autoFilter ref="' + this.filter + '"/>');
+    if (this.links.length) { o.push('<hyperlinks>'); this.links.forEach(function (l) { o.push('<hyperlink ref="' + xlRef(l.r, l.c) + '" location="' + xlEsc(l.loc) + '" display="' + xlEsc(String((self.cells[l.r] || {})[l.c] ? self.cells[l.r][l.c].v : "")) + '"/>'); }); o.push('</hyperlinks>'); }
+    o.push('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>');   // 인쇄 = 가로 A4 · 폭 1쪽
+    if (drawRid) o.push('<drawing r:id="' + drawRid + '"/>');
+    o.push('</worksheet>'); return o.join("");
+  };
+  XSheet.prototype.drawing = function () {                     // 그림 = oneCellAnchor(왼쪽 위 칸 + 크기) · 이름(descr) = ITEM 이름
+    var self = this, o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'], rels = [];
+    this.pics.forEach(function (q, n) { var A = self.anchor(q.x), rid = "rId" + (n + 1), cx = q.w * XL_EMU, cy = q.h * XL_EMU;
+      rels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/' + q.p.file + '"/>');
+      o.push('<xdr:oneCellAnchor><xdr:from><xdr:col>' + A[0] + '</xdr:col><xdr:colOff>' + Math.round(A[1] * XL_EMU) + '</xdr:colOff><xdr:row>' + q.r + '</xdr:row><xdr:rowOff>' + XL_EMU * 2 + '</xdr:rowOff></xdr:from><xdr:ext cx="' + cx + '" cy="' + cy + '"/>' +
+        '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (n + 2) + '" name="' + xlEsc(q.name || "그림 " + (n + 1)) + '" descr="' + xlEsc(q.name) + '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+        '<xdr:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>'); });
+    o.push('</xdr:wsDr>');
+    return { xml: o.join(""), rels: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.join("") + '</Relationships>' };
+  };
+  /* 통합 문서: 서식(styles) · 그림(media) · 시트 */
+  function XBook() { this.sheets = []; this.media = []; this.fmts = {}; this.fmtN = 164;
+    this.XF = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0], [3, 2, 0, 0], [4, 3, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0, 1], [6, 0, 1, 0], [5, 0, 1, 0], [6, 0, 0, 0], [2, 0, 0, 0]];   // [글꼴, 채움, 테두리, 숫자 형식, 줄바꿈]
+    this.S = { title: 1, sub: 2, sec: 3, th: 4, td: 5, tdw: 6, name: 7, link: 8, nm: 9, note: 10 }; }
+  XBook.prototype.sheet = function (name, cols) { var s = new XSheet(this, name, cols); this.sheets.push(s); return s; };
+  XBook.prototype.num = function (fmt) {                        // 숫자 칸 서식(표시 형식 fmt, 테두리)
+    if (!fmt) return this.S.td; var k = "n:" + fmt; if (this.fmts[k]) return this.fmts[k];
+    var id = { "0": 1, "0.00": 2, "#,##0": 3, "#,##0.00": 4, "0%": 9, "0.00%": 10 }[fmt] || (this.custom = this.custom || {}, this.custom[fmt] || (this.custom[fmt] = this.fmtN++));
+    this.XF.push([0, 0, 1, id]); return (this.fmts[k] = this.XF.length - 1); };
+  XBook.prototype.addPic = function (bytes, ext, w, h) { var p = { file: "image" + (this.media.length + 1) + "." + ext, bytes: bytes, ext: ext, w: w, h: h }; this.media.push(p); return p; };
+  XBook.prototype.styles = function () {
+    var font = function (b, sz, col, u) { return '<font>' + (b ? '<b/>' : '') + (u ? '<u/>' : '') + '<sz val="' + sz + '"/>' + (col ? '<color rgb="FF' + col + '"/>' : '<color theme="1"/>') + '<name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>'; };
+    var fonts = [font(0, 10), font(1, 14), font(0, 9, "6B6A64"), font(1, 11, "A4482B"), font(1, 10), font(0, 10, "0563C1", 1), font(1, 10, "1F3D17")];
+    var fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', '<fill><patternFill patternType="solid"><fgColor rgb="FFF6EFE9"/><bgColor indexed="64"/></patternFill></fill>', '<fill><patternFill patternType="solid"><fgColor rgb="FFE9F1E5"/><bgColor indexed="64"/></patternFill></fill>'];
+    var bd = function (c) { return '<' + c + ' style="thin"><color rgb="FFD9D9D9"/></' + c + '>'; };
+    var borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>', '<border>' + bd("left") + bd("right") + bd("top") + bd("bottom") + '<diagonal/></border>'];
+    var nf = this.custom ? Object.keys(this.custom).map(function (f) { return '<numFmt numFmtId="' + this.custom[f] + '" formatCode="' + xlEsc(f) + '"/>'; }, this) : [];
+    var xfs = this.XF.map(function (x) { return '<xf numFmtId="' + x[3] + '" fontId="' + x[0] + '" fillId="' + x[1] + '" borderId="' + x[2] + '" xfId="0"' + (x[3] ? ' applyNumberFormat="1"' : "") + (x[0] ? ' applyFont="1"' : "") + (x[1] ? ' applyFill="1"' : "") + (x[2] ? ' applyBorder="1"' : "") +
+      ' applyAlignment="1"><alignment vertical="' + (x[4] ? "top" : "center") + '"' + (x[4] ? ' wrapText="1"' : "") + '/></xf>'; });
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (nf.length ? '<numFmts count="' + nf.length + '">' + nf.join("") + '</numFmts>' : "") +
+      '<fonts count="' + fonts.length + '">' + fonts.join("") + '</fonts><fills count="' + fills.length + '">' + fills.join("") + '</fills><borders count="' + borders.length + '">' + borders.join("") + '</borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join("") + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  };
+  XBook.prototype.blob = function () {
+    var te = new TextEncoder(), F = [], self = this, S = this.sheets, ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'];
+    var put = function (n, t) { F.push({ name: n, data: te.encode(t) }); }, wbr = [], sh = [], dn = [];
+    S.forEach(function (s, i) { var n = i + 1, d = s.pics.length ? s.drawing() : null;
+      ct.push('<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
+      put("xl/worksheets/sheet" + n + ".xml", s.xml(d ? "rId1" : null));
+      if (d) { ct.push('<Override PartName="/xl/drawings/drawing' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>');
+        put("xl/worksheets/_rels/sheet" + n + ".xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing' + n + '.xml"/></Relationships>');
+        put("xl/drawings/drawing" + n + ".xml", d.xml); put("xl/drawings/_rels/drawing" + n + ".xml.rels", d.rels); }
+      wbr.push('<Relationship Id="rId' + n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + n + '.xml"/>');
+      sh.push('<sheet name="' + xlEsc(s.name) + '" sheetId="' + n + '" r:id="rId' + n + '"/>');
+      if (s.filter) dn.push('<definedName name="_xlnm._FilterDatabase" localSheetId="' + i + '" hidden="1">' + xlEsc(xlSheetRef(s.name) + "!" + s.filter.replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")) + '</definedName>'); });
+    wbr.push('<Relationship Id="rId' + (S.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
+    put("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>' + sh.join("") + '</sheets>' + (dn.length ? '<definedNames>' + dn.join("") + '</definedNames>' : "") + '</workbook>');
+    put("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + wbr.join("") + '</Relationships>');
+    put("xl/styles.xml", this.styles());
+    put("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    ct.push('</Types>'); F.unshift({ name: "[Content_Types].xml", data: te.encode(ct.join("")) });
+    this.media.forEach(function (p) { F.push({ name: "xl/media/" + p.file, data: p.bytes, store: true }); });
+    return xlZip(F);
+  };
+
+  /* ---------- 그림 모으기: 캔버스 · DOM(foreignObject) · 이미지 파일(곁파일 xlimg.js 의 data URL) ---------- */
+  function xlCanvasPic(B, cv, type, q) {                       // 캔버스 → 그림(바이트 · 크기)
+    return new Promise(function (res) { if (!cv || !cv.width || !cv.height) return res(null);
+      try { cv.toBlob(function (b) { if (!b) return res(null); b.arrayBuffer().then(function (a) { res(B.addPic(new Uint8Array(a), type === "image/jpeg" ? "jpeg" : "png", cv.width, cv.height)); }, function () { res(null); }); }, type || "image/png", q || .9); }
+      catch (e) { res(null); } });
+  }
+  function xlDomCanvas(src, S) {                                // 화면 요소 → 캔버스(계산된 스타일을 박아 SVG foreignObject 로 그림 · 안의 캔버스는 그림으로)
+    var R = src.getBoundingClientRect(), W = Math.ceil(R.width), H = Math.ceil(R.height); if (!W || !H) return Promise.resolve(null);
+    var cl = src.cloneNode(true), so = [src].concat(Array.prototype.slice.call(src.querySelectorAll("*"))), co = [cl].concat(Array.prototype.slice.call(cl.querySelectorAll("*")));
+    for (var i = 0; i < so.length; i++) { var o = so[i], c = co[i], cs = getComputedStyle(o), t = "";
+      for (var j = 0; j < cs.length; j++) { var p = cs[j]; if (p.charAt(0) !== "-" || p.charAt(1) !== "-") t += p + ":" + cs.getPropertyValue(p) + ";"; }
+      if (o.tagName === "CANVAS") { var im = document.createElement("img"); try { im.src = o.toDataURL(); } catch (e) { } im.setAttribute("style", t); c.parentNode.replaceChild(im, c); }
+      else c.setAttribute("style", t); }
+    cl.style.margin = "0"; cl.style.position = "static"; cl.style.left = cl.style.top = "auto"; cl.style.transform = "none"; cl.style.width = W + "px"; cl.style.height = H + "px";
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '"><foreignObject x="0" y="0" width="100%" height="100%">' + new XMLSerializer().serializeToString(cl) + '</foreignObject></svg>';
+    return new Promise(function (res) { var img = new Image();
+      img.onload = function () { var cv = document.createElement("canvas"); cv.width = Math.round(W * S); cv.height = Math.round(H * S); var g = cv.getContext("2d"); g.fillStyle = css("--card") || "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.scale(S, S); g.drawImage(img, 0, 0); res(cv); };
+      img.onerror = function () { res(null); }; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+  }
+  var XLIMG = null;
+  function xlSide() {                                           // 곁파일(데이터 폴더 xlimg.js) — Excel 추출을 누를 때만 읽음
+    if (XLIMG) return Promise.resolve(XLIMG); if (window.RK_XLIMG) return Promise.resolve(XLIMG = window.RK_XLIMG);
+    var m = document.querySelector('script[src$="manifest.js"]'); if (!m) return Promise.resolve(XLIMG = {});
+    return new Promise(function (res) { var s = document.createElement("script"); s.src = m.getAttribute("src").replace(/manifest\.js$/, "xlimg.js");
+      s.onload = function () { s.remove(); res(XLIMG = window.RK_XLIMG || {}); }; s.onerror = function () { s.remove(); res(XLIMG = {}); }; document.head.appendChild(s); });
+  }
+  function xlSrcPic(B, src, cache) {                            // 이미지 파일(html 기준 경로) → 그림. 곁파일 data URL 이 먼저 · 없으면 <img> 를 캔버스로(http 에서만 됨) · 안 되면 null
+    if (cache[src] !== undefined) return Promise.resolve(cache[src]);
+    var d = XLIMG && XLIMG[src];
+    return new Promise(function (res) { var im = new Image();
+      im.onload = function () { var w = im.naturalWidth, h = im.naturalHeight, m = d && /^data:image\/(png|jpeg);base64,(.*)$/.exec(d);
+        if (m) { var bin = atob(m[2]), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return res(B.addPic(u, m[1], w, h)); }
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(im, 0, 0); xlCanvasPic(B, cv, "image/png").then(res); };
+      im.onerror = function () { res(null); }; im.src = d || src; }).then(function (p) { cache[src] = p; return p; });
+  }
+  function xlFrames(n) { return new Promise(function (res) { var k = 0; (function f() { if (++k > (n || 2)) return res(); requestAnimationFrame(f); })(); }); }
+  function xlWait(test, ms) { var t0 = Date.now(); return new Promise(function (res) { (function f() { if (test() || Date.now() - t0 > (ms || 8000)) return res(); setTimeout(f, 60); })(); }); }
+  function xlGo(page) { var b = $('.rk-navbtn[data-page="' + page + '"]'); if (b && !b.closest('[aria-current="page"]')) b.click(); return xlFrames(3); }
+  function xlFit(p, w, maxH) { if (!p) return [0, 0]; var k = Math.min(1, w / p.w, maxH ? maxH / p.h : 1); return [p.w * k, p.h * k]; }
+
+  /* ---------- 시트 채우기 ---------- */
+  function xlHead(B, s, title, sub) { s.put(0, 0, title, B.S.title); s.ht[0] = 26; s.put(1, 0, sub, B.S.sub); return 3; }
+  function xlSec(B, s, r, t) { s.band(r, B.S.sec); s.put(r, 0, t, B.S.sec); return r + 1; }
+  function xlTable(B, s, r, c0, heads, rows, styles) {          // 표 → 다음 행. styles[j] = 열 j 서식(없으면 td)
+    heads.forEach(function (h, j) { s.put(r, c0 + j, h, B.S.th); });
+    rows.forEach(function (row, n) { row.forEach(function (v, j) { s.put(r + 1 + n, c0 + j, v, styles && styles[j] || B.S.td); }); });
+    return r + 1 + rows.length;
+  }
+  function xlMeta() { var D = window.SG_SUMMARY || {}, id = (($('meta[name="rk-report-id"]') || {}).content || ""), g = M && M.groups ? GA + " vs " + GB : "";
+    return { id: id, line: [document.title !== id ? document.title : "", g].filter(Boolean).join(" · ") }; }
+  function xlSummary(B, prog) {
+    var s = B.sheet("요약", [91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91]), D = window.SG_SUMMARY && window.SG_SUMMARY.schema === "summary-1" ? window.SG_SUMMARY : {}, cache = {}, mt = xlMeta(), now = new Date();
+    var r = xlHead(B, s, "SenPIA 리포트 · " + mt.line, "리포트 " + mt.id + " · 추출 " + now.toLocaleString("ko-KR") + " · 포함 시트: " + XL_PICK.map(function (g) { return g.lab; }).join(" · "));
+    prog("요약");
+    return xlGo("sec-summary").then(function () { return xlWait(function () { return SWT && SWT.ready; }, 6000); }).then(function () {
+      r = xlSec(B, s, r, "■ 원판 대표 이미지 · Sweet Tile");
+      var side = D.side_img && D.side_img.src, cv = $("#sg-sum .sg-swmap");
+      return Promise.all([side ? xlSrcPic(B, side, cache) : null, xlCanvasPic(B, cv)]).then(function (P) {
+        var h0 = 0, f;
+        if (P[0]) { f = xlFit(P[0], 330, 330); h0 = Math.max(h0, s.pic(r, 4, P[0], f[0], f[1], D.side_img.title || "원판 대표 이미지")); } else if (side) s.put(r, 0, "이미지를 넣지 못함: " + side, B.S.note);
+        if (P[1]) { f = xlFit(P[1], 330, 330); h0 = Math.max(h0, s.pic(r, P[0] || side ? s.x(4) : 4, P[1], f[0], f[1], "Sweet Tile Map")); }   // 대표 이미지가 없으면 왼쪽부터
+        var rows = [], ref = SWT && SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null;
+        if (SWT && SWT.ready && SWT.best && vals) { var fb = swBlk(SWT, SWT.best.x, SWT.best.y), bv = swVals(fb), dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);
+          rows = [["SWEET EEE", +bv.E.toFixed(dE)], ["SWEET FFF", +bv.F.toFixed(dF)], ["기준 타일", ref.name + (SWQ.auto ? " (기본 = 원판 중심)" : "")], ["입력 EEE / EEE_diff", SWQ.E + " / " + SWQ.dE], ["입력 FFF / FFF_diff", SWQ.F + " / " + SWQ.dF],
+            ["기준에서 이동(타일)", (swMove(bv.nx, "→", "←") + " " + swMove(bv.ny, "↑", "↓")).trim() || "0"], ["SWEET 위치(slot)", swF(SWT.x0 + SWT.best.x - .5, 1) + ", " + swF(SWT.y0 + SWT.best.y - .5, 1)]]; }
+        else rows = [["상태", !SWT ? "Sweet Tile 을 계산하지 못함" : !SWT.ready ? "계산 중이었음" : !ref ? "기준 타일 없음" : "EEE · FFF · diff 값을 넣지 않음"]];
+        rows.push(["종합 ITEM", Object.keys(J.rec).filter(function (k) { return J.rec[k]; }).length + "개"]);
+        var r1 = xlTable(B, s, r, 8, ["Sweet Tile", "값"], rows); s.cols[8] = 150; s.cols[9] = 150;
+        r = Math.max(r + h0, r1) + 2;
+        var maps = Array.isArray(D.maps) ? D.maps.slice(0, 2) : [];
+        if (!maps.length) return;
+        r = xlSec(B, s, r, "■ " + maps.map(function (m) { return m.title || "Map"; }).join(" · "));
+        return Promise.all(maps.map(function (m) { return xlSrcPic(B, m.src, cache); })).then(function (Q) { var h = 0;
+          Q.forEach(function (p, n) { var x = n * 6 * 91; if (p) { var f2 = xlFit(p, 6 * 91 - 12, 420); h = Math.max(h, s.pic(r, x, p, f2[0], f2[1], maps[n].title || "Map")); } else s.put(r, n * 6, "이미지를 넣지 못함: " + maps[n].src, B.S.note); });
+          r += Math.max(1, h); maps.forEach(function (m, n) { if (m.caption) s.put(r, n * 6, m.caption, B.S.note); }); r += 2; });
+      });
+    }).then(function () {
+      var tb = $("#sg-sum .sg-sitem table"); if (!tb) return;
+      r = xlSec(B, s, r, "■ 대표 유의차 ITEM");
+      var heads = $$("th", tb).map(function (t) { return t.textContent.trim(); }), rows = $$("tbody tr", tb).map(function (tr) { return $$("td", tr).map(function (td, j) { var t = td.textContent.trim(); return j === 0 && /^\d+$/.test(t) ? +t : t; }); });
+      var r1 = xlTable(B, s, r, 0, heads.length ? heads : ["#", "ITEM", "판정", "주요 근거"], rows); s.cols[1] = Math.max(s.cols[1], 120); s.cols[3] = Math.max(s.cols[3], 180);
+      var cards = $$("#sg-sum .sg-scharts .sg-secdf"), x0 = s.x(6), r2 = r;
+      return cards.reduce(function (pr, c, n) { return pr.then(function () { return xlDomCanvas(c, 1.5).then(function (cv) { return xlCanvasPic(B, cv); }).then(function (p) {
+        var nm = ($(".sg-sh b", c) || {}).textContent || ""; var col = s.colAt(x0 + (n % 3) * 262); if (n && n % 3 === 0) r2 += 14;
+        s.put(r2, col, nm + " · Dist.", B.S.name); if (p) { var f = xlFit(p, 240, 240); s.pic(r2 + 1, s.x(col), p, f[0], f[1], nm + " Dist."); } }); }); }, Promise.resolve())
+        .then(function () { r = Math.max(r1, r2 + 14) + 1; });
+    });
+  }
+  function xlBlocks(bl, path, out) {                            // pages.js 블록 → Map 시트 조각(그림 · 표). tabs 는 안으로
+    (bl || []).forEach(function (b) { var t = path.concat(b.title ? [b.title] : []);
+      if (b.kind === "tabs") (b.tabs || []).forEach(function (tb) { xlBlocks(tb.blocks, t.concat(tb.title ? [tb.title] : []), out); });
+      else if (b.kind === "figure" || b.kind === "gallery") out.push({ kind: "img", path: t, cols: b.kind === "gallery" ? Math.max(1, Math.min(6, b.columns || 4)) : 1, figs: b.kind === "gallery" ? b.figures || [] : [b] });
+      else if (b.kind === "table") out.push({ kind: "table", path: t, b: b }); });
+  }
+  function xlMapSheet(B, prog) {
+    var s = B.sheet("Map", [91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91]), P = window.PG_PAGES && window.PG_PAGES.pages || [], cache = {}, parts = [];
+    P.forEach(function (pg) { if (!pg.blocks) return; var o = []; xlBlocks(pg.blocks, [pg.title || pg.id], o); if (o.some(function (x) { return x.kind === "img"; })) parts = parts.concat(o); });   // 그림이 있는 페이지만 = Map 페이지
+    var r = xlHead(B, s, "Map", "리포트의 Map 페이지(그림이 있는 페이지) — 블록 순서 그대로 · 그림마다 위 칸에 이름(텍스트)");
+    if (!parts.length) { s.put(r, 0, "Map 페이지가 없습니다(pages.js 에 그림 블록 없음)", B.S.note); return Promise.resolve(); }
+    var W = 14 * 91, nImg = 0, done = 0; parts.forEach(function (x) { if (x.kind === "img") nImg += x.figs.length; });
+    return parts.reduce(function (pr, x) { return pr.then(function () {
+      r = xlSec(B, s, r, "■ " + x.path.join(" › "));
+      if (x.kind === "table") { var b = x.b, cols = b.columns || [], rows = Array.isArray(b.rows) ? b.rows : [];
+        if (!rows.length) { s.put(r, 0, "표 데이터가 이 블록 안에 없어 넣지 않음", B.S.note); r += 2; return; }
+        r = xlTable(B, s, r, 0, cols.map(function (c) { return c.label || c.key; }), rows.map(function (row) { return cols.map(function (c, j) { var v = Array.isArray(row) ? row[j] : row[c.key]; return v == null ? "" : v; }); }),
+          cols.map(function (c) { return c.type === "num" ? B.num(c.format) : B.S.td; })) + 1; return; }
+      var cw = Math.floor(W / x.cols), rowH = 0;
+      return x.figs.reduce(function (p2, f, n) { return p2.then(function () { return xlSrcPic(B, f.src, cache); }).then(function (p) { done++; prog("Map " + done + "/" + nImg);
+        var c = n % x.cols; if (c === 0 && n) { r += rowH + 2; rowH = 0; }
+        var col = s.anchor(c * cw)[0], nm = f.title || f.id || ""; s.put(r, col, nm, B.S.name);
+        if (p) { var ff = xlFit(p, cw - 12, x.cols === 1 ? 520 : 0); rowH = Math.max(rowH, s.pic(r + 1, c * cw, p, ff[0], ff[1], nm)); }
+        else { s.put(r + 1, col, "이미지를 넣지 못함: " + f.src, B.S.note); rowH = Math.max(rowH, 1); }
+        if (f.caption) s.put(r + 1 + rowH, col, f.caption, B.S.note); }); }, Promise.resolve()).then(function () { r += rowH + 3; });
+    }); }, Promise.resolve());
+  }
+  function xlRecSheet(B, ks, prog) {                            // SenPIA 제안: 왼쪽 목록 표 · 오른쪽 ITEM 별 분석 그림(시트 오른쪽 패널) + 근거 글
+    var s = B.sheet("SenPIA 제안", [130, 34, 150, 28, 80, 64, 280, 70, 16, 91, 91, 91, 91, 91, 91, 91]), X0 = s.x(9), W = 7 * 91 - 8;
+    var r = xlHead(B, s, "SenPIA 제안 · " + ks.length + "개", "왼쪽 = 목록 표(필터) · 오른쪽 = ITEM 별 분석 그림 — 표의 ITEM 을 누르면 그 그림으로 이동 · 그림마다 위 칸에 ITEM 이름(텍스트)");
+    var fam = {}; ks.forEach(function (i) { (fam[FAMI[i]] = fam[FAMI[i]] || []).push(i); });
+    var bySize = function (a, b) { return J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); }, ord = [];
+    Object.keys(fam).map(Number).sort(function (a, b) { return FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0; }).forEach(function (f) { fam[f].sort(bySize).forEach(function (i) { ord.push(i); }); });
+    var t0 = r, rows = ord.map(function (i, n) { return [FAMTOT[FAMI[i]] > 1 ? FAMN[FAMI[i]] : "(단독)", n + 1, KEYS[i], MUST && MUST[i] ? "T" : "", VI[J.vd[i]].lab, J.vd[i] ? +(+J.best[i]).toFixed(2) : "", whyText(i, J) || "", stOf(i).toUpperCase()]; });
+    var tEnd = xlTable(B, s, r, 0, ["갈래", "#", "ITEM", "T", "판정", "배수(최소)", "근거", "상태"], rows, [B.S.td, B.S.td, B.S.link, B.S.td, B.S.td, B.num("0.00"), B.S.td, B.S.td]);
+    s.filter = "A" + (t0 + 1) + ":H" + tEnd;
+    var rr = r, prev = st.sel;
+    return xlGo("sec-sig").then(function () { return ord.reduce(function (pr, i, n) { return pr.then(function () {
+      prog("SenPIA 제안 " + (n + 1) + "/" + ord.length); select(i, false);
+      return xlWait(function () { var b = $("#sg-a1"); return !b || b.hidden || (A1 && A1.i === i) || b.classList.contains("err"); }, 8000).then(function () { return xlFrames(2); })
+        .then(function () { return xlDomCanvas($("#sg-card"), 1.5); }).then(function (cv) { return xlCanvasPic(B, cv, "image/jpeg", .9); }).then(function (p) {
+          for (var c = 9; c < s.cols.length; c++) s.put(rr, c, null, B.S.sec);   // 머리 띠 = 오른쪽 칸만(왼쪽 표는 그대로)
+          s.put(rr, 9, "▶ #" + (n + 1) + " " + KEYS[i] + " · " + VI[J.vd[i]].lab, B.S.sec); s.link(t0 + 1 + n, 2, xlSheetRef(s.name) + "!" + xlRef(rr, 9));
+          var h = 0; if (p) { var f = xlFit(p, W, 0); h = s.pic(rr + 1, X0, p, f[0], f[1], KEYS[i] + " 분석"); } else s.put(rr + 1, 9, "그림을 만들지 못함", B.S.note);
+          var said = says(i, J).map(function (q) { return q.tip || q.text; }).join(" / "); s.put(rr + 1 + h, 9, said, B.S.note);
+          rr += h + 3; }); }); }, Promise.resolve()); }).then(function () { if (prev !== st.sel) select(prev, false); });
+  }
+  function xlGroupSheet(B, name, ks, prog) {                    // T 분석 · Check + · Pass +: 묶음 목록(텍스트 + DIFF 막대) · ITEM 서머리 카드(3열, 묶음 순서)
+    var s = B.sheet(name, [260, 54, 54, 60, 54, 80, 140, 170, 91, 91, 91, 91, 91, 91]), X = RK.dash.xl, T = X.tree(ks, name), ord = T.order;
+    var r = xlHead(B, s, name + " · " + ks.length + "개", "위 = 묶음 목록(분석 시트 A 패널 [묶음] · 텍스트 + DIFF 막대) · 아래 = ITEM 서머리 카드(묶음 순서) — 카드마다 위 칸에 ITEM 이름(텍스트) · 대표 ITEM 을 누르면 그 카드로 이동");
+    prog(name + " · 값 받는 중");
+    return X.load(ks).then(function () {
+      r = xlSec(B, s, r, "■ 묶음 목록");
+      var t0 = r, rows = T.rows.map(function (q) { return [new Array(Math.max(0, q.depth - 1) * 2 + 1).join(" ") + q.name, q.n, q.rec, q.chk, q.pass, VI[q.vmax] ? VI[q.vmax].lab : "", q.rep >= 0 ? KEYS[q.rep] : "", ""]; });
+      r = xlTable(B, s, r, 0, ["묶음", "ITEM", "제안", "CHECK", "PASS", "최강 판정", "대표 ITEM", "DIFF (상위 10% 평균)"], rows, [B.S.td, B.S.td, B.S.td, B.S.td, B.S.td, B.S.td, B.S.link, B.S.td]);
+      s.filter = "A" + (t0 + 1) + ":H" + r;
+      return T.rows.reduce(function (pr, q, n) { return pr.then(function () { s.ht[t0 + 1 + n] = 30; return xlCanvasPic(B, X.diff(q, 160, 26)); }).then(function (p) { if (p) s.pic(t0 + 1 + n, s.x(7) + 4, p, 160, 26, q.name + " DIFF"); }); }, Promise.resolve())
+        .then(function () { return { t0: t0 }; });
+    }).then(function (L) {
+      r += 1; r = xlSec(B, s, r, "■ ITEM 서머리 카드 (" + ord.length + "개)");
+      var where = {}, CW = 460, rowH = 0, W = 448;
+      return ord.reduce(function (pr, k, n) { return pr.then(function () {
+        prog(name + " 카드 " + (n + 1) + "/" + ord.length);
+        var c = n % 3; if (c === 0 && n) { r += rowH + 2; rowH = 0; }
+        var col = s.colAt(c * (W + 16)), x = s.x(col), st0 = stOf(k);
+        s.put(r, col, KEYS[k] + " · " + st0.toUpperCase() + (J.vd[k] ? " · " + VI[J.vd[k]].lab : ""), B.S.name); where[k] = xlRef(r, col);
+        var cv = X.card(k, CW, 1.5);
+        return xlCanvasPic(B, cv, "image/jpeg", .88).then(function (p) { if (p) { var f = xlFit(p, W, 0); rowH = Math.max(rowH, s.pic(r + 1, x, p, f[0], f[1], KEYS[k])); } else { s.put(r + 1, col, "카드를 만들지 못함", B.S.note); rowH = Math.max(rowH, 1); } });
+      }); }, Promise.resolve()).then(function () { r += rowH + 2;
+        T.rows.forEach(function (q, n) { if (q.rep >= 0 && where[q.rep]) s.link(L.t0 + 1 + n, 6, xlSheetRef(s.name) + "!" + where[q.rep]); }); });
+    });
+  }
+  var XL_PICK = [];
+  function xlItems(id) { var a = []; for (var i = 0; i < NM; i++) {
+      if (id === "rec" ? J.rec[i] : id === "must" ? !J.rec[i] && MUST && MUST[i] && !noVerdict(i) : stOf(i) === id) a.push(i); }
+    return a; }
+  function xlRun(ids, prog) {                                   // → Promise<{ blob, name }>
+    XL_PICK = [{ lab: "요약" }, { lab: "Map" }].concat(XL_G.filter(function (g) { return ids.indexOf(g.id) >= 0; }));
+    var B = new XBook(), page = RK.state && RK.state.page, dark = RK.state && RK.state.theme === "dark", tb = $('[data-global="theme"]');
+    if (dark && tb) tb.click();                                   // 엑셀은 흰 바탕 — 추출하는 동안만 라이트 테마
+    var steps = [function () { return xlSummary(B, prog); }, function () { return xlMapSheet(B, prog); }];
+    XL_G.forEach(function (g) { if (ids.indexOf(g.id) < 0) return; var ks = xlItems(g.id); if (!ks.length) return;
+      steps.push(g.id === "rec" ? function () { return xlRecSheet(B, ks, prog); } : function () { return xlGroupSheet(B, { must: "T 분석", check: "Check +", pass: "Pass +" }[g.id], ks, prog); }); });
+    var fin = function () { if (dark && tb && RK.state.theme !== "dark") tb.click(); if (page) xlGo(page); };
+    return xlSide().then(function () { return steps.reduce(function (pr, f) { return pr.then(f); }, Promise.resolve()); })
+      .then(function () { prog("파일로 묶는 중"); return B.blob(); })
+      .then(function (blob) { fin(); var d = new Date(), z = function (n) { return ("0" + n).slice(-2); }, id = (($('meta[name="rk-report-id"]') || {}).content || "report").replace(/[^\w.-]+/g, "_");
+        return { blob: blob, name: "SenPIA_" + id + "_" + String(d.getFullYear()).slice(2) + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes()) + ".xlsx", n: B.media.length }; },
+        function (e) { fin(); throw e; });
+  }
+
   function noVerdict(k) { return inScope(k) && !level(L0).vd[k]; }   // 판정 불가(데이터 부족 · 상수) — 2026-12-14: USER 분석 시트에서 카드째 뺌
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
     if (noVerdict(k)) return false;
@@ -1010,7 +1341,7 @@
     }).catch(function (e) {
       if (my !== a1seq) return;
       box.classList.remove("wait"); box.classList.add("err");   // 이전 ITEM 의 그림이 남지 않게 숨기고 오류 문장만
-      a1Msg("맵 · 값의 분포를 그리지 못했습니다: " + (e && e.message || e)); if (window.console) console.error(e);
+      a1Msg("Map · 값의 분포를 그리지 못했습니다: " + (e && e.message || e)); if (window.console) console.error(e);
     });
   }
   function a1Grid(cv, kind) {                                   // kind = "a" | "b" | "d"
@@ -1056,10 +1387,10 @@
     var o = A1, box = $("#sg-a1"); if (!o || !box || box.hidden || !box.clientWidth) return;
     $("#sg-a1-ca").textContent = GA + " 원값"; $("#sg-a1-cb").textContent = GB + " 원값"; $("#sg-a1-cd").textContent = GA + " − " + GB + " (" + o.h + "×" + o.h + ")"; $("#sg-a1-cd").title = "같은 슬롯 짝 차이, 튀는 값을 자른 뒤 주변 " + o.h + "×" + o.h + " 평균 ÷ σ";
     a1Grid($("#sg-a1-a"), "a"); a1Grid($("#sg-a1-b"), "b"); a1Grid($("#sg-a1-d"), "d");
-    a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), GA + " · " + GB + " 공통 범위 (원값 p1–p99)"); $("#sg-a1-sv").title = GA + " · " + GB + " 원값 맵이 함께 쓰는 색 범위 — 두 그룹 값의 p1–p99";
-    a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "차이÷σ"); $("#sg-a1-sd").title = "diff 맵 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ";
+    a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), GA + " · " + GB + " 공통 범위 (원값 p1–p99)"); $("#sg-a1-sv").title = GA + " · " + GB + " 원값 Map이 함께 쓰는 색 범위 — 두 그룹 값의 p1–p99";
+    a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "차이÷σ"); $("#sg-a1-sd").title = "diff Map 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ";
     $("#sg-a1-note").textContent = o.sq > 0 ? "● 튀는 슬롯 " + GA + " " + Math.round(o.cntA) + " · " + GB + " " + Math.round(o.cntB) : "튀는 슬롯 표시 없음 (사분위 폭 0)";
-    $("#sg-a1-note").title = o.sq > 0 ? "짝 차이가 중앙값에서 사분위 σ × " + o.K + " 넘게 벗어난 슬롯 — 자기 그룹 중앙값에서 더 먼 쪽 맵에 점" : "";
+    $("#sg-a1-note").title = o.sq > 0 ? "짝 차이가 중앙값에서 사분위 σ × " + o.K + " 넘게 벗어난 슬롯 — 자기 그룹 중앙값에서 더 먼 쪽 Map에 점" : "";
     a1Dist();
   }
   function svg(tag, at) { var e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in at) e.setAttribute(k, at[k]); return e; }
@@ -1276,7 +1607,7 @@
       var ic = nb && $("svg.ico", nb); if (ic) { var c = ic.cloneNode(true); c.setAttribute("class", "sgchip"); c.removeAttribute("id"); h.appendChild(c); }
       hd.appendChild(h);
       var mp = el("p", "sg-meta sg-mpills"); mp.appendChild(el("span", null, "ITEM " + fmtN(NM))); mp.title = $("#sg-meta") ? $("#sg-meta").title : ""; hd.appendChild(mp);
-      var g = el("span", "sg-grp"); g.title = GA + " · " + GB + " — 맵 제목 · 분포 색";
+      var g = el("span", "sg-grp"); g.title = GA + " · " + GB + " — Map 제목 · 분포 색";
       var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); g.appendChild(ga);
       g.appendChild(el("span", "vs", "vs"));
       var gb = el("span"); gb.appendChild(el("i", "gb")); gb.appendChild(document.createTextNode(GB)); g.appendChild(gb); hd.appendChild(g);
@@ -1286,7 +1617,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "지도 · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "Map · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
@@ -1295,6 +1626,7 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
+    xlBind();
     RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
       var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
       return n ? " · 판정 불가 " + fmtN(n) + "개 제외" : ""; };
@@ -1306,7 +1638,7 @@
     if (SCOPE) { var sp = el("span", "sg-scope", "판정 = T " + nIn().toLocaleString("en-US")); sp.title = "must.js T ITEM 만 판정 — 나머지 " + (NM - nIn()).toLocaleString("en-US") + "개는 '판정 안 함'(선별 도구를 --must-only 없이 돌리면 전체 판정)"; meta.appendChild(sp); }
     // 짝(같은 슬롯 짝 수) 알약은 2026-12-10 뺌 — 수는 머리 도움말(meta.title)에만
     if (!$("#sg-grp")) {
-      var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
+      var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 Map 제목 · 분포 색";
       var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); gp.appendChild(ga);
       gp.appendChild(el("span", "vs", "vs"));
       var gb = el("span"); gb.appendChild(el("i", "gb")); gb.appendChild(document.createTextNode(GB)); gp.appendChild(gb);

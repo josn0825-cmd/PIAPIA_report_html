@@ -179,10 +179,10 @@ class SigAnalyzer:
                     if not maps and not cases and not side:
                         c.warn("sig-summary-empty", "summary.js 에 maps · cases 가 없음 - 요약 시트는 자동 칸만 보여 줌")
                     if len(maps) > SUM_MAPS:
-                        c.warn("sig-summary-maps", f"지도 {len(maps)}장 중 앞 {SUM_MAPS}장만 보여 줌")
+                        c.warn("sig-summary-maps", f"Map {len(maps)}장 중 앞 {SUM_MAPS}장만 보여 줌")
                     miss = [m["src"] for m in maps[:SUM_MAPS] + ([side] if side else []) if not (out_dir / m["src"]).is_file()]
                     if miss:
-                        c.warn("sig-summary-img", f"html 기준으로 찾지 못한 지도 이미지 {len(miss)}개 (예: {miss[0]})")
+                        c.warn("sig-summary-img", f"html 기준으로 찾지 못한 Map 이미지 {len(miss)}개 (예: {miss[0]})")
             if bad:
                 c.err("sig-summary", "summary.js 형식: " + " · ".join(bad) + f" - 형식은 {form}")
                 doc = None
