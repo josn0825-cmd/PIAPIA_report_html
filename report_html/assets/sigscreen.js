@@ -1547,6 +1547,7 @@
     if (window.console) console.warn("[sigscreen] " + msg);
   }
   function init() {
+    try { xlBind(); } catch (e) { if (window.console) console.error(e); }   // Excel 추출 버튼은 맨 먼저 — 아래 화면 준비 중 하나가 실패해도 버튼은 보임(2026-12-15)
     restore(); J = level(st.lv);
     seg($("#sg-f-lv"), LVIDS.map(function (id) { return [id, LV[id].label, basisTip(id)]; }), function () { return st.lv; }, function (v) { st.lv = v; });
     $$("#sg-f-lv button").forEach(function (b, n) {             // 민감도 = 막대 3개 중 켜진 수(엄격 1 · 표준 2 · 민감 3)
@@ -1626,7 +1627,6 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
-    xlBind();
     RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
       var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
       return n ? " · 판정 불가 " + fmtN(n) + "개 제외" : ""; };
