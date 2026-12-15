@@ -766,6 +766,43 @@
     return c;
   }
   function J0vd(k) { return level(L0).vd[k]; }
+  /* ================= Excel 추출 (2026-12-15: 버튼 · 고르기 창만 — 엑셀 만들기는 가안 확정 뒤) =================
+     기본 시트 = 요약 · 지도. 추가 = ITEM 그룹 4개(SenPIA 제안 · T 분석 대상 · Check + · Pass +) — 그룹마다 시트 1개, 겹치는 ITEM 은 시트마다 넣음.
+     고른 값은 localStorage(SKEY + ":xl") 에 기억 */
+  var XL_G = [{ id: "rec", lab: "SenPIA 제안", tip: "SenPIA 제안 시트의 ITEM" }, { id: "must", lab: "T 분석 대상", tip: "T 분석 단계의 ITEM(제안 · 판정 불가 제외 — 분석 시트와 같음)" },
+    { id: "check", lab: "Check +", tip: "CHECK 판정 ITEM" }, { id: "pass", lab: "Pass +", tip: "PASS 판정 ITEM" }];
+  function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
+  function xlLoad() { try { var v = JSON.parse(localStorage.getItem(SKEY + ":xl") || "null"); if (Array.isArray(v)) return v; } catch (e) { } return ["rec"]; }
+  function xlSave(v) { try { localStorage.setItem(SKEY + ":xl", JSON.stringify(v)); } catch (e) { } }
+  function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); }
+  function xlOpen() {
+    var d = document.getElementById("sg-xl"); if (d) d.remove();
+    d = el("dialog", "sg-xl"); d.id = "sg-xl"; d.setAttribute("aria-labelledby", "sg-xl-h");
+    var f = el("form"); f.method = "dialog"; d.appendChild(f);
+    var h = el("h3", null, "Excel 추출"); h.id = "sg-xl-h"; f.appendChild(h);
+    f.appendChild(el("p", "sg-xl-sub", "늘 들어가는 시트와, 넣을 ITEM 그룹을 고르세요"));
+    var base = el("div", "sg-xl-sec"); base.appendChild(el("div", "sg-xl-h", "기본 시트"));
+    ["요약", "지도"].forEach(function (t) { var r = el("label", "sg-xl-row on fixed"); var c = el("input"); c.type = "checkbox"; c.checked = true; c.disabled = true; r.appendChild(c); r.appendChild(el("span", "nm", t)); r.appendChild(el("span", "ct", "항상")); base.appendChild(r); });
+    f.appendChild(base);
+    var sec = el("div", "sg-xl-sec"), N = xlCounts(), pick = xlLoad(); sec.appendChild(el("div", "sg-xl-h", "ITEM 그룹 (그룹마다 시트 1개)"));
+    var boxes = XL_G.map(function (g) { var n = N[g.id], r = el("label", "sg-xl-row"), c = el("input"); c.type = "checkbox"; c.value = g.id; c.checked = pick.indexOf(g.id) >= 0 && n > 0; c.disabled = !n;
+      r.title = g.tip; r.appendChild(c); r.appendChild(el("span", "nm", g.lab)); r.appendChild(el("span", "ct", fmtN(n) + "개")); if (!n) r.classList.add("off"); sec.appendChild(r); return c; });
+    f.appendChild(sec);
+    var tot = el("p", "sg-xl-tot"); f.appendChild(tot);
+    f.appendChild(el("p", "sg-xl-note", "같은 ITEM 이 여러 그룹에 있으면 그룹 시트마다 넣습니다"));
+    var act = el("div", "sg-xl-act"), cancel = el("button", "sg-xl-btn", "취소"), go = el("button", "sg-xl-btn pri", "추출");
+    cancel.type = "button"; go.type = "button"; act.appendChild(cancel); act.appendChild(go); f.appendChild(act);
+    function upd() { var on = boxes.filter(function (c) { return c.checked; }), n = 0; on.forEach(function (c) { n += N[c.value]; });
+      d.querySelectorAll(".sg-xl-row:not(.fixed)").forEach(function (r) { r.classList.toggle("on", r.querySelector("input").checked); });
+      tot.textContent = "시트 " + (2 + on.length) + "개 · ITEM " + fmtN(n) + "개(중복 포함)"; }
+    boxes.forEach(function (c) { c.addEventListener("change", upd); }); upd();
+    cancel.addEventListener("click", function () { d.close(); });
+    go.addEventListener("click", function () { var v = boxes.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); xlSave(v);
+      go.disabled = true; go.textContent = "준비 중"; tot.textContent = "엑셀 배치는 가안 단계라 아직 파일을 만들지 않습니다 — 고른 그룹은 기억해 둡니다"; tot.classList.add("wip"); });
+    d.addEventListener("close", function () { d.remove(); });
+    document.body.appendChild(d); d.showModal(); go.focus();
+  }
+
   function noVerdict(k) { return inScope(k) && !level(L0).vd[k]; }   // 판정 불가(데이터 부족 · 상수) — 2026-12-14: USER 분석 시트에서 카드째 뺌
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
     if (noVerdict(k)) return false;
@@ -1295,6 +1332,7 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
+    xlBind();
     RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
       var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
       return n ? " · 판정 불가 " + fmtN(n) + "개 제외" : ""; };
