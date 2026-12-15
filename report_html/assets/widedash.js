@@ -1266,11 +1266,11 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB 맵 (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "SenPIA 판정" }] : []);
+  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB Map (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "SenPIA 판정" }] : []);
   TabBar.MODE_LBL = { tile: "Tile 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
-    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF 맵 = SenPIA 차이 맵과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
+    return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF Map = SenPIA 차이 Map과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
       " 평균 ÷ σ · 보라 = " + GR[1] + " 높음, 주황 = " + GR[0] + " 높음 · −1σ ~ +1σ 7단계") + '">' + s + "</span>"; };
   TabBar.prototype.legend = function (V) { var dstate = this.deps.store.data;                                   // B 그리드 탭: 색 스케일 범례 + diff 범례 + 맵 표시 + 결측
     var L = V.el("d-legend"); if (!L) return;
@@ -1741,7 +1741,7 @@
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
     b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="M - Item 의 x축 (A 카드 M - Item 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
         FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join("") + "</select></label>" : "") +
-      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="맵 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
+      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="Map 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
     var L = V.el("d-legend"), bh = L.parentNode; bh.insertBefore(b, L.nextSibling);
     var fs = b.querySelector(".ofac select"); if (fs) fs.addEventListener("change", function () { $("#dfac").value = this.value; store.set({ fac: this.value }); });
     // B 머리 두 줄(늘 같은 자리): 1줄 = 탭 · [⊞ 그리드 크기], 2줄 = 보기 칸(탭 전용) · 도구 줄
@@ -2196,13 +2196,13 @@
       '<button type="button" class="chip" data-tf="tfold" title="' + (!SIG ? "점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 노드를 한 줄로 접기"
         : V.spec.only === "pass" ? "제안 ITEM 이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상"
         : "볼 것(CHECK ITEM, 또는 제안인데 PASS 가 아닌 ITEM)이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상") + '">정상 접기</button>' +
-      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff 맵이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
+      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff Map이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
       '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
       '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
-      '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · 맵 = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
-        : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · 맵 = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
+      '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · Map = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
+        : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
         " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
-        (SIG ? SG_CHIP + "제안 수" : "점수") + " · 맵 · 막대 = 상위 10% 평균 diff</div>" +
+        (SIG ? SG_CHIP + "제안 수" : "점수") + " · Map · 막대 = 상위 10% 평균 diff</div>" +
       '<div class="tree" role="tree" aria-label="ITEM 트리"></div>';
     aBody.parentNode.insertBefore(tb, aBody.nextSibling); this.tree = tb.querySelector(".tree");
     var cr = this.crumb = document.createElement("div"); cr.className = "crumb"; cr.id = V.pre + "crumb"; cr.hidden = true; cr.setAttribute("aria-label", "선택 노드 경로");
@@ -2272,7 +2272,7 @@
     return '<div class="trow' + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
       ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + '">' +
       (n.children.length ? '<button type="button" class="tg" data-tg tabindex="-1" aria-label="' + (open ? "접기" : "펼치기") + '">' + (open ? "▾" : "▸") + "</button>" : '<span class="tg" aria-hidden="true">·</span>') +
-      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff 맵이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
+      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff Map이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
       '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
       (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"

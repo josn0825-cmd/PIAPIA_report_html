@@ -260,7 +260,7 @@
     this.app = app;
     this.GRIDS = {
       b:   { el: function () { return D() && $("#" + D().pre() + "b-grid"); }, scroller: function () { return D() && $("#" + D().pre() + "b-body"); },   // 보이는 시트(분석/Check +)
-             sub: function () { return D() ? D().gridSub() : "plot"; }, label: { map: "맵", plot: "산점" } }
+             sub: function () { return D() ? D().gridSub() : "plot"; }, label: { map: "Map", plot: "산점" } }
     };
   }
   GridLayout.prototype.key = function (key) { var g = this.GRIDS[key]; return g.sub ? key + ":" + g.sub() : key; };

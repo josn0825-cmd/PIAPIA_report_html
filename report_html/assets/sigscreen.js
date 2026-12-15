@@ -44,7 +44,7 @@
         : '<rect x="' + (r[0] + .5) + '" y="' + (r[1] + .5) + '" width="2" height="' + (r[2] - 1) + '" rx=".8" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>'; }).join("") + "</svg>";
   }
   var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자" };
-  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "맵 모양", F: "인자 기울기" };
+  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "Map 모양", F: "인자 기울기" };
   var PTYPE = { 1: "x 방향 기울기", 2: "y 방향 기울기", 3: "중심–가장자리", 4: "국소·복합 패턴" };
   var STLAB = { pending: "PENDING", check: "CHECK", pass: "PASS" };
   var VF = ["rec", "4", "3", "2", "1", "0", "all"];             // 판정 필터 값(rec = 강함 + 유의)
@@ -175,13 +175,13 @@
       if (c === "L") return GA + " 가 더 " + (e >= 0 ? "높음" : "낮음") + " · " + Math.abs(e).toFixed(1) + "σ";
       if (c === "S") return (e >= 0 ? GA : GB) + " 가 더 퍼짐 · " + fl(Math.exp(Math.abs(e)), 1) + "배";
       if (c === "T") return "튀는 슬롯 " + (e >= 0 ? GA : GB) + " 쪽 많음 (" + Math.round(num(S.cA[i])) + " : " + Math.round(num(S.cB[i])) + ")";
-      if (c === "P") return "맵 모양 다름 · " + (PTYPE[S.ptype[i]] || "패턴");
+      if (c === "P") return "Map 모양 다름 · " + (PTYPE[S.ptype[i]] || "패턴");
       var fs = frOf(i); return (fs ? fs.name : S.factor || "구분인자") + " 기울기 다름 · " + Math.abs(e).toFixed(1) + "σ";
     }
     if (c === "L") return GA + " 가 " + GB + " 보다 전체적으로 " + (e >= 0 ? "높음" : "낮음") + " — " + fmt(Math.abs(num(S.dL[i])), 3) + " (" + Math.abs(e).toFixed(2) + "σ), 슬롯의 " + Math.round(num(S.psup[i]) * 100) + "%에서 " + GA + " > " + GB;
     if (c === "S") return (e >= 0 ? GA : GB) + " 의 산포가 " + (e >= 0 ? GB : GA) + " 의 " + Math.exp(Math.abs(e)).toFixed(2) + "배";
     if (c === "T") return "튀는 슬롯이 " + (e >= 0 ? GA : GB) + " 쪽에 더 많음 — " + GA + " " + Math.round(num(S.cA[i])) + "개 · " + GB + " " + Math.round(num(S.cB[i])) + "개 (" + (Math.abs(e) * 100).toFixed(1) + "%p)";
-    if (c === "P") return "두 그룹의 맵 모양이 다름 — " + (PTYPE[S.ptype[i]] || "패턴") + ", 굴곡 크기 " + e.toFixed(2) + "σ";
+    if (c === "P") return "두 그룹의 Map 모양이 다름 — " + (PTYPE[S.ptype[i]] || "패턴") + ", 굴곡 크기 " + e.toFixed(2) + "σ";
     var f = frOf(i); return (f ? "구분인자 " + f.name : S.factor || "구분인자") + " 에 대한 기울기가 다름 — 인자 범위 전체에서 " + Math.abs(e).toFixed(2) + "σ 벌어짐" + frTxt(f);
   }
   function whyText(i, L) {                                      // 사유 글(수치 있음) — 시트 목록 · ① 도움말
@@ -661,8 +661,8 @@
     var msg = $(".sg-swmsg", box), res = $(".sg-swres", box); res.textContent = ""; msg.hidden = false; SWRW = res.clientWidth;
     if (!L.list.length) { msg.textContent = "타일 정보가 없습니다"; return; }
     if (!L.ready) { msg.textContent = "계산 중… " + L.done + " / " + L.tot; return; }
-    if (!ref) { msg.textContent = "지도에서 기준 타일을 누르세요"; return; }
-    if (!vals) { msg.textContent = (SWQ.auto ? "기준 = 가운데 타일(바꾸려면 지도에서 누르기) · " : "") + "값을 모두 넣으세요"; return; }
+    if (!ref) { msg.textContent = "Map에서 기준 타일을 누르세요"; return; }
+    if (!vals) { msg.textContent = (SWQ.auto ? "기준 = 가운데 타일(바꾸려면 Map에서 누르기) · " : "") + "값을 모두 넣으세요"; return; }
     msg.hidden = true;
     var fb = swBlk(L, B.x, B.y), bv = swVals(fb), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
     var dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
@@ -726,7 +726,7 @@
     function start() { if (started) return; started = true;
       a1Rows(items.length ? items[0] : 0).then(function (R) { SWT = swLayout(R); if (SWQ.ref >= 0 && !SWT.T[SWQ.ref]) SWQ.ref = -1;
         if (SWQ.ref < 0) { SWQ.ref = swDefRef(SWT); SWQ.auto = SWQ.ref >= 0; }   /* 기본 기준 타일 = 원판 중심에 가장 가까운 타일(2026-12-13) */ swDraw(c); swGather(items, c); })
-        .catch(function (e) { msg.textContent = "지도를 그리지 못했습니다: " + (e && e.message || e); }); }
+        .catch(function (e) { msg.textContent = "Map을 그리지 못했습니다: " + (e && e.message || e); }); }
     if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }); io.observe(c); } else start();
     if (window.ResizeObserver) new ResizeObserver(function () { if (SWT) requestAnimationFrame(function () { swDraw(c); }); }).observe(mw);
     return c;
@@ -782,7 +782,7 @@
     var h = el("h3", null, "Excel 추출"); h.id = "sg-xl-h"; f.appendChild(h);
     f.appendChild(el("p", "sg-xl-sub", "늘 들어가는 시트와, 넣을 ITEM 그룹을 고르세요"));
     var base = el("div", "sg-xl-sec"); base.appendChild(el("div", "sg-xl-h", "기본 시트"));
-    ["요약", "지도"].forEach(function (t) { var r = el("label", "sg-xl-row on fixed"); var c = el("input"); c.type = "checkbox"; c.checked = true; c.disabled = true; r.appendChild(c); r.appendChild(el("span", "nm", t)); r.appendChild(el("span", "ct", "항상")); base.appendChild(r); });
+    ["요약", "Map"].forEach(function (t) { var r = el("label", "sg-xl-row on fixed"); var c = el("input"); c.type = "checkbox"; c.checked = true; c.disabled = true; r.appendChild(c); r.appendChild(el("span", "nm", t)); r.appendChild(el("span", "ct", "항상")); base.appendChild(r); });
     f.appendChild(base);
     var sec = el("div", "sg-xl-sec"), N = xlCounts(), pick = xlLoad(); sec.appendChild(el("div", "sg-xl-h", "ITEM 그룹 (그룹마다 시트 1개)"));
     var boxes = XL_G.map(function (g) { var n = N[g.id], r = el("label", "sg-xl-row"), c = el("input"); c.type = "checkbox"; c.value = g.id; c.checked = pick.indexOf(g.id) >= 0 && n > 0; c.disabled = !n;
@@ -1047,7 +1047,7 @@
     }).catch(function (e) {
       if (my !== a1seq) return;
       box.classList.remove("wait"); box.classList.add("err");   // 이전 ITEM 의 그림이 남지 않게 숨기고 오류 문장만
-      a1Msg("맵 · 값의 분포를 그리지 못했습니다: " + (e && e.message || e)); if (window.console) console.error(e);
+      a1Msg("Map · 값의 분포를 그리지 못했습니다: " + (e && e.message || e)); if (window.console) console.error(e);
     });
   }
   function a1Grid(cv, kind) {                                   // kind = "a" | "b" | "d"
@@ -1093,10 +1093,10 @@
     var o = A1, box = $("#sg-a1"); if (!o || !box || box.hidden || !box.clientWidth) return;
     $("#sg-a1-ca").textContent = GA + " 원값"; $("#sg-a1-cb").textContent = GB + " 원값"; $("#sg-a1-cd").textContent = GA + " − " + GB + " (" + o.h + "×" + o.h + ")"; $("#sg-a1-cd").title = "같은 슬롯 짝 차이, 튀는 값을 자른 뒤 주변 " + o.h + "×" + o.h + " 평균 ÷ σ";
     a1Grid($("#sg-a1-a"), "a"); a1Grid($("#sg-a1-b"), "b"); a1Grid($("#sg-a1-d"), "d");
-    a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), GA + " · " + GB + " 공통 범위 (원값 p1–p99)"); $("#sg-a1-sv").title = GA + " · " + GB + " 원값 맵이 함께 쓰는 색 범위 — 두 그룹 값의 p1–p99";
-    a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "차이÷σ"); $("#sg-a1-sd").title = "diff 맵 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ";
+    a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), GA + " · " + GB + " 공통 범위 (원값 p1–p99)"); $("#sg-a1-sv").title = GA + " · " + GB + " 원값 Map이 함께 쓰는 색 범위 — 두 그룹 값의 p1–p99";
+    a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "차이÷σ"); $("#sg-a1-sd").title = "diff Map 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ";
     $("#sg-a1-note").textContent = o.sq > 0 ? "● 튀는 슬롯 " + GA + " " + Math.round(o.cntA) + " · " + GB + " " + Math.round(o.cntB) : "튀는 슬롯 표시 없음 (사분위 폭 0)";
-    $("#sg-a1-note").title = o.sq > 0 ? "짝 차이가 중앙값에서 사분위 σ × " + o.K + " 넘게 벗어난 슬롯 — 자기 그룹 중앙값에서 더 먼 쪽 맵에 점" : "";
+    $("#sg-a1-note").title = o.sq > 0 ? "짝 차이가 중앙값에서 사분위 σ × " + o.K + " 넘게 벗어난 슬롯 — 자기 그룹 중앙값에서 더 먼 쪽 Map에 점" : "";
     a1Dist();
   }
   function svg(tag, at) { var e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in at) e.setAttribute(k, at[k]); return e; }
@@ -1313,7 +1313,7 @@
       var ic = nb && $("svg.ico", nb); if (ic) { var c = ic.cloneNode(true); c.setAttribute("class", "sgchip"); c.removeAttribute("id"); h.appendChild(c); }
       hd.appendChild(h);
       var mp = el("p", "sg-meta sg-mpills"); mp.appendChild(el("span", null, "ITEM " + fmtN(NM))); mp.title = $("#sg-meta") ? $("#sg-meta").title : ""; hd.appendChild(mp);
-      var g = el("span", "sg-grp"); g.title = GA + " · " + GB + " — 맵 제목 · 분포 색";
+      var g = el("span", "sg-grp"); g.title = GA + " · " + GB + " — Map 제목 · 분포 색";
       var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); g.appendChild(ga);
       g.appendChild(el("span", "vs", "vs"));
       var gb = el("span"); gb.appendChild(el("i", "gb")); gb.appendChild(document.createTextNode(GB)); g.appendChild(gb); hd.appendChild(g);
@@ -1323,7 +1323,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "지도 · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "Map · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
@@ -1344,7 +1344,7 @@
     if (SCOPE) { var sp = el("span", "sg-scope", "판정 = T " + nIn().toLocaleString("en-US")); sp.title = "must.js T ITEM 만 판정 — 나머지 " + (NM - nIn()).toLocaleString("en-US") + "개는 '판정 안 함'(선별 도구를 --must-only 없이 돌리면 전체 판정)"; meta.appendChild(sp); }
     // 짝(같은 슬롯 짝 수) 알약은 2026-12-10 뺌 — 수는 머리 도움말(meta.title)에만
     if (!$("#sg-grp")) {
-      var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 맵 제목 · 분포 색";
+      var gp = el("span", "sg-grp"); gp.id = "sg-grp"; gp.title = GA + " 비교군 · " + GB + " 대조군 — 이 시트의 Map 제목 · 분포 색";
       var ga = el("span"); ga.appendChild(el("i", "ga")); ga.appendChild(document.createTextNode(GA)); gp.appendChild(ga);
       gp.appendChild(el("span", "vs", "vs"));
       var gb = el("span"); gb.appendChild(el("i", "gb")); gb.appendChild(document.createTextNode(GB)); gp.appendChild(gb);
