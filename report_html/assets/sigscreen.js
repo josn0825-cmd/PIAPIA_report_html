@@ -21,6 +21,7 @@
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
     cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
     cP: "M3 14c2.5-6 5.5-6 9 0s6.5 6 9 0", cF: "M4 20L20 4M14 4h6v6",
+    cH: "M3 12h17M14 6l6 6-6 6", cV: "M4 5c2.5 16 13.5 16 16 0", cX: "M5 5l14 14M19 5L5 19",   // 가로 · 세로 인자 반응 판정(2026-12-16): 가로(좌우) · 세로(포물선) · 가로×세로
     sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", pin: "M9 3h6l-1 7 3 3H7l3-3zM12 13v8", flag: "M5 21V4M5 4h11l-2 4 2 4H5", out: "M7 17L17 7M9 7h8v8" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
   function cico(c, cls, title) {                               // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자)
@@ -43,8 +44,8 @@
       return i < n ? '<rect x="' + r[0] + '" y="' + r[1] + '" width="3" height="' + r[2] + '" rx="1" fill="currentColor"/>'
         : '<rect x="' + (r[0] + .5) + '" y="' + (r[1] + .5) + '" width="2" height="' + (r[2] - 1) + '" rx=".8" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>'; }).join("") + "</svg>";
   }
-  var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자" };
-  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "Map 모양", F: "인자 기울기" };
+  var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자", H: "가로", V: "세로", X: "가로×세로" };
+  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "Map 모양", F: "인자 기울기", H: "좌우(가로) 단계에 따른 변화", V: "상하(세로) 단계에 따른 변화", X: "가로 인자에 따라 세로 인자 반응이 달라짐" };
   var PTYPE = { 1: "x 방향 기울기", 2: "y 방향 기울기", 3: "중심–가장자리", 4: "국소·복합 패턴" };
   var STLAB = { pending: "PENDING", check: "CHECK", pass: "PASS" };
   var VF = ["rec", "4", "3", "2", "1", "0", "all"];             // 판정 필터 값(rec = 강함 + 유의)
@@ -142,9 +143,34 @@
   }
 
   /* ================= 지표 문장 ================= */
+  /* 가로 · 세로 인자 반응 판정(2026-12-16, sig.js design "xy" · xy): gA = 센터 타일 기준 좌우 가로 인자 · 상하 세로 인자 단계, gB = 같은 조건.
+     지표 H · V · X = 설계 범위 안에서 그 효과가 만드는 변화폭(σ). 모양 xy.sh: 1 증가 · 2 감소 · 3 가운데 높음 · 4 가운데 낮음(H 는 오른쪽 + · V 는 위쪽 +) */
+  function isXY() { return !!S && S.design === "xy"; }
+  function xyC(c) { return c === "H" || c === "V" || c === "X"; }
+  function xyGet(k, c, i) { var F = S.xy, a = F && F[k] && F[k][c]; return a ? a[i] : null; }
+  function xyShape(c, i) {
+    var sh = xyGet("sh", c, i);
+    if (c === "X") return sh === 2 ? "오른쪽 아래 · 왼쪽 위에서 높음" : "오른쪽 위 · 왼쪽 아래에서 높음";
+    var pos = c === "H" ? "오른쪽" : "위쪽";
+    return sh === 1 ? pos + "으로 갈수록 증가" : sh === 2 ? pos + "으로 갈수록 감소" : sh === 3 ? "가운데가 높음" : sh === 4 ? "가운데가 낮음" : "";
+  }
+  function xySay(c, i, long) {
+    var e = Math.abs(num(S.e[c][i])), nm = c === "X" ? "가로 인자에 따라 세로 인자 반응이 달라짐" : CN[c] + " 반응", shp = xyShape(c, i);
+    if (!long) return nm + (c === "X" ? "" : " · " + shp) + " · " + e.toFixed(1) + "σ";
+    var F = S.xy || {}, rg = c === "H" ? F.h : c === "V" ? F.v : null, t = [];
+    t.push(c === "X" ? "가로 단계에 따라 세로 인자 반응이 달라짐(" + shp + ")" : CN[c] + " 단계를 바꾸면 값이 달라짐 — " + shp);
+    t.push("설계 범위" + (rg ? "(" + sgn(rg[0], 0) + " ~ " + sgn(rg[1], 0) + "칸)" : "") + "에서 " + e.toFixed(2) + "σ 변화");
+    var sh = xyGet("sh", c, i), vx = xyGet("vx", c, i);
+    if (rg && (sh === 1 || sh === 2) && rg[1] > rg[0]) t.push("한 칸당 약 " + (e / (rg[1] - rg[0])).toFixed(2) + "σ");
+    if (vx != null && isFinite(vx) && (sh === 3 || sh === 4)) t.push("꼭짓점 = 센터에서 " + (c === "H" ? (vx >= 0 ? "오른쪽" : "왼쪽") : (vx >= 0 ? "위쪽" : "아래쪽")) + "으로 " + Math.abs(vx).toFixed(1) + "칸");
+    var rp = xyGet("rep", c, i); if (rp != null && rp < 1) t.push("행 · 열마다 되풀이되는 정도가 낮아 " + Math.round(rp * 100) + "%만 인정");
+    var pb = xyGet("pb", c, i); if (pb != null && pb >= .05) t.push(GB + " 단독에서도 보이는 그룹 고유 무늬 몫 " + (+pb).toFixed(2) + "σ 를 최소 크기에서 뺌");
+    return t.join(" · ");
+  }
   function cval(c, i) {                                         // [큰 글자, 작은 글자]
     var e = S.e[c][i];
     if (e == null || !isFinite(e)) return ["–", ""];
+    if (xyC(c)) return [Math.abs(e).toFixed(2) + "σ", xyShape(c, i)];
     if (c === "L") return [sgn(e) + "σ", GA + (e >= 0 ? " 높음 " : " 낮음 ") + fmt(Math.abs(num(S.dL[i])), 3)];
     if (c === "S") return ["×" + Math.exp(Math.abs(e)).toFixed(2), (e >= 0 ? GA : GB) + " 가 더 퍼짐"];
     if (c === "T") return [sgn(e * 100, 1) + "%p", "튀는 슬롯 " + GA + " " + Math.round(num(S.cA[i])) + " · " + GB + " " + Math.round(num(S.cB[i]))];
@@ -171,6 +197,7 @@
   function fmtN0(x) { return x == null ? "–" : Math.round(x).toLocaleString("en-US"); }
   function say(c, i, long) {                                    // 판정 문장: 기본 = 짧게(2026-12-11), long = 전체(도움말)
     var e = num(S.e[c][i]);
+    if (xyC(c)) return xySay(c, i, long);
     if (!long) {
       if (c === "L") return GA + " 가 더 " + (e >= 0 ? "높음" : "낮음") + " · " + Math.abs(e).toFixed(1) + "σ";
       if (c === "S") return (e >= 0 ? GA : GB) + " 가 더 퍼짐 · " + fl(Math.exp(Math.abs(e)), 1) + "배";
@@ -216,11 +243,13 @@
   }
   function says(i, L) {                                         // 판정 문장 [{ cls, text }]
     var v = L.vd[i], o = [];
-    if (!v) o.push({ cls: "main", text: "판정할 수 없음 · 값 부족 또는 상수", tip: "판정할 수 없음 — 한 그룹의 값이 " + MIN_N + "개 미만이거나 값이 모두 같음 (" + GA + " " + S.nA[i] + "개 · " + GB + " " + S.nB[i] + "개)" });
+    if (!v && isXY() && S.xy && S.xy.ok === false) o.push({ cls: "main", text: "판정할 수 없음 · 타일 정보 부족", tip: "가로 · 세로 인자 반응은 타일마다 조건이 다른 데이터에서만 잴 수 있음 — 타일 정보가 없거나 타일 · 단계 수가 부족함" });
+    else if (!v) o.push({ cls: "main", text: "판정할 수 없음 · 값 부족 또는 상수", tip: "판정할 수 없음 — 한 그룹의 값이 " + MIN_N + "개 미만이거나 값이 모두 같음 (" + GA + " " + S.nA[i] + "개 · " + GB + " " + S.nB[i] + "개)" });
     else {
       var over = overComps(i, L);
       if (over.length) over.forEach(function (c, n) { o.push({ cls: n ? "" : "main", text: say(c, i), tip: say(c, i, true) }); });
-      else if (v === 1) o.push({ cls: "main", text: "다섯 지표 모두 기준 안쪽", tip: "다섯 지표 모두 기준 안쪽 — 두 그룹을 같다고 봐도 됨" });
+      else if (v === 1) o.push(isXY() ? { cls: "main", text: "가로 · 세로 인자 반응 없음", tip: "세 지표 모두 기준 안쪽 — 가로 · 세로 인자를 바꿔도 값이 달라지지 않음(두 그룹 사이의 다른 차이는 판정에 쓰지 않음)" }
+        : { cls: "main", text: "다섯 지표 모두 기준 안쪽", tip: "다섯 지표 모두 기준 안쪽 — 두 그룹을 같다고 봐도 됨" });
       else { o.push({ cls: "main", text: "기준 근처 · 확실하지 않음", tip: "기준을 확실히 넘지는 않지만, 넘지 않는다고도 말하기 어려움" }); if (L.est[i] > 0) o.push({ cls: "minor", text: "가장 가까운 지표: " + say(L.why[i], i), tip: say(L.why[i], i, true) }); }
     }
     return o;
@@ -249,7 +278,7 @@
     if ((v === 1 || v === 2) && SS.length) {
       var li = el("li", "main short"); li.title = SS.map(function (s) { return s.tip || s.text; }).join("\n");
       if (v === 2 && L.est[i] > 0) { li.appendChild(el("span", "k", "가장 가까운 지표 ")); li.appendChild(el("b", null, CN[L.why[i]])); li.appendChild(document.createTextNode(" ≈×" + fl(L.est[i], 1))); }
-      else li.appendChild(document.createTextNode(v === 1 ? "다섯 지표 모두 기준 안쪽" : "기준 근처"));
+      else li.appendChild(document.createTextNode(v === 1 ? (isXY() ? "가로 · 세로 인자 반응 없음" : "다섯 지표 모두 기준 안쪽") : "기준 근처"));
       ul.appendChild(li);
     } else SS.slice(0, 2).forEach(function (s) { var li2 = el("li", s.cls || null, s.text); if (s.tip) li2.title = s.tip; ul.appendChild(li2); });
     f.appendChild(ul);
@@ -579,7 +608,7 @@
      최적 타일 ①(+ 후보 ② ③)을 지도에 표시하고 그 타일의 EEE · FFF 를 보여줌.
      위험 = SenPIA 제안 ITEM 의 튀는 슬롯(분석 시트 맵의 점과 같은 정의, a1Calc mark) + 지도 가장자리 바깥.
      타일 점수 = 그 타일 슬롯 중 가장 가까운 위험까지 거리(슬롯 단위)의 최솟값(= 마진) 큰 순 → 같으면 타일 안 σ 합 평균(gA − gB 평활 차, |Z|) 낮은 순.
-     EEE = EEE + (오른쪽으로 타일 칸 수) × EEE_diff · FFF = FFF + (위쪽으로 타일 칸 수) × FFF_diff. 타일 칸 = shot 격자(피치 = 가장 큰 타일 폭) */
+     EEE = EEE + (오른쪽으로 타일 칸 수) × EEE_diff · FFF = FFF + (위쪽으로 타일 칸 수) × FFF_diff. 타일 칸 = 타일 격자(피치 = 가장 큰 타일 폭) */
   var SWT = null, SWQ = null, SWKEY = null, SW_MAPW = 280, SW_SUB = 5, SW_TIE = .15;
   /* 센터 예외(2026-12-16): 원판 중심 원(지름 = 원판 지름 × SW_CTR_D) 안의 튀는 슬롯은 제안 ITEM 의 SW_CTR_Q 이상(최소 2개)이 함께 튈 때만 위험.
      센터는 보통 안정 — 특이 사유로 한두 ITEM 이 센터에서 튀어도 ★ 이 엉뚱하게 밀리지 않게. ITEM 은 빼지 않음(그 ITEM 의 엣지 타점은 그대로 위험) */
@@ -1326,7 +1355,7 @@
       rows.forEach(function (r) { var q = el("tr"); r.forEach(function (x) { q.appendChild(el("td", null, x)); }); t.appendChild(q); }); host.appendChild(t);
     }
     table(["그룹", "값 개수", "중앙값", "σ(강건)"], [[GA + " 비교군", String(S.nA[i]), fmt(S.medA[i]), fmt(S.sA[i])], [GB + " 대조군", String(S.nB[i]), fmt(S.medB[i]), fmt(S.sB[i])],
-      ["같은 슬롯 짝", String(S.nP[i]), "", "공통 σ " + fmt(S.sw[i])]]);
+      ["같은 슬롯 짝", String(S.nP[i]), "", (isXY() ? "기준 σ(" + GB + ") " : "공통 σ ") + fmt(S.sw[i])]]);
     if (!v) return;
     var lv = LV[L0], bs = el("p", "sg-basis");                  // 선별 기준(지표별) — 민감도 버튼을 없애며 도움말에서 옮겨 옴
     bs.appendChild(el("b", null, "선별 기준 ")); bs.appendChild(document.createTextNode(COMP.map(function (c) { var raised = S.T0 && S.T0[c] != null && lv.T[c] > S.T0[c] * lv.x * (1 + 1e-6); return CN[c] + " " + unit(c, lv.T[c], 2) + (raised ? "*" : ""); }).join(" · ")));
@@ -1656,7 +1685,8 @@
     var q = $("#sg-f-q"); q.value = st.q;
     var qt = 0; q.addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { st.q = q.value.trim().toLowerCase(); changed(); }, 150); });
     $("#sg-tk2-lab").textContent = "강함 " + STRONG + "배";
-    var lci = $("#sg-lci"); if (lci) COMP.forEach(function (c) { lci.appendChild(cico(c, null, CN[c])); });   // 목록 머리: 지표 아이콘 5개
+    var lci = $("#sg-lci"); if (lci) { COMP.forEach(function (c) { lci.appendChild(cico(c, null, CN[c] + (CDESC[c] ? " — " + CDESC[c] : ""))); });
+      lci.title = "지표 " + NC + "개: " + COMP.map(function (c) { return CN[c]; }).join(" · "); }   // 목록 머리: 지표 아이콘 5개
     tip = el("div", "sg-tip"); tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
     document.addEventListener("scroll", tipHide, true);         // 본문이 움직이면 도움말 상자 닫기
     $("#sg-list").addEventListener("keydown", function (ev) {

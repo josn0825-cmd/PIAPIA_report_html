@@ -200,9 +200,9 @@
 
   /* frame 색인: PAIR[r] = 다른 그룹의 같은 슬롯 행(없으면 -1, frame 로드 후 1번) · 구분인자(저장값 = 구분인자 이름, 재빌드에도 유지) */
   function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.fillTiles(); self.buildDrop(); self.cleanFactors(); self.buildPairs(); }; }
-  /* 타일 빈칸 채우기(2026-12-10, 방어): tile 값이 없는 행을 같은 partition 의 shot 격자로 채움 — 짝 · 타일 경계 · Tile 중앙값 이 쓰기 전에 1번.
+  /* 타일 빈칸 채우기(2026-12-10, 방어): tile 값이 없는 행을 같은 partition 의 타일 격자로 채움 — 짝 · 타일 경계 · Tile 중앙값 이 쓰기 전에 1번.
      ① 같은 슬롯(sx, sy)의 다른 행(다른 그룹 포함)에 타일이 있으면 그 값
-     ② shot 격자: 피치(px, py) = 알려진 타일의 가장 큰 가로 · 세로 폭, 시작점(ox, oy) = 블록마다 타일 하나 · 타일마다 블록 하나(어긋남 0)가 되는 자리.
+     ② 타일 격자: 피치(px, py) = 알려진 타일의 가장 큰 가로 · 세로 폭, 시작점(ox, oy) = 블록마다 타일 하나 · 타일마다 블록 하나(어긋남 0)가 되는 자리.
         빈 칸의 블록에 알려진 타일이 있으면 그 값. 블록 전체가 비면 이름 규칙(예 T{열}_{행} — 알려진 블록에서 숫자 = 블록 좌표 + 상수로 맞는 경우만)으로 이름을 만들어
         M.tiles 에 있으면 그 번호, 없으면 목록 끝에 붙임. 규칙을 못 찾으면 그 칸은 비워 둠. 타일 목록(M.tiles)이 비면 아무것도 하지 않음 */
   FrameIndex.prototype.fillTiles = function () {
@@ -218,7 +218,7 @@
       if (!left.length) return;
       var known = []; for (i = 0; i < W * H; i++) if (G[i] >= 0) known.push(i);
       if (known.length < 2) return;
-      var ext = {}, px = 1, py = 1, best = null, q;              // ② 피치 = 알려진 타일의 가장 큰 가로 · 세로 폭(가장자리 shot 은 원 밖이 잘려 작음)
+      var ext = {}, px = 1, py = 1, best = null, q;              // ② 피치 = 알려진 타일의 가장 큰 가로 · 세로 폭(가장자리 타일은 원 밖이 잘려 작음)
       for (q = 0; q < known.length; q++) { i = known[q]; x = i % W; y = (i / W) | 0; var e = ext[G[i]] || (ext[G[i]] = [x, x, y, y]); if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; if (y < e[2]) e[2] = y; if (y > e[3]) e[3] = y; }
       for (var tk in ext) { px = Math.max(px, ext[tk][1] - ext[tk][0] + 1); py = Math.max(py, ext[tk][3] - ext[tk][2] + 1); }
       if (px * py <= 1) return;
@@ -243,8 +243,8 @@
       });
     });
     var left = miss - by1 - by2 - byName;
-    this.tileFill = { missing: miss, sameSlot: by1, shotBlock: by2, named: byName, newTiles: added, left: left };
-    if (window.console) console.info("[타일 채움] 빈 tile " + miss + "행 → 같은 슬롯 " + by1 + " · shot 블록 " + by2 + " · 이름 규칙 " + byName + (added ? "(새 타일 " + added + ")" : "") + " · 남음 " + left);
+    this.tileFill = { missing: miss, sameSlot: by1, tileBlock: by2, named: byName, newTiles: added, left: left };
+    if (window.console) console.info("[타일 채움] 빈 tile " + miss + "행 → 같은 슬롯 " + by1 + " · 타일 블록 " + by2 + " · 이름 규칙 " + byName + (added ? "(새 타일 " + added + ")" : "") + " · 남음 " + left);
   };
   function tileNamer(best) {                                    // 알려진 블록 이름의 숫자 두 개 = 블록 좌표(열, 행 또는 행, 열) + 상수 인 규칙 → 새 블록 이름 함수(없으면 null)
     var re = /^(\D*)(-?\d+)(\D+)(-?\d+)(\D*)$/, pre = null, mid, suf, S = [];

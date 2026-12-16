@@ -26,12 +26,14 @@ SIG_FILE = "sig.js"
 GLOBAL_NAME = "SG_SCREEN"
 SCHEMA = "sig-1"
 COMP = ("L", "S", "T", "P", "F")                                   # 지표: 수준 · 산포 · 꼬리 · 패턴 · 인자
+COMP_XY = ("H", "V", "X")                                         # 가로 · 세로 인자 반응 판정(2026-12-16, design "xy"): 가로 · 세로 인자 · 가로×세로
+COMP_SETS = (COMP, COMP_XY)                                       # 화면이 아는 지표 묶음
 CNT_KEYS = ("na", "none", "border", "sig", "strong")               # 판정 숫자 0–4: 불가 · 없음 · 경계 · 유의 · 강함
 ITEM_NUM = ("sw", "medA", "medB", "sA", "sB", "dL", "psup", "cA", "cB")   # ITEM 별 수(null = 값 없음) — 판정 문장 · 수치 표용
 ITEM_INT = ("nA", "nB", "nP", "ptype", "psign")                    # ITEM 별 정수
 REQUIRED = frozenset(("schema", "created", "n", "keys_sha", "comp", "rule", "levels", "level0", "state", "e", "lo", "hi")
                      + ITEM_NUM + ITEM_INT)
-OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope", "logic", "gq"))   # logic · gq = 판정 로직 판 · 판정 품질 진단(2026-12-16)   # frank = 상관 랭크로 고른 인자(선택)
+OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope", "logic", "gq", "design", "xy"))   # logic · gq = 판정 로직 판 · 판정 품질 진단(2026-12-16)   # frank = 상관 랭크로 고른 인자(선택)
 LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -218,11 +220,13 @@ class SigAnalyzer:
             bad("created 는 문자열(manifest 의 created 와 같은 값)이어야 함")
         if not (isinstance(d["keys_sha"], str) and SHA_RE.match(d["keys_sha"])):
             bad("keys_sha 는 16자리 16진수(소문자) 문자열이어야 함")
-        if d["comp"] != list(COMP):
-            bad(f"comp 는 {list(COMP)} 이어야 함(화면이 아는 지표 5개)")
+        comp = tuple(d["comp"]) if isinstance(d["comp"], list) and all(isinstance(x, str) for x in d["comp"]) else ()
+        if comp not in COMP_SETS:
+            bad("comp 는 " + " 또는 ".join(str(list(x)) for x in COMP_SETS) + " 이어야 함(화면이 아는 지표 묶음)")
+            comp = COMP
         if not (isinstance(d["rule"], dict) and _num(d["rule"].get("STRONG")) and d["rule"]["STRONG"] > 1):
             bad("rule.STRONG(강함 = 기준의 몇 배)은 1보다 큰 수여야 함")
-        ids = self._levels(c, d["levels"])
+        ids = self._levels(c, d["levels"], comp)
         if ids is not None:
             if d["level0"] not in ids:
                 bad(f"level0 {d['level0']!r} 이 levels 의 id 가 아님")
@@ -230,8 +234,8 @@ class SigAnalyzer:
                 bad("state 는 levels 의 id 마다 숫자열 하나를 가진 객체여야 함")
         for f in ("e", "lo", "hi"):
             v = d[f]
-            if not (isinstance(v, dict) and set(v) == set(COMP) and all(isinstance(v[k], list) for k in COMP)):
-                bad(f"{f} 는 지표({'·'.join(COMP)})마다 배열 하나를 가진 객체여야 함")
+            if not (isinstance(v, dict) and set(v) == set(comp) and all(isinstance(v[k], list) for k in comp)):
+                bad(f"{f} 는 지표({'·'.join(comp)})마다 배열 하나를 가진 객체여야 함")
         for f in ITEM_NUM + ITEM_INT:
             if not isinstance(d[f], list):
                 bad(f"{f} 는 배열이어야 함")
@@ -255,6 +259,10 @@ class SigAnalyzer:
             bad("gq 는 {이름: ITEM 수 길이의 배열} 이어야 함")
         if d.get("logic") is not None and not isinstance(d["logic"], str):
             bad("logic 은 문자열이어야 함")
+        if d.get("design") is not None and not isinstance(d["design"], str):
+            bad("design 은 문자열이어야 함")
+        if d.get("xy") is not None and not isinstance(d["xy"], dict):
+            bad("xy 는 객체여야 함")
         fam = d.get("fam")
         if fam is not None and not (isinstance(fam, dict) and isinstance(fam.get("names"), list) and isinstance(fam.get("idx"), list)):
             bad("fam 은 {names: [계열 이름…], idx: [ITEM 별 계열 번호…]} 이어야 함")
@@ -264,17 +272,17 @@ class SigAnalyzer:
         for f in ("pairs", "window"):
             if d.get(f) is not None and not (_int(d[f]) and d[f] >= 0):
                 bad(f"{f} 는 0 이상 정수여야 함")
-        if d.get("name") is not None and not (isinstance(d["name"], dict) and set(d["name"]) <= set(COMP)
+        if d.get("name") is not None and not (isinstance(d["name"], dict) and set(d["name"]) <= set(comp)
                                               and all(isinstance(x, str) for x in d["name"].values())):
             bad("name 은 지표 → 이름(문자열) 객체여야 함")
         for f in ("T0", "bg"):
             v = d.get(f)
-            if v is not None and not (isinstance(v, dict) and set(v) <= set(COMP) and all(_num(x) for x in v.values())):
+            if v is not None and not (isinstance(v, dict) and set(v) <= set(comp) and all(_num(x) for x in v.values())):
                 bad(f"{f} 는 지표 → 수 객체여야 함")
         return len(c.issues) == n0
 
     @staticmethod
-    def _levels(c, levels):
+    def _levels(c, levels, comp=COMP):
         """민감도 단계 형식. 반환 = id 목록(id 에 문제가 있으면 None)."""
         if not (isinstance(levels, list) and levels):
             c.err("sig-schema", "levels(민감도 단계)는 길이 1 이상 배열이어야 함")
@@ -300,7 +308,7 @@ class SigAnalyzer:
             if not (_num(lv.get("x")) and lv["x"] > 0):
                 c.err("sig-schema", f"{w}.x(실무 기준 배수)는 양수여야 함")
             t = lv.get("T")
-            if not (isinstance(t, dict) and set(t) == set(COMP) and all(_num(t[k]) and t[k] > 0 for k in COMP)):
+            if not (isinstance(t, dict) and set(t) == set(comp) and all(_num(t[k]) and t[k] > 0 for k in comp)):
                 c.err("sig-schema", f"{w}.T 는 지표마다 양수 기준을 가진 객체여야 함")
             cnt = lv.get("cnt")
             if not (isinstance(cnt, dict) and set(cnt) == set(CNT_KEYS) and all(_int(cnt[k]) and cnt[k] >= 0 for k in CNT_KEYS)):
@@ -331,7 +339,7 @@ class SigAnalyzer:
 
     # ---- 값: 길이 · 숫자열 · 개수 일치 · 유한한 수
     def _values(self, c, d):
-        n = d["n"]
+        n = d["n"]; comp = tuple(d["comp"]); nc = len(comp)
 
         def length(f, v):
             if len(v) != n:
@@ -340,17 +348,17 @@ class SigAnalyzer:
             return True
         for lv in d["levels"]:
             lid, s = lv["id"], d["state"][lv["id"]]
-            if not (isinstance(s, str) and len(s) == 5 * n and STATE_RE.match(s)):
-                c.err("sig-values", f"state[{lid!r}] 는 0–4 숫자 {5 * n}글자(ITEM {n}개 × 지표 5개)여야 함")
+            if not (isinstance(s, str) and len(s) == nc * n and STATE_RE.match(s)):
+                c.err("sig-values", f"state[{lid!r}] 는 0–4 숫자 {nc * n}글자(ITEM {n}개 × 지표 {nc}개)여야 함")
                 continue
             got = [0] * 5
-            for i in range(0, 5 * n, 5):                      # ITEM 판정 = 지표 판정 5개 중 최댓값
-                got[int(max(s[i:i + 5]))] += 1
+            for i in range(0, nc * n, nc):                    # ITEM 판정 = 지표 판정 중 최댓값
+                got[int(max(s[i:i + nc]))] += 1
             want = [lv["cnt"][k] for k in CNT_KEYS]
             if got != want:
                 c.err("sig-values", f"levels[{lid!r}].cnt {dict(zip(CNT_KEYS, want))} ≠ state 로 센 개수 {dict(zip(CNT_KEYS, got))}")
         for f in ("e", "lo", "hi"):
-            for k in COMP:
+            for k in comp:
                 v = d[f][k]
                 if length(f"{f}.{k}", v):
                     if f == "e":
