@@ -674,3 +674,10 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
   ③ 근거 패널 머리띠(`.sg-chead`, "근거 — 고른 ITEM 의 판정 근거").
   기존 요소(`#sg-flow` · `.sg-filters` · `#sg-kpis` · `.sg-fq` · `#sg-rst` · `#sg-fold` · `.sg-kmore`)는 지우지 않고 자리만 옮김 — id · 동작 · 단축키 그대로. 비게 된 '선별 개요' 블록은 숨김(`.sg-cui-empty`).
   메뉴: 바깥 누름 · Esc 로 닫힘, [제안 초기화] 는 첫 누름(확인 대기) 동안 열려 있음.
+- **요약 · 분석 · Check + · Pass + 도 같은 틀 (2026-12-17)** — SenPIA 제안과 같은 방식(`sigscreen.js` `cuiBars`, `CUI = false` 면 이전 배치):
+  ① 위 얇은 바(`.sg-topbar` — 요약 `#sg-sumbar` · 분석 `#sg-anbar` 에 class 를 더함, Check + · Pass + 는 새 바 + 한 줄 설명 `.sg-tnote`): 단계 줄 · ITEM 검색 · [Excel 추출](`.sg-tbx`).
+  위 바에 [Excel 추출] 이 있는 시트를 보는 동안 왼쪽 메뉴의 `#rk-xl` 은 숨김(`.sg-xl-top`), 그 밖의 시트(상세 데이터)에선 그대로. 요약의 안내 문장(`.sg-railcap`)은 숨기고 바의 툴팁으로.
+  ② 분석 계열: ITEM 검색(`.oq` — A · B 모두에 걸림)을 A 머리에서 위 바(`.sg-qslot`)로 옮김(입력 요소 · 동작 그대로). A 머리를 B 처럼 두 줄로(`.ah2` — 1줄 이름 · 개수, 2줄 보기 · 정렬),
+  A · B 머리 높이는 줄마다 버팀목(26px · 30px)으로 같게 — 탭이 바뀌어도 그대로. 화면이 처음 볼 때 만들어지므로 생긴 뒤 한 번 옮김(MutationObserver, 끝나면 해제).
+  ③ B 도구 줄: [선택 해제] · [제외 초기화] 를 [⋮] 메뉴(`.sb-more`, 기존 `.exwrap` · `.sbmenu` 틀)로 — 되돌릴 것이 있으면 [⋮] 에 점(`.has`). `PlotToolbar.MORE = false` 면 이전처럼 줄에 나란히. 버튼 class(`selreset` · `exreset` · `af`) · 동작 그대로.
+  ④ 요약 카드 제목 줄 · A / B 머리 = 같은 머리띠 바탕.
