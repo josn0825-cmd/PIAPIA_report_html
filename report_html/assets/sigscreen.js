@@ -649,15 +649,29 @@
     var F = S.fam; if (!F || !F.names || !F.idx) return null; var J0 = level(L0), R = F.names.map(function (nm) { return { nm: nm, c: {}, best: 0, n: 0 }; }), i;
     for (i = 0; i < NM; i++) { var r = R[F.idx[i]]; if (!r || !J0.vd[i]) continue; COMP.forEach(function (c) { if (cstate(i, c, J0) < 3) return; var x = num(S.lo[c][i]) / J0.T[c], q = r.c[c] || (r.c[c] = { n: 0, x: 0, k: i }); q.n++; if (x > q.x) { q.x = x; q.k = i; } if (x > r.best) r.best = x; r.n++; }); }
     R = R.filter(function (r) { return r.n; }).sort(function (a, b) { return b.best - a.best; }); if (!R.length) return null;
-    var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 숫자 = ITEM 수 · 진할수록 큼"), t = el("table", "sg-sfamt"), hr = el("tr"); hr.appendChild(el("th"));
-    COMP.forEach(function (cc) { var th = el("th", null, isXY() && xyC(cc) ? (XYL[cc] || "E×F") : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hr.appendChild(th); }); t.appendChild(hr);
-    R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("tr"); tr.appendChild(el("td", "f", r.nm));
-      COMP.forEach(function (cc) { var q = r.c[cc], td = el("td");
-        if (q) { var o = Math.min(1, q.x / (2 * STRONG)), b = el("button", "h" + (o > .55 ? " d" : ""), String(q.n)); b.type = "button"; b.style.background = "color-mix(in srgb, var(--sg-v4) " + Math.round(18 + 82 * o) + "%, transparent)";
-          b.title = r.nm + " · " + CN[cc] + " — 유의차 ITEM " + q.n + "개 · 가장 큰 것 " + KEYS[q.k] + " " + times(q.x, 1) + " — 눌러서 보기"; b.addEventListener("click", function () { sumGo(q.k); }); td.appendChild(b); }
-        else td.appendChild(el("i", "z"));
-        tr.appendChild(td); }); t.appendChild(tr); });
+    // 한 줄 = 계열 이름 · 지표 칸(작게: 유의차 ITEM 수, 진하기 = 가장 큰 배수) · 그 계열에서 가장 큰 ITEM 의 차이 Map(작게) + 이름 + 판정 문장 + 배수(2026-12-16)
+    var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 칸 숫자 = 유의차 ITEM 수 · 오른쪽 = 그 계열에서 가장 큰 ITEM"), t = el("div", "sg-sfaml"), hr = el("div", "r hd"); hr.appendChild(el("span"));
+    var hc = el("span", "cs"); COMP.forEach(function (cc) { var th = el("i", null, isXY() && xyC(cc) ? (XYL[cc] || "E×F") : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hc.appendChild(th); }); hr.appendChild(hc); hr.appendChild(el("span", "tt", "가장 큰 ITEM")); t.appendChild(hr);
+    FAMTOP = [];
+    R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("div", "r"), nm = el("span", "f", r.nm); nm.title = r.nm; tr.appendChild(nm); var cs = el("span", "cs"), top = null, tc = null;
+      COMP.forEach(function (cc) { var q = r.c[cc];
+        if (q) { if (!top || q.x > top.x) { top = q; tc = cc; } var o = Math.min(1, q.x / (2 * STRONG)), bb = el("button", "h" + (o > .55 ? " d" : ""), String(q.n)); bb.type = "button"; bb.style.background = "color-mix(in srgb, var(--sg-v4) " + Math.round(18 + 82 * o) + "%, transparent)";
+          bb.title = r.nm + " · " + CN[cc] + " — 유의차 ITEM " + q.n + "개 · 가장 큰 것 " + KEYS[q.k] + " " + times(q.x, 1) + " — 눌러서 보기"; bb.addEventListener("click", function () { sumGo(q.k); }); cs.appendChild(bb); }
+        else cs.appendChild(el("i", "z")); });
+      tr.appendChild(cs);
+      var tp = el("button", "tp"), cv = el("canvas", "mp"), tx = el("span", "tx"), k = top.k; tp.type = "button"; cv.width = cv.height = 1; cv.setAttribute("aria-hidden", "true");
+      tx.appendChild(el("b", null, KEYS[k].indexOf(r.nm) === 0 ? KEYS[k].slice(r.nm.length).replace(/^_/, "") || KEYS[k] : KEYS[k])); tx.appendChild(el("em", null, say(tc, k)));
+      tp.appendChild(cv); tp.appendChild(tx); tp.appendChild(el("span", "x", "×" + fl(top.x, 1))); tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 근거 보기"; tp.addEventListener("click", function () { sumGo(k); });
+      tr.appendChild(tp); t.appendChild(tr); FAMTOP.push({ k: k, cv: cv }); });
     c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
+  }
+  var FAMTOP = [];
+  function famMaps() {                                          // 계열 줄의 작은 차이 Map(gA − gB, 오른쪽 패널 차이 Map 과 같은 값 · 같은 7색) — Sweet Tile 모으기가 끝난 뒤 차례로
+    var q = FAMTOP.slice(), P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1;
+    (function next() { var o = q.shift(); if (!o) return;
+      a1Rows(o.k).then(function (R) { var Q = a1Calc(o.k, R), DV = dcols(), g = o.cv.getContext("2d"); o.cv.width = W; o.cv.height = H; g.clearRect(0, 0, W, H);
+        for (var n = 0; n < W * H; n++) { var z = Q.Z[n]; if (z !== z) continue; g.fillStyle = DV[dbin(z)]; g.fillRect(n % W, (n / W) | 0, 1, 1); } })
+        .catch(function () { }).then(function () { setTimeout(next, 0); }); })();
   }
   /* 조건에 가장 민감한 ITEM(2026-12-16, Sweet Tile 이 반응 모형일 때): ★ 위치에서 한 타일 벗어날 때의 예측 변화(σ) = 반응 곡면의 기울기 — 가로 · 세로 중 큰 쪽, 큰 순 SUM_SENS 개 */
   var SUM_SENS = 6;
@@ -779,7 +793,7 @@
   function swGather(items, box) {                              // 제안 ITEM 의 튀는 슬롯 · σ 를 차례로 모음(묶음 읽기는 대시보드가 함)
     var L = SWT; L.tot = items.length; L.items = items; var n = 0;
     function next() {
-      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); sumSens(); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
+      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); sumSens(); famMaps(); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
       var k = items[n++];
       a1Rows(k).then(function (R) { var Q = a1Calc(k, R); ctrNote(k, R, Q); for (var c = 0; c < L.N; c++) { if (Q.mark[c]) L.hot[c]++; var z = Q.Z[c]; if (z === z) L.sig[c] += Math.abs(z); } })
         .catch(function (e) { if (window.console) console.warn("[sweet] " + KEYS[k], e); })
