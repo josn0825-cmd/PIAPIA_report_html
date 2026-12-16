@@ -1389,10 +1389,13 @@
     var hlFace = exAsHl ? "hl" : hlOn ? dm : (this.hlLast || "hl"), exFace = exOn ? dm : (this.exLast || "ex1");
     box.innerHTML = '<span class="dmode" role="group" aria-label="드래그 박스">' + this.iconBtn("none", 'role="radio" aria-checked="' + (dm === "none") + '"' + (dis ? " disabled" : ""), null, "nonebtn") +
       this.split("hl", "hlm", hlFace, hlOn, this.openGrp === "hl", dis, "강조") + this.split("ex", "ex", exFace, exOn, this.openGrp === "ex", dis || !plot, "제외").replace('class="exwrap sbtn sb-ex', 'class="exwrap sbtn sb-ex' + (dstate.tab === "grids" ? " gone" : "")) + "</span>" +   // 그리드 탭: 제외 없음 → 안 보임(자리는 남겨 다른 버튼이 움직이지 않게)
-      '<span class="tsep" aria-hidden="true"></span>' +
-      '<button type="button" class="selreset"' + (nSel && !dis ? "" : " disabled") + ' title="강조 모두 해제' + (selection.hasGlobal() ? " (모든 ITEM 강조 포함)" : "") + '">선택 해제</button>' +
-      '<button type="button" class="exreset"' + (nEx && plot ? "" : " disabled") + ' title="' + (plot ? "제외 모두 되돌리기" : "산점 · ecdf 탭에서 씀") + '">제외 초기화<span class="n">' + (nEx ? nEx : "") + "</span></button>" +
-      '<button type="button" class="af" aria-pressed="' + dstate.af + '"' + (dis ? " disabled" : "") + ' title="' + PlotToolbar.AF_TIP + '">auto-filter</button>';
+      '<span class="tsep" aria-hidden="true"></span>';
+    var rs = '<button type="button" class="selreset"' + (nSel && !dis ? "" : " disabled") + ' title="강조 모두 해제' + (selection.hasGlobal() ? " (모든 ITEM 강조 포함)" : "") + '">선택 해제</button>' +
+      '<button type="button" class="exreset"' + (nEx && plot ? "" : " disabled") + ' title="' + (plot ? "제외 모두 되돌리기" : "산점 · ecdf 탭에서 씀") + '">제외 초기화<span class="n">' + (nEx ? nEx : "") + "</span></button>",
+      af = '<button type="button" class="af" aria-pressed="' + dstate.af + '"' + (dis ? " disabled" : "") + ' title="' + PlotToolbar.AF_TIP + '">auto-filter</button>', mo = this.openGrp === "more";
+    /* 2026-12-17: 가끔 쓰는 [선택 해제] · [제외 초기화] 는 [⋮] 메뉴 안으로(되돌릴 것이 있으면 [⋮] 에 점). PlotToolbar.MORE = false 면 이전처럼 줄에 나란히 */
+    box.innerHTML += PlotToolbar.MORE ? af + '<span class="exwrap sbtn sb-more' + (mo ? " open" : "") + '"><button type="button" class="ic morebtn' + (nSel || nEx ? " has" : "") + '" data-dm="more" aria-haspopup="menu" aria-expanded="' + mo + '" aria-label="선택 해제 · 제외 초기화" title="선택 해제 · 제외 초기화' + (nSel || nEx ? " — 되돌릴 것이 있습니다" : "") + '">⋮</button>' +
+      '<span class="sbmenu" role="menu"' + (mo ? "" : " hidden") + ">" + rs + "</span></span>" : rs + af;
   };
   PlotToolbar.prototype.renderAll = function () { var views = this.deps.views; var self = this; views.each(function (V) { self.render(V); }); };
   PlotToolbar.prototype.isHighlight = function () { return this.mode === "hl" || this.mode === "hlg"; };   // 강조(단일/글로벌) 드래그 모드인가
@@ -1401,11 +1404,13 @@
   PlotToolbar.prototype.closeIfOutside = function (e) { if (this.openGrp && !(e.target.closest && e.target.closest(".exwrap"))) this.setOpen(null); };
   PlotToolbar.prototype.onClick = function (pc) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection, store = this.deps.store;
     if (pc.classList.contains("af")) store.set({ af: !dstate.af });   // auto-filter 는 이미지 캐시 키에 포함
+    else if (pc.dataset.dm === "more") this.setOpen(this.openGrp === "more" ? null : "more");
     else if (pc.dataset.dm === "ex" || pc.dataset.dm === "hlm") { var gp = pc.dataset.dm === "ex" ? "ex" : "hl"; this.setOpen(this.openGrp === gp ? null : gp); }   // 묶음 아이콘 = 하위 선택 펼치기
     else if (pc.dataset.dm) this.setMode(pc.classList.contains("sbm") && this.mode === pc.dataset.dm ? "none" : pc.dataset.dm);   // 분할 버튼 본체를 다시 누르면 기본 커서
-    else if (pc.classList.contains("selreset")) selection.clear();
-    else if (pc.classList.contains("exreset")) excl.reset(null);
+    else if (pc.classList.contains("selreset")) { this.openGrp = null; selection.clear(); this.renderAll(); }
+    else if (pc.classList.contains("exreset")) { this.openGrp = null; excl.reset(null); this.renderAll(); }
   };
+  PlotToolbar.MORE = true;
 
   /* ================= 판정 선택기(3칸) — 분석·Check + 의 A·B 카드 배지. 판정 = metric 단위(한 곳에서 바꾸면 A·B 모두 갱신) ================= */
   function StatusPicker(status) { this.st = status; this.cur = null; }   // cur = { k, el(선택기), btn(원래 배지) }

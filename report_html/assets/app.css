@@ -730,3 +730,11 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 @keyframes rk-flash { 0%, 50%, 100% { box-shadow: 0 0 0 0 transparent; } 20%, 70% { box-shadow: 0 0 0 3px var(--accent); } }
 .rk-flash { animation: rk-flash 2s ease-out 1; }
 
+
+/* 2026-12-17 도구 줄 [⋮] — 가끔 쓰는 [선택 해제] · [제외 초기화] 를 담는 메뉴(.sb-more). 되돌릴 것이 있으면 점 */
+.bh2 .pctl .sb-more .morebtn { width: 24px; font-size: 15px; line-height: 1; border-radius: var(--radius-xs); }
+.bh2 .pctl .sb-more.open .morebtn { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.bh2 .pctl .sb-more .morebtn.has::after { content: ""; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.bh2 .pctl .sb-more .sbmenu { left: auto; right: 0; min-width: 140px; }
+.bh2 .pctl .sb-more .sbmenu button { display: flex; align-items: center; border: 0; border-radius: 6px; padding: 5px 8px; text-align: left; font-size: 12px; line-height: 18px; background: none; }
+.bh2 .pctl .sb-more .sbmenu button:hover:not(:disabled) { background: var(--bg-hover, var(--panel)); }

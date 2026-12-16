@@ -1034,7 +1034,7 @@
   function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
   function xlLoad() { try { var v = JSON.parse(localStorage.getItem(SKEY + ":xl") || "null"); if (Array.isArray(v)) return v; } catch (e) { } return ["rec"]; }
   function xlSave(v) { try { localStorage.setItem(SKEY + ":xl", JSON.stringify(v)); } catch (e) { } }
-  function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); }
+  function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); cuiXlSync(); }
   function xlOpen() {
     var d = document.getElementById("sg-xl"); if (d) d.remove();
     d = el("dialog", "sg-xl"); d.id = "sg-xl"; d.setAttribute("aria-labelledby", "sg-xl-h");
@@ -1968,6 +1968,75 @@
   }
   function openInDash() { if (st.sel >= 0) dtOpen(st.sel, SHOWN, "sig"); }   // 2026-12-17: [… 에서 보기] → [자세히 보기](시트를 옮기지 않고 이 자리에서 크게)
 
+  /* ================= 화면 정리(2026-12-17) =================
+     조작부를 쓰이는 곳 옆으로: ① 위 = 얇은 바 하나(단계 · ITEM 검색 · Excel 추출) ② 목록 머리 = 제목 · 정렬 · [⋮](가끔 쓰는 초기화 · 더 거르기), 바로 아래 = 보기 탭(제안 · 유의차 · 전체)
+     ③ 근거 패널 머리띠. 기존 요소는 그대로 두고 자리만 옮김(id · 동작 그대로) — CUI = false 면 이전 배치 */
+  var CUI = true, CMENU = null;
+  function cuiMenu(open) {
+    var mb = $("#sg-lmore"), mn = $("#sg-lmenu"); if (!mb || !mn) return;
+    if (open === undefined) open = mn.hidden;
+    if (!open) { mn.hidden = true; mb.setAttribute("aria-expanded", "false"); if (CMENU) { document.removeEventListener("mousedown", CMENU.out, true); document.removeEventListener("keydown", CMENU.key, true); CMENU = null; } return; }
+    var km = $("#sg-lkm"), k0 = $(".sg-kmore"), ex = !!k0 && k0.getAttribute("aria-expanded") === "true";
+    if (km) { km.textContent = ex ? "판정별 · 사유 거르기 접기" : "판정별 · 사유로 거르기"; km.hidden = !k0; }
+    mn.hidden = false; mb.setAttribute("aria-expanded", "true");
+    CMENU = { out: function (e) { if (!mn.contains(e.target) && !mb.contains(e.target)) cuiMenu(false); }, key: function (e) { if (e.key === "Escape") { e.stopPropagation(); cuiMenu(false); mb.focus(); } } };
+    document.addEventListener("mousedown", CMENU.out, true); document.addEventListener("keydown", CMENU.key, true);
+  }
+  /* 위 바의 [Excel 추출] — 왼쪽 메뉴의 #rk-xl 을 대신 누름. 위 바에 이 버튼이 있는 시트를 보는 동안 왼쪽 메뉴의 같은 버튼은 숨김(css .sg-xl-top) */
+  function cuiXl(bar, sec) {
+    var x0 = document.getElementById("rk-xl"); if (!x0) return;
+    var xb = el("button", "sg-tbtn sg-tbx"); xb.type = "button"; var xi = $("svg", x0); if (xi) xb.appendChild(xi.cloneNode(true)); xb.appendChild(document.createTextNode("Excel 추출")); xb.title = x0.title;
+    xb.addEventListener("click", function () { x0.click(); }); bar.appendChild(xb);
+    if (sec && "MutationObserver" in window) new MutationObserver(cuiXlSync).observe(sec, { attributes: true, attributeFilter: ["hidden"] });
+    cuiXlSync();
+  }
+  function cuiXlSync() {
+    var x0 = document.getElementById("rk-xl"), on = false; if (!x0) return;
+    $$(".sg-tbx").forEach(function (b) { b.hidden = !x0._xl; var pg = b.closest(".rk-page"); if (!b.hidden && pg && !pg.hidden) on = true; });
+    document.documentElement.classList.toggle("sg-xl-top", on);
+  }
+  /* 요약 · 분석 · Check + · Pass + 도 같은 틀: 위 얇은 바(단계 · 검색 · Excel 추출) + 패널 머리띠. 분석 계열은 ITEM 검색(A · B 모두에 걸림)을 위 바로 올리고, A 머리를 B 처럼 두 줄(1줄 = 이름 · 개수, 2줄 = 보기 · 정렬)로 맞춤 */
+  function cuiBars() {
+    if (!CUI) return;
+    var sm = $("#sec-summary"), sb = $("#sg-sumbar");
+    if (sm && sb && !sb.classList.contains("sg-topbar")) { sm.classList.add("sg-cui"); sb.classList.add("sg-topbar"); var cp = $(".sg-railcap", sb); if (cp) sb.title = cp.textContent; sb.appendChild(el("span", "sp")); cuiXl(sb, sm); }
+    [["sec-analysis", ""], ["sec-check", "CHECK 로 판정한 ITEM 모음"], ["sec-pass", "PASS 로 판정한 ITEM 모음"]].forEach(function (q) {
+      var sec = document.getElementById(q[0]), dr = sec && $(".dash-root", sec); if (!sec || !dr || $(".sg-qslot", sec)) return;
+      var bar = q[0] === "sec-analysis" ? $("#sg-anbar") : null;
+      if (!bar) { bar = el("div", "sg-anbar"); bar.appendChild(el("span", "sg-tnote", q[1])); sec.insertBefore(bar, dr); }
+      sec.classList.add("sg-cui"); bar.classList.add("sg-topbar"); bar.setAttribute("role", "toolbar"); bar.appendChild(el("span", "sp"));
+      var slot = el("span", "sg-qslot"); bar.appendChild(slot); cuiXl(bar, sec);
+      var mo = null, dock = function () {
+        var oa = $(".pane-head .odock-a", sec); if (!oa) return false;
+        var hd = oa.parentNode, oq = $(".oq", oa); if (oq) slot.appendChild(oq);
+        if (!hd.classList.contains("ah2")) { hd.classList.add("ah2"); var br = el("span", "ah-break"); br.setAttribute("aria-hidden", "true"); hd.appendChild(br); }
+        if (mo) { mo.disconnect(); mo = null; } return true;
+      };
+      if (!dock() && "MutationObserver" in window) { mo = new MutationObserver(dock); mo.observe(sec, { childList: true, subtree: true }); }   // 화면은 처음 볼 때 만들어짐 → 생기면 한 번 옮기고 끝
+    });
+  }
+  function cuiInit() {
+    if (!CUI) return;
+    var sec = $("#sec-sig"), flow = $("#sg-flow"), fr = $(".sg-filters"), q0 = $(".sg-fq"), lp = $(".sg-listpane"), lh = $(".sg-lhead"), card = $("#sg-card"), rst = $("#sg-rst"), fold = $("#sg-fold");
+    if (!sec || !flow || !fr || !q0 || !lp || !lh || !card || !rst || !fold) return;
+    sec.classList.add("sg-cui");
+    var bar = el("div", "sg-topbar"); bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "단계 · 찾기 · 내보내기");
+    flow.parentNode.insertBefore(bar, flow); bar.appendChild(flow); bar.appendChild(el("span", "sp")); bar.appendChild(q0);
+    cuiXl(bar, sec);
+    var mb = el("button", "sg-lmore", "⋮"); mb.type = "button"; mb.id = "sg-lmore"; mb.title = "목록 옵션 — 초기화 · 더 거르기"; mb.setAttribute("aria-label", "목록 옵션"); mb.setAttribute("aria-haspopup", "menu"); mb.setAttribute("aria-expanded", "false");
+    var mn = el("div", "sg-lmenu"); mn.id = "sg-lmenu"; mn.setAttribute("role", "menu"); mn.hidden = true;
+    mn.appendChild(el("div", "h", "목록")); mn.appendChild(rst); mn.appendChild(fold); mn.appendChild(el("div", "h", "더 거르기"));
+    var km = el("button", "sg-lmi", "판정별 · 사유로 거르기"); km.type = "button"; km.id = "sg-lkm"; km.title = "판정별 개수 탭 · 사유 메뉴를 보기 탭 줄에 펼침";
+    km.addEventListener("click", function () { var k = $(".sg-kmore"); cuiMenu(false); if (k) k.click(); }); mn.appendChild(km);
+    mb.addEventListener("click", function () { cuiMenu(); });
+    fold.addEventListener("click", function () { cuiMenu(false); });
+    rst.addEventListener("click", function () { setTimeout(function () { if (!rst.classList.contains("arm")) cuiMenu(false); }, 0); });   // 첫 누름(확인 대기)엔 열어 둠
+    lh.appendChild(mb); lh.appendChild(mn);
+    var tabs = el("div", "sg-ltabs"); tabs.appendChild(fr); lp.insertBefore(tabs, lh.nextSibling);
+    var b0 = $("#sg-blocks > .sg-blk"); if (b0 && !$(".sg-filters", b0)) b0.classList.add("sg-cui-empty");
+    var ch = el("div", "sg-chead"); ch.appendChild(el("b", null, "근거")); ch.appendChild(el("span", null, "고른 ITEM 의 판정 근거")); card.insertBefore(ch, card.firstChild);
+  }
+
   /* ================= 자세히 보기(2026-12-17) =================
      다른 시트로 옮기지 않고, 분석 시트 서머리 카드와 같은 그림(RK.dash.xl.card — Map · 차이 Map · 두 조건 반응 · M - Item · Dist.)을 화면 위에 크게 띄움(보기 전용 그림).
      안에서 판정(버튼 · 1 2 3 키, 키 판정 = 다음 ITEM) · 이전 / 다음(← → · ↑ ↓) · 닫기(Esc · 바깥 누름). SenPIA 제안에서 열면 뒤의 목록 선택도 같이 따라감.
@@ -2080,6 +2149,7 @@
     });
     $("#sg-go").addEventListener("click", openInDash);
     $("#sg-fold").addEventListener("click", foldReset); $("#sg-rst").addEventListener("click", rstClick);
+    try { cuiInit(); } catch (e) { if (window.console) console.error(e); }
     $$("#sg-judge [data-sgpick]").forEach(function (b) { b.addEventListener("click", function () { judge(st.sel, b.dataset.sgpick); }); });
     $("#sec-sig").addEventListener("keydown", onKey);
     [["#sg-a1-a", "a"], ["#sg-a1-b", "b"], ["#sg-a1-d", "d"]].forEach(function (a) {
@@ -2125,6 +2195,7 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
+    try { cuiBars(); } catch (e) { if (window.console) console.error(e); }
     RK.sigStage = function () { return MUST && NREST && st.sc === "rest" ? "rest" : "must"; };   // 분석 시트 단계(2026-12-16: 단계별 기본 정렬용)
     RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
       var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
