@@ -570,10 +570,11 @@
     if (c && P.ph.parentNode) P.ph.parentNode.insertBefore(c, P.ph);
     P.ph.remove(); P.host.remove(); P.cg.classList.remove("sg-peeking"); stick();
   }
+  var SUM_DATA = false;                                         // 요약 시트 데이터 칸(summary.js maps · cases = Map 2장 + 대표 분류케이스 표)을 그릴지(2026-12-16: 뺌 — 화면 · Excel 모두. summary.js 에 있어도 무시)
   function sumPanel() {
     var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
     var box = el("div", "sg-sum"); box.id = "sg-sum";
-    var D = window.SG_SUMMARY, maps = D && D.schema === "summary-1" && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [], cs = D && D.cases && Array.isArray(D.cases.columns) ? D.cases : null;
+    var D = window.SG_SUMMARY, maps = SUM_DATA && D && D.schema === "summary-1" && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [], cs = SUM_DATA && D && D.cases && Array.isArray(D.cases.columns) ? D.cases : null;
     if (maps.length || cs) {                                    // 1줄: 데이터 칸
       var r1 = el("div", "sg-srow"); r1.style.gridTemplateColumns = maps.map(function () { return "minmax(0, 1fr)"; }).concat(cs ? ["minmax(0, 2fr)"] : []).join(" ");
       maps.forEach(function (m) {
@@ -1157,7 +1158,7 @@
         rows.push(["종합 ITEM", Object.keys(J.rec).filter(function (k) { return J.rec[k]; }).length + "개"]);
         var r1 = xlTable(B, s, r, 8, ["Sweet Tile", "값"], rows); s.cols[8] = 150; s.cols[9] = 150;
         r = Math.max(r + h0, r1) + 2;
-        var maps = Array.isArray(D.maps) ? D.maps.slice(0, 2) : [];
+        var maps = SUM_DATA && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [];
         if (!maps.length) return;
         r = xlSec(B, s, r, "■ " + maps.map(function (m) { return m.title || "Map"; }).join(" · "));
         return Promise.all(maps.map(function (m) { return xlSrcPic(B, m.src, cache); })).then(function (Q) { var h = 0;
@@ -1851,7 +1852,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "Map · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "Sweet Tile 제안 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
