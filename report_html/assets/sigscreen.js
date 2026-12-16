@@ -619,20 +619,26 @@
   function swRisky(L, c) { return L.hot[c] > 0 && (!swCtr(L, c) || L.hot[c] >= swHotMin(L)); }   // 위험으로 보는 튀는 슬롯   // 지도 최대 폭(px) · 최적점 칸 나눔 수 · 같은 높이로 볼 거리 차(슬롯)
   function swLoad() { try { return JSON.parse(localStorage.getItem(SWKEY) || "{}") || {}; } catch (e) { return {}; } }
   function swSave() { try { localStorage.setItem(SWKEY, JSON.stringify(SWQ)); } catch (e) { } }
+  function swAxis(list, k0, k1) {                              // 한 축의 타일 격자(2026-12-16, 선별 도구 tile_axis 와 같은 규칙): 폭 w · 간격 q(온전한 타일 시작 위치 차 중 최소, 폭 이상) · 원점 o · 칸 번호 g(시작, 끝)
+    var w = 1, st = [], i; list.forEach(function (o) { w = Math.max(w, o[k1] - o[k0] + 1); });
+    list.forEach(function (o) { if (o[k1] - o[k0] + 1 === w && st.indexOf(o[k0]) < 0) st.push(o[k0]); }); st.sort(function (a, b) { return a - b; });
+    var q = Infinity; for (i = 1; i < st.length; i++) q = Math.min(q, st[i] - st[i - 1]); if (!isFinite(q) || q < w) q = w;
+    var o0 = st.length ? ((st[0] % q) + q) % q : 0, al = function (v) { return (((v - o0) % q) + q) % q === 0; };
+    return { w: w, q: q, o: o0, g: function (a0, a1) { var s = al(a0) ? a0 : al(a1 - w + 1) ? a1 - w + 1 : a0; return Math.floor((s - o0) / q + 1e-9); } };
+  }
+  function swTc(L, bx, by) { var qx = L.qx || L.px, qy = L.qy || L.py; return [L.ox + bx * qx + L.px / 2, L.oy + by * qy + L.py / 2]; }   // 타일 칸(소수 가능) → 칸 중심(셀 단위)
   function swLayout(R) {                                       // gA 슬롯 · 타일 → 격자
     var P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, N = W * H, has = new Uint8Array(N), tile = new Int32Array(N).fill(-1), T = {}, r, c;
     for (r = 0; r < R.g.length; r++) if (R.g[r] === 0) { c = (R.sy[r] - P.y0) * W + (R.sx[r] - P.x0); has[c] = 1; var t = R.t ? R.t[r] : 65535; if (t != null && t < 65535) tile[c] = t; }
     for (c = 0; c < N; c++) { var q = tile[c]; if (q < 0) continue; var x = c % W, y = (c / W) | 0, o = T[q] || (T[q] = { code: q, cells: [], x0: x, x1: x, y0: y, y1: y });
       o.cells.push(c); if (x < o.x0) o.x0 = x; if (x > o.x1) o.x1 = x; if (y < o.y0) o.y0 = y; if (y > o.y1) o.y1 = y; }
-    var list = Object.keys(T).map(function (k) { return T[k]; }), px = 1, py = 1, ox = 0, oy = 0;
-    list.forEach(function (o) { px = Math.max(px, o.x1 - o.x0 + 1); py = Math.max(py, o.y1 - o.y0 + 1); });
-    var fx = list.filter(function (o) { return o.x1 - o.x0 + 1 === px; })[0], fy = list.filter(function (o) { return o.y1 - o.y0 + 1 === py; })[0];
-    if (fx) ox = ((fx.x0 % px) + px) % px; if (fy) oy = ((fy.y0 % py) + py) % py;
-    list.forEach(function (o) { var c0 = o.cells[0]; o.bx = Math.floor((c0 % W - ox) / px); o.by = Math.floor((((c0 / W) | 0) - oy) / py);
+    var list = Object.keys(T).map(function (k) { return T[k]; });
+    var AX = swAxis(list, "x0", "x1"), AY = swAxis(list, "y0", "y1"), px = AX.w, py = AY.w, ox = AX.o, oy = AY.o;   // 폭 · 간격(타일 사이 빈 줄 포함) · 원점(2026-12-16)
+    list.forEach(function (o) { o.bx = AX.g(o.x0, o.x1); o.by = AY.g(o.y0, o.y1);
       var mx = 0, my = 0; o.cells.forEach(function (cc) { mx += cc % W; my += (cc / W) | 0; }); mx /= o.cells.length; my /= o.cells.length;
       var best = o.cells[0], bd = Infinity; o.cells.forEach(function (cc) { var d = (cc % W - mx) * (cc % W - mx) + (((cc / W) | 0) - my) * (((cc / W) | 0) - my); if (d < bd) { bd = d; best = cc; } });
       o.mid = best; o.name = M.tiles && M.tiles[o.code] != null ? String(M.tiles[o.code]) : "T" + o.code; });
-    return { W: W, H: H, x0: P.x0, y0: P.y0, N: N, has: has, tile: tile, T: T, list: list, px: px, py: py, ox: ox, oy: oy, hot: new Uint16Array(N), sig: new Float64Array(N), done: 0, tot: 0, ready: false };
+    return { W: W, H: H, x0: P.x0, y0: P.y0, N: N, has: has, tile: tile, T: T, list: list, px: px, py: py, qx: AX.q, qy: AY.q, ox: ox, oy: oy, hot: new Uint16Array(N), sig: new Float64Array(N), done: 0, tot: 0, ready: false };
   }
   /* 안전 범위 중심(2026-12-16, sig.js design "xy" · xy.cf 가 있을 때): 후보 지점에서 조건을 바꿔 갈 때 제안 ITEM 의 반응 모형 예측 변화
      |g(p) − g(후보)| 가 모두 T(선별 기준 중 가장 작은 값, σ) 안에 머무는 범위 = 안전 범위. 그 반경(타일 단계, 타일이 없는 칸은 경계)이 가장 큰 지점이 ★.
@@ -670,7 +676,7 @@
     if (st && Math.abs(st.margin - bt.margin) <= 1e-9) bt = st;   // ★ 이 든 타일이 최고 마진과 같으면 그 타일을 창으로
     for (k = 0; k < nK; k++) gc[k] = g(A[k], bh, bv); L.xyBad = {};   // 지도 음영: ★ 기준으로 안전 범위 밖(T 넘게 변하는) 타일
     L.list.forEach(function (o) { for (k = 0; k < nK; k++) if (Math.abs(g(A[k], o.h, o.v) - gc[k]) > Tm) { L.xyBad[o.code] = 1; break; } });
-    L.best = { x0: L.ox + bt.bx * L.px, y0: L.oy + bt.by * L.py, x: L.ox + (ct.bx + bh + .5) * L.px, y: L.oy + (ct.by - bv + .5) * L.py, margin: Math.max(0, best), tile: bt.code };
+    var sp = swTc(L, ct.bx + bh, ct.by - bv); L.best = { x0: L.ox + bt.bx * (L.qx || L.px), y0: L.oy + bt.by * (L.qy || L.py), x: sp[0], y: sp[1], margin: Math.max(0, best), tile: bt.code };
     L.xy = true; L.xyT = Tm; L.xyK = nK; L.ctrIgn = 0; return true;
   }
   function swScore() {                                         // 마진(위험까지 최소 거리) → 연속 최적점(2026-12-11: 타일 칸이 아니라 기하 위치) + 타일 마진(눈금자 색)
@@ -720,10 +726,10 @@
     for (c = 0; c < L.N; c++) if (L.has[c]) { var px = c % L.W, py = (c / L.W) | 0, dx = Math.max(Math.abs(px - cx), Math.abs(px + 1 - cx)) / ax, dy = Math.max(Math.abs(py - cy), Math.abs(py + 1 - cy)) / ay; r2 = Math.max(r2, dx * dx + dy * dy); }
     return { cx: cx, cy: cy, ax: ax, ay: ay, ru: Math.sqrt(r2) + .35 / Math.max(ax, ay) };
   }
-  function swBlk(L, px, py) { return { fx: (px - L.ox) / L.px - .5, fy: (py - L.oy) / L.py - .5 }; }   // 셀 단위 점 → 소수 타일 칸(타일 중심 = 정수)
+  function swBlk(L, px, py) { return { fx: (px - L.ox - L.px / 2) / (L.qx || L.px), fy: (py - L.oy - L.py / 2) / (L.qy || L.py) }; }   // 셀 단위 점 → 소수 타일 칸(타일 중심 = 정수)
   function swDefRef(L) {                                       // 기본 기준 타일: 타일 칸 중심이 원판 중심에 가장 가까운 타일 — 같으면(타일 수 짝수) 위쪽 → 오른쪽
     if (!L.list.length) return -1; var ci = L.circ || (L.circ = swCirc(L)), best = null, bd = Infinity;
-    L.list.forEach(function (o) { var tx = L.ox + (o.bx + .5) * L.px, ty = L.oy + (o.by + .5) * L.py, d = (tx - ci.cx) * (tx - ci.cx) + (ty - ci.cy) * (ty - ci.cy);
+    L.list.forEach(function (o) { var tc = swTc(L, o.bx, o.by), tx = tc[0], ty = tc[1], d = (tx - ci.cx) * (tx - ci.cx) + (ty - ci.cy) * (ty - ci.cy);
       if (d < bd - 1e-6 || (Math.abs(d - bd) <= 1e-6 && (o.by < best.by || (o.by === best.by && o.bx > best.bx)))) { bd = Math.min(bd, d); best = o; } });
     return best ? best.code : -1;
   }
@@ -763,7 +769,7 @@
     g.stroke(); g.globalAlpha = 1;
     if (B && B.x0 != null) { g.strokeStyle = cBest; g.lineWidth = Math.max(2, cs * .2); g.strokeRect(B.x0 * cw + 1, B.y0 * ch + 1, L.px * cw - 2, L.py * ch - 2); }   // 제안 창 테두리
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
-    var halo = css("--card") || "#fff", rc0 = ref ? [(L.ox + (ref.bx + .5) * L.px) * cw, (L.oy + (ref.by + .5) * L.py) * ch] : null;   // 기준 = 그 타일 칸의 중심
+    var halo = css("--card") || "#fff", rc0 = ref ? (function (t) { return [t[0] * cw, t[1] * ch]; })(swTc(L, ref.bx, ref.by)) : null;   // 기준 = 그 타일 칸의 중심
     if (rc0) { g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rc0[0], rc0[1]); g.fillStyle = cRef; g.fillText("기준", rc0[0], rc0[1]); }
     if (ref) cv.setAttribute("aria-label", GA + " 슬롯 배치 · 기준 타일 " + ref.name + (SWQ.auto ? "(기본 = 원판 중심)" : "") + " — 눌러서 기준 타일 바꾸기");
     if (B) { var p1 = [B.x * cw, B.y * ch];

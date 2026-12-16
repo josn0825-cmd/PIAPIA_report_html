@@ -197,6 +197,17 @@ def moran(Z, ok):
     return np.where((wsum > 0) & (den > 0), n / np.maximum(wsum, 1) * num / np.maximum(den, 1e-300), 0.0)
 
 
+def tile_axis(a0, a1):
+    """한 축의 타일 격자(2026-12-16): 타일마다 시작 · 끝 슬롯(a0 · a1) → 폭 w · 간격 q · 원점 o · 타일 칸 번호 g.
+    간격 = 폭이 온전한 타일들의 서로 다른 시작 위치 차 중 가장 작은 값(폭보다 작으면 폭). 타일 칸 = 온전한 쪽 모서리(시작이 격자에 맞으면 시작,
+    아니면 끝 − 폭 + 1 — 원판 가장자리에서 잘린 타일)로 셈. 타일 사이 빈 줄이 없으면 예전 계산(간격 = 폭)과 같음."""
+    w = int((a1 - a0 + 1).max()); st = np.unique(a0[a1 - a0 + 1 == w]); d = np.diff(st)
+    q = int(d.min()) if d.size else w; q = max(q, w); o = int(st[0]) % q
+    al = lambda v: (v - o) % q == 0
+    s0 = np.where(al(a0), a0, np.where(al(a1 - w + 1), a1 - w + 1, a0))
+    return w, q, o, np.floor((s0 - o) / q + 1e-9).astype(int)
+
+
 class Tiles:
     """타일 구조: 행 → 타일 번호, 타일 → 타일 격자 칸, 가로 · 세로 단계(h 오른쪽 + · v 위쪽 +, 센터 타일 = 0).
     타일 정보가 없거나 TILE_MIN 개 미만, 가로 · 세로 단계가 LEV_MIN 개 미만이면 ok = False."""
@@ -212,13 +223,11 @@ class Tiles:
         self.of = np.where(have, idx[np.where(have, t, 0)], -1)                  # 행 → 0..NT-1, 없음 −1
         x0 = np.array([sx[self.of == i].min() for i in range(NT)]); x1 = np.array([sx[self.of == i].max() for i in range(NT)])
         y0 = np.array([sy[self.of == i].min() for i in range(NT)]); y1 = np.array([sy[self.of == i].max() for i in range(NT)])
-        px, py = int((x1 - x0 + 1).max()), int((y1 - y0 + 1).max())             # 타일 피치 = 가장 큰 타일 폭(가장자리 타일은 잘림)
-        fx = np.flatnonzero(x1 - x0 + 1 == px); fy = np.flatnonzero(y1 - y0 + 1 == py)
-        ox, oy = int(x0[fx[0]]) % px, int(y0[fy[0]]) % py
-        gx = np.floor(((x0 + x1) / 2 - ox) / px).astype(int); gy = np.floor(((y0 + y1) / 2 - oy) / py).astype(int)
+        # 타일 폭 = 가장 큰 타일 폭(가장자리 타일은 잘림) · 타일 간격 = 폭이 온전한 타일들의 시작 위치 차 중 가장 작은 값(타일 사이에 슬롯 없는 빈 줄이 있으면 폭보다 큼)
+        wx, qx, ox, gx = tile_axis(x0, x1); wy, qy, oy, gy = tile_axis(y0, y1); px, py = qx, qy
         # 센터 타일: 타일 칸 중심이 원판(gA 슬롯 범위) 중심에 가장 가까운 타일 — 같으면 위쪽(y 작은 쪽) → 오른쪽
         cx, cy = (sx[:gs].min() + sx[:gs].max() + 1) / 2, (sy[:gs].min() + sy[:gs].max() + 1) / 2
-        d2 = (ox + (gx + .5) * px - cx) ** 2 + (oy + (gy + .5) * py - cy) ** 2
+        d2 = (ox + gx * qx + wx / 2 - cx) ** 2 + (oy + gy * qy + wy / 2 - cy) ** 2
         c = min(range(NT), key=lambda i: (round(float(d2[i]), 6), gy[i], -gx[i]))
         self.h, self.v = gx - gx[c], gy[c] - gy; self.center = int(ids[c])
         self.gx, self.gy = gx - gx.min(), gy - gy.min(); self.NT, self.px, self.py = NT, px, py
