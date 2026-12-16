@@ -2716,6 +2716,28 @@
           brief.ndiff.draw(cv, brief.ndiff.of(row.node, row.st, "")); return cv;
         }
       },
+      /* 다른 시트에서 ITEM 하나로 찾아가기(2026-12-16): 검색어를 넣지 않고 지금 목록에서 그 ITEM 으로 스크롤 · 포커스 · 잠깐 강조.
+         목록(A)에 없으면 고른 묶음을 풀고 다시 찾고, 그래도 없으면(사용자 검색어 · 보기 범위 밖) 그 ITEM 이름으로 걸러 보여 주고 알림. done(찾음 여부) */
+      goItem: function (page, k, done) {
+        var key = M.metrics[k].key, tries = 0, unNode = false;
+        function flash(el) { if (!el) return; el.classList.remove("rk-flash"); void el.offsetWidth; el.classList.add("rk-flash"); setTimeout(function () { el.classList.remove("rk-flash"); }, 2200); }
+        function find() {
+          var V = views.get(page); if (!V || !V.mounted || !V.A) return null;
+          if (V.L && !V.L.el.hidden) { var i = Array.prototype.indexOf.call(V.L.items, k); if (i < 0) return null; V.L.go(i, true); return V.L.pool.get(i) || true; }
+          for (var j = 0, c = V.A.codes; j < c.length; j++) if (((c[j] / NP) | 0) === k) { var el = V.A.scrollToIndex(j); if (el) el.focus({ preventScroll: true });
+            for (var q = 0, cb = V.B.codes; q < cb.length; q++) if (((cb[q] / NP) | 0) === k) { nav.jump(V, true, q); break; }   // B 도 그 ITEM 카드로(A 를 고른 것과 같게)
+            return el || true; }
+          return null;
+        }
+        (function step() {
+          var r = find();
+          if (r) { flash(r === true ? null : r); toast.show(key + " 로 이동했어요 · 다른 ITEM 도 그대로 보여요", 4000); if (done) done(true); return; }
+          if (++tries < 12) { if (tries === 6 && dstate.node && !unNode) { unNode = true; store.set({ node: "" }); } setTimeout(step, 120); return; }
+          OptsDock.setQuery(key, store);                         // 지금 보기에 없음 = 그 ITEM 만 걸러 보여 줌(검색창 ✕ = 전체)
+          setTimeout(function () { var r2 = find(); flash(r2 === true ? null : r2); }, 300);
+          toast.show(key + " 는 지금 보기 범위 밖이라 이 ITEM 만 걸러 보여 줘요 · 검색창을 비우면 전체", 6000); if (done) done(false);
+        })();
+      },
       rescope: function () {                                   // 분석 시트 보기 범위(RK.viewScope)가 바뀜 — 고른 묶음에 새 범위 ITEM 이 없으면 묶음 선택을 풂(빈 목록 방지, 2026-12-11)
         var nd = dstate.node && brief.tree.get(dstate.node), V0 = views.get("sec-analysis");
         if (nd && V0 && V0.filter && !nd.items.some(function (k) { return V0.filter(k); })) { store.set({ node: "" }); return; }   // node 변경 = 재구성(Refresher)

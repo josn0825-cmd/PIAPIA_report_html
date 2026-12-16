@@ -726,3 +726,7 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 .rk-hubpage .rk-hubcard .hm { grid-row: 1; grid-column: 2; align-self: center; font-size: 13px; }
 .rk-hubpage .rk-hubcard .ha { grid-row: 1; grid-column: 3; align-self: center; width: 22px; height: 22px; }
 .rk-hubpage .rk-hubcard .hd { grid-row: 3; grid-column: 1 / span 3; font-size: 14px; white-space: normal; line-height: 1.5; }
+/* 다른 시트에서 찾아온 ITEM 강조(2026-12-16, RK.dash.goItem): 테두리 두 번 깜빡 */
+@keyframes rk-flash { 0%, 50%, 100% { box-shadow: 0 0 0 0 transparent; } 20%, 70% { box-shadow: 0 0 0 3px var(--accent); } }
+.rk-flash { animation: rk-flash 2s ease-out 1; }
+
