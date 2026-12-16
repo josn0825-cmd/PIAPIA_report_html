@@ -30,7 +30,7 @@
   function DashStore(key, bus) { this.key = key; this.bus = bus; this.data = DashStore.defaults(); this.load(); }
   DashStore.KEY = "rk-wdash:" + ((document.querySelector('meta[name="rk-report-id"]') || {}).content || "sample");   // 리포트별 저장 키
   DashStore.defaults = function () {
-    return { tab: "grids", sort: "pm", q: "", part: "", fac: "", st: {}, af: true, exS: {}, exG: [], aWidth: "", scale: "clamp", mode: "raw", dmap: true, dplot: true,
+    return { tab: "grids", sort: "pm", sortS: {}, q: "", part: "", fac: "", st: {}, af: true, exS: {}, exG: [], aWidth: "", scale: "clamp", mode: "raw", dmap: true, dplot: true,
       amode: "full", fsub: "cards", bsub: "tree", node: "", topen: [], tchk: false, tfold: false, tclu: false, tsort: "score", tq: "" };   // A 보기: 전수/간략 · 전수 하위(서머리카드/리스트) · 간략 하위(트리/서머리카드) · 선택 노드 · 펼친 노드 · 칩 · 정렬 · 검색
   };
   DashStore.ONE_OF = { sort: ["pm", "mp", "drank", "status"], tab: ["grids", "sc1", "sc2", "ec3"].concat(SIG ? ["sig"] : []), scale: ["clamp", "quantile", "z"], mode: ["raw", "tile"],
@@ -45,7 +45,17 @@
     if (!d.exS || typeof d.exS !== "object" || Array.isArray(d.exS)) d.exS = {};
     if (!Array.isArray(d.exG)) d.exG = [];
     if (!Array.isArray(d.topen)) d.topen = [];
+    if (!d.sortS || typeof d.sortS !== "object" || Array.isArray(d.sortS)) d.sortS = {};
   };
+  /* 분석 시트 단계별 정렬(2026-12-16): 기본 = T 분석(단계가 하나면 그 단계) 유의차 큰 순 · 그 외 이름순. 사용자가 정렬을 바꾸면 그 단계 값으로 기억(sortS[단계]).
+     단계가 바뀌면 그 단계 정렬로 맞춤. 선별 결과(sig.js)가 없으면 예전과 같음 */
+  DashStore.stage = function () { return RK.sigStage ? RK.sigStage() : "must"; };
+  DashStore.prototype.stageSort = function () {
+    if (!SIG) return false; var sg = DashStore.stage(), v = this.data.sortS[sg] || (sg === "rest" ? "pm" : "drank"); if (DashStore.ONE_OF.sort.indexOf(v) < 0) v = "pm";
+    var a = document.getElementById("dsort"), b = document.querySelector(".osort"); if (a) a.value = v; if (b) b.value = v;
+    return this.set({ sort: v });
+  };
+  DashStore.prototype.pickSort = function (v) { var o = {}; for (var k in this.data.sortS) o[k] = this.data.sortS[k]; o[DashStore.stage()] = v; this.set({ sort: v, sortS: o }); };
   DashStore.prototype.forItemMode = function () { this.data.part = ""; if (this.data.sort === "mp") this.data.sort = "pm"; };   // ITEM 모드: partition 필터 · metric→partition 정렬 없음
   DashStore.prototype.dropMissingNode = function (tree) { if (this.data.node && !tree.get(this.data.node)) this.data.node = ""; };   // 재빌드로 없어진 노드
   DashStore.prototype.set = function (patch) {
@@ -1718,7 +1728,7 @@
     $("#dpart").innerHTML = '<option value="">전체 partition</option>' + M.partitions.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.id) + "</option>"; }).join(""); $("#dpart").value = dstate.part;
     $("#dq").placeholder = "ITEM 검색"; $("#dq").title = "AND = \",\" 또는 \"&\", OR = \"@\" 또는 \"|\" (AND 가 먼저 묶임) · 예: temp10,DC10|YIELD = (temp10 그리고 DC10) 또는 YIELD";
     var self = this, qT; $("#dq").addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { self.setQuery(v); }, 200); });
-    $("#dsort").addEventListener("change", function () { store.set({ sort: this.value }); });
+    $("#dsort").addEventListener("change", function () { store.pickSort(this.value); });
     $("#dfac").innerHTML = FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join(""); $("#dfac").value = FAC[frameIndex.facIdx()].name;
     $("#dscale").value = dstate.scale; $("#dmode").value = dstate.mode; $("#ddmap").checked = dstate.dmap; $("#ddplot").checked = dstate.dplot;
     if (!HAS_T) { $("#dmode").value = "raw"; $("#dmode").disabled = true; $("#dmode").title = "tile 열이 없는 데이터"; }
@@ -1755,7 +1765,7 @@
     var head = V.el("a-count").parentNode; head.insertBefore(a, head.querySelector(".aview") || head.querySelector(".vstat"));
     this.q = a.querySelector("input"); this.sort = a.querySelector(".osort"); this.part = a.querySelector(".opart");
     var qT; this.q.addEventListener("input", function () { var v = this.value; clearTimeout(qT); qT = setTimeout(function () { OptsDock.setQuery(v, store); }, 200); });
-    this.sort.addEventListener("change", function () { $("#dsort").value = this.value; store.set({ sort: this.value }); });
+    this.sort.addEventListener("change", function () { $("#dsort").value = this.value; store.pickSort(this.value); });
     if (this.part) this.part.addEventListener("change", function () { $("#dpart").value = this.value; store.set({ part: this.value }); });
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
     b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="M - Item 의 x축 (A 카드 M - Item 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
@@ -2738,7 +2748,8 @@
           toast.show(key + " 는 지금 보기 범위 밖이라 이 ITEM 만 걸러 보여 줘요 · 검색창을 비우면 전체", 6000); if (done) done(false);
         })();
       },
-      rescope: function () {                                   // 분석 시트 보기 범위(RK.viewScope)가 바뀜 — 고른 묶음에 새 범위 ITEM 이 없으면 묶음 선택을 풂(빈 목록 방지, 2026-12-11)
+      stageSort: function () { return store.stageSort(); },
+      rescope: function () { store.stageSort();                // 단계별 정렬 맞춤(2026-12-16) · 분석 시트 보기 범위(RK.viewScope)가 바뀜 — 고른 묶음에 새 범위 ITEM 이 없으면 묶음 선택을 풂(빈 목록 방지, 2026-12-11)
         var nd = dstate.node && brief.tree.get(dstate.node), V0 = views.get("sec-analysis");
         if (nd && V0 && V0.filter && !nd.items.some(function (k) { return V0.filter(k); })) { store.set({ node: "" }); return; }   // node 변경 = 재구성(Refresher)
         views.rebuildShown(true); },                                            // 셸 사이드바 "단축키" 버튼

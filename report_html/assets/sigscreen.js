@@ -1927,6 +1927,7 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
+    RK.sigStage = function () { return MUST && NREST && st.sc === "rest" ? "rest" : "must"; };   // 분석 시트 단계(2026-12-16: 단계별 기본 정렬용)
     RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
       var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
       return n ? " · 판정 불가 " + fmtN(n) + "개 제외" : ""; };
@@ -1945,7 +1946,7 @@
       meta.after(gp);
     }
     meta.title = "유의차 자동 선별 · " + GA + " 비교군 / " + GB + " 대조군" + (S.pairs != null ? " · 같은 슬롯 짝 " + S.pairs.toLocaleString("en-US") + "개" : "") + (made ? " · 계산 " + made : "");
-    ready = true;
+    ready = true; if (RK.dash && RK.dash.stageSort) RK.dash.stageSort();
     refresh();
   }
   function sideChip(ok, msg) {                                  // 사이드바 아래: sig.js + 점(초록 = 데이터와 짝 맞음 · 빨강 = 못 읽음/안 맞음)
