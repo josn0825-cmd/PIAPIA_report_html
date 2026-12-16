@@ -16,6 +16,9 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var HAS = Object.prototype.hasOwnProperty;
+  /* 두 조건의 화면 이름(2026-12-17 용어 통일) — 여기 두 줄만 바꾸면 판정 칩 · 문장 · Sweet Tile · 요약 · 도움말이 모두 바뀜. TERM_E = 좌우 타일마다 바뀌는 조건 · TERM_F = 상하 */
+  var TERM_E = "EEE", TERM_F = "FFF";
+  var TERM_X = TERM_E + "×" + TERM_F, TERM_SORT = "유의차 큰 순";
   var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 계열 머리 · 사이드바 칩
     folder: "M3 7h6l2 2h10v10H3z", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
@@ -27,7 +30,7 @@
   /* 반응 판정 칩 = 지도 띠(2026-12-16): E(H) = 가로 세 칸(왼쪽 끝 · 센터 · 오른쪽 끝) · F(V) = 세로 세 칸(위쪽 끝 · 센터 · 아래쪽 끝) — 진할수록 그 자리 값이 높음
      (반응 계수 xy.cf 로 설계 범위 끝 · 센터의 예측값을 구해 가장 낮은 칸 .2 ~ 가장 높은 칸 1 로 칠함, cf 가 없으면 모양 xy.sh 로).
      E×F(X) = 2 × 2 칸, 값이 높은 대각선을 진하게. 칸 색 = 판정(예전과 같음), 띠 색 = 글자색. ITEM 이 없으면(목록 머리) 기본 띠 */
-  var XYL = { H: "E", V: "F" }, XY_SH = { 1: [.2, .55, 1], 2: [1, .55, .2], 3: [.3, 1, .3], 4: [.75, .2, .75] };
+  var XYL = { H: TERM_E.charAt(0), V: TERM_F.charAt(0) }, XY_SH = { 1: [.2, .55, 1], 2: [1, .55, .2], 3: [.3, 1, .3], 4: [.75, .2, .75] };
   function xyLev(c, i) {                                       // 세 칸 진하기 [낮은 단계 끝, 센터, 높은 단계 끝]
     var F = S.xy || {}, cf = F.cf, rg = c === "H" ? F.h : F.v, a = c === "H" ? ["h1", "h2"] : ["v1", "v2"];
     if (i != null && cf && cf[a[0]] && rg) { var b1 = num(cf[a[0]][i]), b2 = num(cf[a[1]][i]);
@@ -66,11 +69,11 @@
       return i < n ? '<rect x="' + r[0] + '" y="' + r[1] + '" width="3" height="' + r[2] + '" rx="1" fill="currentColor"/>'
         : '<rect x="' + (r[0] + .5) + '" y="' + (r[1] + .5) + '" width="2" height="' + (r[2] - 1) + '" rx=".8" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>'; }).join("") + "</svg>";
   }
-  var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자", H: "가로", V: "세로", X: "가로×세로" };
-  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "Map 모양", F: "인자 기울기", H: "좌우(가로) 단계에 따른 변화", V: "상하(세로) 단계에 따른 변화", X: "가로 인자에 따라 세로 인자 반응이 달라짐" };
+  var CNAME = { L: "수준", S: "산포", T: "꼬리", P: "패턴", F: "인자", H: TERM_E, V: TERM_F, X: TERM_X };
+  var CDESC = { L: "전체가 높/낮음", S: "퍼진 정도", T: "튀는 슬롯", P: "Map 모양", F: "인자 기울기", H: TERM_E + "(좌우 타일) 단계에 따른 변화", V: TERM_F + "(상하 타일) 단계에 따른 변화", X: TERM_E + " 에 따라 " + TERM_F + " 반응이 달라짐" };
   var PTYPE = { 1: "x 방향 기울기", 2: "y 방향 기울기", 3: "중심–가장자리", 4: "국소·복합 패턴" };
   var STLAB = { pending: "PENDING", check: "CHECK", pass: "PASS" };
-  var VF = ["rec", "4", "3", "2", "1", "0", "all"];             // 판정 필터 값(rec = 강함 + 유의)
+  var VF = ["rec", "sig", "4", "3", "2", "1", "0", "all"], KMORE = false;   // sig = 유의차(강한 차이 + 차이 있음, 2026-12-17) · KMORE = 판정별 타일 · 사유 펼침             // 판정 필터 값(rec = 강함 + 유의)
   var YMAX = 6, LIST_LIM = 300, FAM_LIM = 3;
   var DIST_SPIKES = 3, DIST_JUMP = 2;                            // 값의 분포: 튄 칸 최대 수 · '튐' 기준(앞 칸 / 다음 칸 비율)
   var REC_FAM = 3;                                              // 2026-12-10 제안 = 강한 차이 + 차이 있음 중 갈래(앞 3토큰)마다 상위 3개(2026-12-11: 필수 ITEM 먼저, 그다음 유의차 큰 순) — tools/sig_screen.py REC_FAM 과 같게
@@ -114,7 +117,7 @@
     NM = S.n; SCOPE = null;
     if (S.scope && typeof S.scope.inn === "string" && S.scope.inn.length === S.n) { SCOPE = new Uint8Array(NM); for (var z = 0; z < NM; z++) SCOPE[z] = S.scope.inn.charCodeAt(z) === 49 ? 1 : 0; }   // 판정 범위(필수 목록, 2026-12-10)
     KEYS = M.metrics.map(function (m) { return String(m.key); }); KEYL = KEYS.map(function (k) { return k.toLowerCase(); });
-    COMP = S.comp; NC = COMP.length; COMP.forEach(function (c, n) { CI[c] = n; }); CN = Object.assign({}, CNAME, S.name || {});
+    COMP = S.comp; NC = COMP.length; COMP.forEach(function (c, n) { CI[c] = n; }); CN = Object.assign({}, CNAME, S.name || {}); if (S.design === "xy") { CN.H = TERM_E; CN.V = TERM_F; CN.X = TERM_X; }   // 반응 판정 = 화면 이름은 TERM_* 하나로
     STRONG = S.rule && +S.rule.STRONG > 1 ? +S.rule.STRONG : 2.5; MIN_N = S.rule && S.rule.MIN_N != null ? S.rule.MIN_N : 30;
     GA = gname(M.groups[0], "gA"); GB = gname(M.groups[1], "gB"); DWIN = Math.max(1, +S.window || 7);
     S.levels.forEach(function (l) { LV[l.id] = l; LVIDS.push(l.id); }); L0 = LV[S.level0] ? S.level0 : LVIDS[0];
@@ -177,10 +180,10 @@
     return sh === 1 ? pos + "으로 갈수록 증가" : sh === 2 ? pos + "으로 갈수록 감소" : sh === 3 ? "가운데가 높음" : sh === 4 ? "가운데가 낮음" : "";
   }
   function xySay(c, i, long) {
-    var e = Math.abs(num(S.e[c][i])), nm = c === "X" ? "가로 인자에 따라 세로 인자 반응이 달라짐" : CN[c] + " 반응", shp = xyShape(c, i);
-    if (!long) return nm + (c === "X" ? "" : " · " + shp) + " · " + e.toFixed(1) + "σ";
+    var e = Math.abs(num(S.e[c][i])), nm = c === "X" ? TERM_E + " 에 따라 " + TERM_F + " 반응이 달라짐" : CN[c] + " 반응", shp = xyShape(c, i);
+    if (!long) return nm + (c === "X" ? "" : " · " + shp);   // 짧은 문장 = 크기 단위는 배수 하나(σ 는 도움말 · 자세히)(2026-12-17)
     var F = S.xy || {}, rg = c === "H" ? F.h : c === "V" ? F.v : null, t = [];
-    t.push(c === "X" ? "가로 단계에 따라 세로 인자 반응이 달라짐(" + shp + ")" : CN[c] + " 단계를 바꾸면 값이 달라짐 — " + shp);
+    t.push(c === "X" ? TERM_E + " 단계에 따라 " + TERM_F + " 반응이 달라짐(" + shp + ")" : CN[c] + " 단계를 바꾸면 값이 달라짐 — " + shp);
     t.push("설계 범위" + (rg ? "(" + sgn(rg[0], 0) + " ~ " + sgn(rg[1], 0) + "칸)" : "") + "에서 " + e.toFixed(2) + "σ 변화");
     var sh = xyGet("sh", c, i), vx = xyGet("vx", c, i);
     if (rg && (sh === 1 || sh === 2) && rg[1] > rg[0]) t.push("한 칸당 약 " + (e / (rg[1] - rg[0])).toFixed(2) + "σ");
@@ -266,12 +269,12 @@
   }
   function says(i, L) {                                         // 판정 문장 [{ cls, text }]
     var v = L.vd[i], o = [];
-    if (!v && isXY() && S.xy && S.xy.ok === false) o.push({ cls: "main", text: "판정할 수 없음 · 타일 정보 부족", tip: "가로 · 세로 인자 반응은 타일마다 조건이 다른 데이터에서만 잴 수 있음 — 타일 정보가 없거나 타일 · 단계 수가 부족함" });
+    if (!v && isXY() && S.xy && S.xy.ok === false) o.push({ cls: "main", text: "판정할 수 없음 · 타일 정보 부족", tip: TERM_E + " · " + TERM_F + " 반응은 타일마다 조건이 다른 데이터에서만 잴 수 있음 — 타일 정보가 없거나 타일 · 단계 수가 부족함" });
     else if (!v) o.push({ cls: "main", text: "판정할 수 없음 · 값 부족 또는 상수", tip: "판정할 수 없음 — 한 그룹의 값이 " + MIN_N + "개 미만이거나 값이 모두 같음 (" + GA + " " + S.nA[i] + "개 · " + GB + " " + S.nB[i] + "개)" });
     else {
       var over = overComps(i, L);
       if (over.length) over.forEach(function (c, n) { o.push({ cls: n ? "" : "main", text: say(c, i), tip: say(c, i, true) }); });
-      else if (v === 1) o.push(isXY() ? { cls: "main", text: "가로 · 세로 인자 반응 없음", tip: "세 지표 모두 기준 안쪽 — 가로 · 세로 인자를 바꿔도 값이 달라지지 않음(두 그룹 사이의 다른 차이는 판정에 쓰지 않음)" }
+      else if (v === 1) o.push(isXY() ? { cls: "main", text: TERM_E + " · " + TERM_F + " 반응 없음", tip: "세 지표 모두 기준 안쪽 — " + TERM_E + " · " + TERM_F + " 를 바꿔도 값이 달라지지 않음(두 그룹 사이의 다른 차이는 판정에 쓰지 않음)" }
         : { cls: "main", text: "다섯 지표 모두 기준 안쪽", tip: "다섯 지표 모두 기준 안쪽 — 두 그룹을 같다고 봐도 됨" });
       else { o.push({ cls: "main", text: "기준 근처 · 확실하지 않음", tip: "기준을 확실히 넘지는 않지만, 넘지 않는다고도 말하기 어려움" }); if (L.est[i] > 0) o.push({ cls: "minor", text: "가장 가까운 지표: " + say(L.why[i], i), tip: say(L.why[i], i, true) }); }
     }
@@ -301,7 +304,7 @@
     if ((v === 1 || v === 2) && SS.length) {
       var li = el("li", "main short"); li.title = SS.map(function (s) { return s.tip || s.text; }).join("\n");
       if (v === 2 && L.est[i] > 0) { li.appendChild(el("span", "k", "가장 가까운 지표 ")); li.appendChild(el("b", null, CN[L.why[i]])); li.appendChild(document.createTextNode(" ≈×" + fl(L.est[i], 1))); }
-      else li.appendChild(document.createTextNode(v === 1 ? (isXY() ? "가로 · 세로 인자 반응 없음" : "다섯 지표 모두 기준 안쪽") : "기준 근처"));
+      else li.appendChild(document.createTextNode(v === 1 ? (isXY() ? TERM_E + " · " + TERM_F + " 반응 없음" : "다섯 지표 모두 기준 안쪽") : "기준 근처"));
       ul.appendChild(li);
     } else SS.slice(0, 2).forEach(function (s) { var li2 = el("li", s.cls || null, s.text); if (s.tip) li2.title = s.tip; ul.appendChild(li2); });
     f.appendChild(ul);
@@ -335,7 +338,7 @@
     var G = ctrGeo(R), ci = G.circ, n = 0, c0 = 0;
     for (var c = 0; c < G.N; c++) if (Q.mark[c]) { n++; var dx = (c % G.W + .5 - ci.cx) / ci.ax, dy = (((c / G.W) | 0) + .5 - ci.cy) / ci.ay; if (Math.sqrt(dx * dx + dy * dy) <= SW_CTR_D * ci.ru) c0++; }
     var o = CTR[i], v = { n: n, c: c0, on: n >= CTR_MIN && c0 / n >= CTR_FRAC }; CTR[i] = v; return !o || o.on !== v.on; }
-  function isCtr(i) { return !!(CTR[i] && CTR[i].on); }
+  function isCtr(i) { return !isXY() && !!(CTR[i] && CTR[i].on); }   // 센터형 = 튀는 슬롯 방식의 표시 — 반응 판정(xy)에서는 쓰지 않음(2026-12-17)
   function ctrTag(i) { if (!isCtr(i)) return null; var o = CTR[i], t = el("b", "sg-ctr", "센터");
     t.title = "센터형 — 튀는 슬롯 " + o.n + "개 중 " + o.c + "개가 센터 원(원판 지름의 " + Math.round(SW_CTR_D * 100) + "%) 안 · 판정은 그대로, Sweet Tile 은 센터 특이 타점을 덜 봄"; return t; }
   function mustTag(i, L) {                                      // "T" = 필수 검토 ITEM 이라 갈래 안에서 먼저 뽑힌 제안(2026-12-11)
@@ -400,7 +403,7 @@
   function match(i) {
     var v = J.vd[i]; if (!inScope(i)) return false;            // 판정 범위 밖 ITEM 은 SenPIA 제안 시트에 없음
     if (st.q) { if (KEYL[i].indexOf(st.q) < 0) return false; }
-    else if (st.vf === "rec" ? !J.rec[i] : st.vf !== "all" && v !== +st.vf) return false;
+    else if (st.vf === "rec" ? !J.rec[i] : st.vf === "sig" ? v < 3 : st.vf !== "all" && v !== +st.vf) return false;
     if (st.cf) { if (!v) return false; return v >= 3 ? cstate(i, st.cf, J) >= 3 : J.why[i] === st.cf; }
     return true;
   }
@@ -416,9 +419,16 @@
       t.addEventListener("click", function () { st.vf = fv; st.q = ""; $("#sg-f-q").value = ""; changed(); });
       host.appendChild(t);
     }
+    /* 2026-12-17: 기본 = 제안 · 유의차 · 전체 세 개. 판정별 타일 · 사유 메뉴는 [더 보기] 로 펼침(판정별 · 사유로 거르는 중이면 펼친 채) */
+    var more = KMORE || /^[0-4]$/.test(st.vf) || !!st.cf;
     tile("rec", "제안", J.nrec, true);
-    [4, 3, 2, 1, 0].forEach(function (v) { tile(String(v), VI[v].lab, J.cnt[v], false, v); });
+    tile("sig", "유의차", J.cnt[4] + J.cnt[3], false, 4); host.lastChild.title = "강한 차이 + 차이 있음 · " + host.lastChild.title;
     tile("all", SCOPE ? "T 전체" : "전체", nIn(), false);
+    if (more) [4, 3, 2, 1, 0].forEach(function (v) { tile(String(v), VI[v].lab, J.cnt[v], false, v); host.lastChild.classList.add("sub"); });
+    var mb = el("button", "sg-kmore", more ? "접기" : "더 보기"); mb.type = "button"; mb.setAttribute("aria-expanded", String(more)); mb.title = "판정별 개수 · 사유로 거르기";
+    mb.addEventListener("click", function () { if (more) { KMORE = false; if (/^[0-4]$/.test(st.vf)) st.vf = "sig"; st.cf = ""; var cs0 = $("#sg-f-cs"); if (cs0) cs0.value = ""; changed(); } else { KMORE = true; drawKpis(); } });
+    host.appendChild(mb);
+    var fc = $("#sg-f-cs"); if (fc && fc.parentNode) fc.parentNode.hidden = !more;
   }
   function basisTip(id) {                                      // 민감도 버튼 툴팁: 그 단계의 기준 · (기본 단계면) 리포트 기본 CHECK
     var lv = LV[id], s = lv.label + " — 실무 기준 ×" + lv.x + "\n";
@@ -501,8 +511,20 @@
       b.addEventListener("click", function () { var nb = $('.rk-navbtn[data-page="' + p[0] + '"]'); if (nb) nb.click(); });
       bx.appendChild(b);
     });
-    host.appendChild(bx);
+    host.appendChild(bx); bx.hidden = !RAIL_GO;                 // 2026-12-17: 왼쪽 메뉴와 같은 버튼이라 숨김(요소는 그대로)
   }
+  /* 돌아가기(2026-12-17): 다른 시트에서 ITEM 을 따라 넘어왔을 때 그 시트 머리에 [← 돌아가기]. 왼쪽 메뉴 · 단계 줄로 직접 옮기면 사라짐 */
+  var RAIL_GO = false, BACK = null;
+  function backSet(from, label, to, item) { BACK = { from: from, label: label, to: to, item: item }; backDraw(); }
+  function backDraw() {
+    $$(".sg-back").forEach(function (x) { x.remove(); }); if (!BACK) return;
+    var sec = document.getElementById(BACK.to), ph = sec && $(".ph", sec); if (!ph) return;
+    var b = el("button", "sg-back"), o = BACK; b.type = "button"; b.appendChild(el("span", null, "←")); b.appendChild(document.createTextNode(" " + o.label + "으로 돌아가기"));
+    b.title = o.label + " 시트로 돌아가기" + (o.item != null ? " — " + KEYS[o.item] : "");
+    b.addEventListener("click", function () { BACK = null; backDraw(); var nb = $('.rk-navbtn[data-page="' + o.from + '"]'); if (nb) nb.click(); if (o.from === "sec-sig" && o.item != null) setTimeout(function () { select(o.item, true); }, 0); });
+    ph.insertBefore(b, ph.firstChild);
+  }
+  document.addEventListener("click", function (ev) { if (BACK && ev.target.closest && ev.target.closest(".rk-navbtn")) { BACK = null; backDraw(); } }, true);   // 메뉴로 직접 옮김 = 돌아갈 곳 없음(우리가 부르는 click 도 여기서 지워지고, 그 뒤에 다시 정함)
   function drawFlow() { sumKpi(); drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
   function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USER 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
   function anPill() {                                           // 사이드바 USER 분석 알약 = 지금 단계 남은 일(2026-12-09)
@@ -548,7 +570,7 @@
     var tb = el("tbody"); rows.forEach(function (r) { var tr = el("tr"); r.forEach(function (v, n) { var td = el("td", num(cols[n]) ? "n" : null); if (v && v.nodeType) td.appendChild(v); else td.textContent = sumCell(v, cols[n]); tr.appendChild(td); }); tb.appendChild(tr); });
     t.appendChild(tb); return t;
   }
-  function sumGo(i) { peekOff(); goStage("rec", "sum"); setTimeout(function () { select(i, true); }, 0); }
+  function sumGo(i) { peekOff(); goStage("rec", "sum"); backSet("sec-summary", "요약", "sec-sig"); setTimeout(function () { select(i, true); }, 0); }
   /* 요약 시트 ITEM 미리보기(2026-12-16): 대표 유의차 ITEM 행에 마우스를 올리면 오른쪽 ECDF 칸 자리에 그 ITEM 의 SenPIA 제안 오른쪽 패널(#sg-card)을 그대로 보여 줌.
      이미지로 바꾸지 않고 패널 자체를 잠시 옮겨 와 같은 함수(drawCard)로 그림 — 래스터화 · 비트맵 메모리 없음. 행에서 마우스가 벗어나면 바로 원래 자리 · 원래 ITEM 으로.
      선택(st.sel)은 저장하지 않고 미리보기 동안만 바꿈 — 제안 시트의 선택 · 목록 표시는 그대로. 행을 누르면 지금처럼 제안 시트로 이동 */
@@ -571,6 +593,7 @@
     if (c && P.ph.parentNode) P.ph.parentNode.insertBefore(c, P.ph);
     P.ph.remove(); P.host.remove(); P.cg.classList.remove("sg-peeking"); stick();
   }
+  var SUM_TOP = false;                                          // 요약 시트 '대표 유의차 ITEM' 표 + 분포 그림 줄을 그릴지(2026-12-17: 뺌 — 계열별 반응과 겹침. Excel 요약 시트에서도 빠짐)
   var SUM_DATA = false;                                         // 요약 시트 데이터 칸(summary.js maps · cases = Map 2장 + 대표 분류케이스 표)을 그릴지(2026-12-16: 뺌 — 화면 · Excel 모두. summary.js 에 있어도 무시)
   function sumPanel() {
     var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
@@ -590,9 +613,10 @@
       }
       box.appendChild(r1);
     }
-    var J = level(L0), top = [], seen = {};                     // 2줄: 자동 칸(제안 순서 = 유의차 큰 순). 이름 앞 두 토큰(_ 로 나눔)이 이미 고른 ITEM 과 같으면 건너뜀(2026-12-10)
+    var J = level(L0), top = [], seen = {}, r2 = null;
+    if (SUM_TOP) {                     // 2줄: 자동 칸(제안 순서 = 유의차 큰 순). 이름 앞 두 토큰(_ 로 나눔)이 이미 고른 ITEM 과 같으면 건너뜀(2026-12-10)
     for (var n = 0; n < NM && top.length < SUMMAX; n++) { var k = J.ord[n]; if (J.vd[k] < 3) break; if (!J.rec[k]) continue; var tk = sumTok(KEYS[k]); if (seen[tk]) continue; seen[tk] = 1; top.push(k); }
-    var r2 = el("div", "sg-srow sg-srow2"), ne = Math.min(SUME, top.length);
+    r2 = el("div", "sg-srow sg-srow2"); var ne = Math.min(SUME, top.length);
     r2.style.gridTemplateColumns = ne ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)";
     var ic = sumCard("sg-sitem", "대표 유의차 ITEM", "");
     if (top.length) {
@@ -622,12 +646,13 @@
       $$("tbody tr", ic).forEach(function (tr, n) { var k = top[n]; tr.addEventListener("mouseenter", function () { peekOn(k, cg); }); tr.addEventListener("mouseleave", peekOff); });   // 미리보기(2026-12-16)
     }
     box.appendChild(r2);
+    }
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
     var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
     var kp = el("div", "sg-skpi"); kp.id = "sg-skpi"; box.insertBefore(kp, box.firstChild);   // 맨 위: 한눈 결과 줄(2026-12-16)
     var r4 = el("div", "sg-srow sg-srow4"), fc = famCard(); if (fc) r4.appendChild(fc);     // Sweet Tile 아래: 계열별 반응 + 조건에 가장 민감한 ITEM(2026-12-16)
     var sc = sumCard("sg-ssens", "조건에 가장 민감한 ITEM", "★ 제안 위치에서 한 타일 벗어날 때 가장 크게 변하는 ITEM"); sc.id = "sg-ssens"; sc.hidden = true; r4.appendChild(sc);
-    box.insertBefore(r4, r2);
+    box.insertBefore(r4, r2);                                   // r2 가 없으면 맨 끝
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
     var nx = $("#sg-next", host); host.insertBefore(box, nx || null); sumKpi();
   }
@@ -652,7 +677,7 @@
     R = R.filter(function (r) { return r.n; }).sort(function (a, b) { return b.best - a.best; }); if (!R.length) return null;
     // 한 줄 = 계열 이름 · 지표 칸(작게: 유의차 ITEM 수, 진하기 = 가장 큰 배수) · 그 계열에서 가장 큰 ITEM 의 차이 Map(작게) + 이름 + 판정 문장 + 배수(2026-12-16)
     var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 칸 숫자 = 유의차 ITEM 수 · 오른쪽 = 그 계열에서 가장 큰 ITEM"), t = el("div", "sg-sfaml"), hr = el("div", "r hd"); hr.appendChild(el("span"));
-    var hc = el("span", "cs"); COMP.forEach(function (cc) { var th = el("i", null, isXY() && xyC(cc) ? (XYL[cc] || "E×F") : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hc.appendChild(th); }); hr.appendChild(hc); hr.appendChild(el("span", "tt", "가장 큰 ITEM")); t.appendChild(hr);
+    var hc = el("span", "cs"); COMP.forEach(function (cc) { var th = el("i", null, isXY() && xyC(cc) ? (XYL[cc] || XYL.H + "×" + XYL.V) : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hc.appendChild(th); }); hr.appendChild(hc); hr.appendChild(el("span", "tt", "가장 큰 ITEM")); t.appendChild(hr);
     FAMTOP = [];
     R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("div", "r"), nm = el("span", "f", r.nm); nm.title = r.nm; tr.appendChild(nm); var cs = el("span", "cs"), top = null, tc = null;
       COMP.forEach(function (cc) { var q = r.c[cc];
@@ -662,7 +687,7 @@
       tr.appendChild(cs);
       var tp = el("button", "tp"), cv = el("canvas", "mp"), tx = el("span", "tx"), k = top.k; tp.type = "button"; cv.width = cv.height = 1; cv.setAttribute("aria-hidden", "true");
       tx.appendChild(el("b", null, KEYS[k].indexOf(r.nm) === 0 ? KEYS[k].slice(r.nm.length).replace(/^_/, "") || KEYS[k] : KEYS[k])); tx.appendChild(el("em", null, say(tc, k)));
-      tp.appendChild(cv); tp.appendChild(tx); var mw = el("span", "mt"); mw.appendChild(meter(top.x, Math.abs(num(S.e[tc][k])) / J0.T[tc], cstate(k, tc, J0))); tp.appendChild(mw); tp.appendChild(el("span", "x", "×" + fl(top.x, 1)));   // 막대 = 제안 목록과 같은 기준 대비 배수(눈금 = 기준 · 강함) tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 근거 보기"; tp.addEventListener("click", function () { sumGo(k); });
+      tp.appendChild(cv); tp.appendChild(tx); var mw = el("span", "mt"); mw.appendChild(meter(top.x, Math.abs(num(S.e[tc][k])) / J0.T[tc], cstate(k, tc, J0))); tp.appendChild(mw); tp.appendChild(el("span", "x", "×" + fl(top.x, 1))); tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 근거 보기"; tp.addEventListener("click", function () { sumGo(k); });   // 막대 = 제안 목록과 같은 단계 칸
       tr.appendChild(tp); t.appendChild(tr); FAMTOP.push({ k: k, cv: cv }); });
     c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
   }
@@ -683,7 +708,7 @@
       .sort(function (a, b) { return b.m - a.m; }), mx = Math.max(rows[0].m, 1e-9), ul = el("div", "sg-ssl");
     rows.forEach(function (r) { var li = el("div", "r"), b = el("button", "sg-sname", KEYS[r.k]); b.type = "button"; b.title = KEYS[r.k] + " — SenPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(r.k); });
       var bar = el("span", "b"), f = el("i"); f.style.width = Math.max(4, r.m / mx * 100) + "%"; bar.appendChild(f);
-      li.appendChild(b); li.appendChild(bar); li.appendChild(el("span", "v", (r.e ? SW_E : SW_F) + " 한 타일 " + r.m.toFixed(2) + "σ")); li.title = "★ 제안 위치에서 " + (r.e ? SW_E : SW_F) + " 를 한 타일 바꾸면 값이 약 " + r.m.toFixed(2) + "σ 변함(선별 기준 " + swF(L.xyT, 2) + "σ)"; ul.appendChild(li); });
+      li.appendChild(b); li.appendChild(bar); li.appendChild(el("span", "v", (r.e ? SW_E : SW_F) + " 한 타일 = 기준의 " + Math.round(r.m / L.xyT * 100) + "%")); li.title = "★ 제안 위치에서 " + (r.e ? SW_E : SW_F) + " 를 한 타일 바꾸면 값이 약 " + r.m.toFixed(2) + "σ 변함(선별 기준 " + swF(L.xyT, 2) + "σ)"; ul.appendChild(li); });
     c.appendChild(ul);
     // 줄 수 = 옆 칸(계열별 반응) 높이를 채우는 만큼(최소 SUM_SENS 개) — 넘치는 줄은 숨김. 옆 칸 높이가 바뀌면 다시 맞춤
     var fam = $(".sg-sfam", c.parentNode), fit = function () { var li = $$(".r", ul), n = SUM_SENS; li.forEach(function (x) { x.hidden = false; });
@@ -846,7 +871,7 @@
       if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
       g.fillRect(x + .5, y + .5, cw - 1, ch - 1); }
     g.globalAlpha = 1;
-    if (L.ready) { g.fillStyle = fg; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { var rk = !L.xy && swRisky(L, c), hx = (c % L.W + .5) * cw, hy = (((c / L.W) | 0) + .5) * ch, hr = Math.max(1.2, mn * .16); g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832);
+    if (L.ready && !L.xy) { g.fillStyle = fg; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { var rk = !L.xy && swRisky(L, c), hx = (c % L.W + .5) * cw, hy = (((c / L.W) | 0) + .5) * ch, hr = Math.max(1.2, mn * .16); g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832);
       if (rk) { g.globalAlpha = .35; g.fill(); } else { g.globalAlpha = .45; g.strokeStyle = fg; g.lineWidth = .8; g.stroke(); } } g.globalAlpha = 1; }   // 튀는 타점: 위험 = 옅은 점 · 센터 예외로 무시 = 빈 원
     if (!L.xy) { g.save(); g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .9; g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2 * SW_CTR_D, 0, 6.2832); g.stroke(); g.restore(); }   // 센터 예외 영역(점선) — 반응 모형일 때는 튀는 점을 위험으로 세지 않아 숨김
     g.strokeStyle = fg; g.globalAlpha = .6; g.lineWidth = Math.max(1, cs * .12); g.beginPath();   // 타일 구분선: 이웃 슬롯의 타일이 다르거나 슬롯이 없으면 그 변
@@ -879,14 +904,14 @@
     var rc = el("span", "sg-swreco"), dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
     if (bv) [[SW_E, swF(bv.E, dE)], [SW_F, swF(bv.F, dF)]].forEach(function (q) { var k = el("span", "sg-swv"); k.appendChild(el("small", null, q[0])); k.appendChild(document.createTextNode(q[1])); rc.appendChild(k); });
     else rc.appendChild(el("span", "sg-swv loc", "★ Map의 제안 위치"));
-    rc.title = (L.xy ? "안전 범위(제안 ITEM " + L.xyK + "개의 예측 변화가 모두 " + swF(L.xyT, 2) + "σ 안)가 가장 넓은 지점 · 반경 " + swF(B.margin, 2) + " 타일 · 회색 = 이 지점 기준 범위 밖 타일 · 점 = 참고용 튀는 슬롯" : "이상 타점 · 엣지에서 가장 먼 지점") + " · slot " + swF(L.x0 + B.x - .5, 1) + ", " + swF(L.y0 + B.y - .5, 1);
+    rc.title = (L.xy ? "안전 범위(제안 ITEM " + L.xyK + "개의 예측 변화가 모두 " + swF(L.xyT, 2) + "σ 안)가 가장 넓은 지점 · 반경 " + swF(B.margin, 2) + " 타일 · 회색 = 이 지점 기준 범위 밖 타일" : "이상 타점 · 엣지에서 가장 먼 지점") + " · slot " + swF(L.x0 + B.x - .5, 1) + ", " + swF(L.y0 + B.y - .5, 1);
     sn.appendChild(rc); sn.appendChild(document.createTextNode(" 를 제안드립니다.")); msg.appendChild(sn);
     if (ref) { var mv = (swMove(fb.fx - ref.bx, "←→".charAt(1), "←") + " " + swMove(ref.by - fb.fy, "↑", "↓")).trim().replace(/ (?=[←→↑↓])/, " · "); msg.appendChild(el("div", "sg-swmv", mv ? "기준에서 " + mv + " 타일" : "기준 타일과 같은 위치")); }
     if (!bv) return;
     res.appendChild(swRuler(SW_E, L, fb.fx, ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE - 1, bv.E, dE));
     res.appendChild(swRuler(SW_F, L, fb.fy, ref, function (o) { return o.by; }, function (k) { return swVals({ bx: ref.bx, by: k }).F; }, dF - 1, bv.F, dF));
   }
-  var SW_E = "EEE", SW_F = "FFF";                              // 화면에 쓰는 두 조건 이름(문장 · 입력 · 눈금자)
+  var SW_E = TERM_E, SW_F = TERM_F;                            // 두 조건 이름(문장 · 입력 · 눈금자) = TERM_*
   var SWRW = 0;                                                 // 눈금자 폭 = 결과 칸 폭(그릴 때 잼)
   function swRuler(name, L, fk, ref, key, val, dc, bvv, bdc) {  // 눈금자: 타일 칸마다 값 · 색 띠 = 그 칸 타일의 가장 큰 마진 · ▼ SWEET(타일 사이 소수 위치 + 값) · ▽ 기준. 작은 값 → 큰 값
     var ks = {}; L.list.forEach(function (o) { var q = key(o); ks[q] = Math.max(ks[q] || 0, o.margin); });
@@ -922,7 +947,7 @@
     c.appendChild(bx); if (ok && m.caption) c.appendChild(el("div", "sg-scap", m.caption)); return c;
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안", "SenPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, " + (isXY() && S.xy && S.xy.cf ? "가로 · 세로 조건이 흔들려도 값이 가장 덜 변하는(안전 범위가 가장 넓은) 위치를 찾습니다" : "이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다"));
+    var c = sumCard("sg-sweet", "Sweet Tile 제안", "SenPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, " + (isXY() && S.xy && S.xy.cf ? TERM_E + " · " + TERM_F + " 조건이 흔들려도 값이 가장 덜 변하는 위치를 찾습니다" : "이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다"));
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
     mw.appendChild(cv);
@@ -1399,7 +1424,7 @@
     var bySize = function (a, b) { return cb(a, b) || J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); };
     var byName = function (a, b) { return cb(a, b) || (KEYS[a] < KEYS[b] ? -1 : KEYS[a] > KEYS[b] ? 1 : 0); };
     var grouped = st.vf === "rec" && !st.q, cf = (st.cf ? " · " + CN[st.cf] : "") + (nCtr ? " · 센터형 " + nCtr + (st.ctr === "hide" ? " 뺌" : st.ctr === "back" ? " 뒤로" : "") : "");
-    $("#sg-list-title").textContent = st.q ? "검색 결과" : st.vf === "rec" ? "제안 목록" : st.vf === "all" ? "전체 ITEM" : VI[+st.vf].lab;
+    $("#sg-list-title").textContent = st.q ? "검색 결과" : st.vf === "rec" ? "제안 목록" : st.vf === "all" ? "전체 ITEM" : st.vf === "sig" ? "유의차 ITEM" : VI[+st.vf].lab;
     if (!ids.length) { host.appendChild(el("div", "sg-empty", "해당 ITEM 없음")); $("#sg-list-sub").textContent = cf.slice(3); return; }
     if (grouped) {
       var lp = host.closest(".sg-listpane"); if (lp) lp.classList.add("sg-grouped");   // 계열 묶음 보기: 열 머리 숨김 · 행 간결(css)
@@ -1504,16 +1529,73 @@
     vd.style.setProperty("--mc", "var(" + VI[v].v + ")"); vd.appendChild(icon(v)); vd.appendChild(document.createTextNode(VI[v].lab + (st.lv !== L0 ? " (" + LV[st.lv].label + ")" : "")));
     $("#sg-go").disabled = false; drawStatus();
     says(i, J).forEach(function (s) { var li = el("li", s.cls || null, s.text); if (s.tip) li.title = s.tip; sl.appendChild(li); });   // 짧은 문장 · 마우스 = 전체 설명
+    var xc = $("#sg-xyc"), a1b = $("#sg-a1"); if (a1b) a1b.classList.toggle("xy", isXY()); if (xc) xc.hidden = true; ml.hidden = false;
+    if (v && isXY()) { ml.hidden = true; xyPanel(i); }           // 반응 판정 = 지표 막대 줄 대신 반응 곡선(2026-12-17)
     if (v) {
-      ml.appendChild(meters(i, J, meterTip(i, J)));
+      if (!isXY()) { ml.appendChild(meters(i, J, meterTip(i, J)));
       var sc = el("div", "mscale"); sc.setAttribute("aria-hidden", "true");
       msteps().forEach(function (t, k, a) { var x = el("span", null, "×" + t); x.style.left = (k + .5) / a.length * 100 + "%"; sc.appendChild(x); });   // 칸마다 그 단계 배수
-      ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div"));
+      ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div")); }
       var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
       var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J), null, i)); cnEl(k, c, i); wy.appendChild(k); });
     }
     drawTable(i, v);
     a1Show(i);
+  }
+  /* 반응 곡선(2026-12-17, 반응 판정의 근거 그림): 칸 둘(TERM_E · TERM_F) — 머리 = 지도 띠 칩 · 이름 · 단계 칸 막대 · 배수 · 모양,
+     그림 = 조건 단계(타일 칸, 센터 = 0)마다의 gA − gB(점, ITEM 단위) + 판정에 쓴 반응 곡선(선, xy.cf × σ, 점의 평균 높이에 맞춤).
+     점 = 다른 조건이 센터 줄(±XY_BAND 칸)인 타일만 씀(전부 쓰면 다른 조건의 반응이 섞임 — 원판이 둥글어 단계마다 섞이는 정도가 다름), 타일 대표값 = 판정과 같은 20% 절사 평균.
+     아래 한 줄 = TERM_X. 값은 Map 과 같은 로더(a1Rows)가 오면 그림 */
+  var XYG = null, XY_BAND = 1;                                 // XY_BAND: 반응 곡선 점에 쓰는 타일 = 다른 조건이 센터에서 이 칸 수 안(한 조건은 고정하고 다른 조건만 바꾼 결과)
+  function xyVal(i, c) { var T = J.T[c], lo = num(S.lo[c][i]) / T, e = Math.abs(num(S.e[c][i])) / T; return lo >= .05 && isFinite(lo) ? "×" + fl(lo, 1) : isFinite(e) && e >= .05 ? "≈×" + fl(e, 1) : "–"; }
+  function xyHead(i, c) {
+    var h = el("div", "hd"), cs = cstate(i, c, J), T = J.T[c], w = el("span", "mw"); h.appendChild(cico(c, "sg-cb c" + cs, null, i)); h.appendChild(el("b", null, CN[c] + " 반응"));
+    w.appendChild(meter(num(S.lo[c][i]) / T || 0, Math.abs(num(S.e[c][i])) / T || 0, cs)); h.appendChild(w); var x = el("span", "x" + (cs >= 3 ? " on" : ""), xyVal(i, c)); x.style.setProperty("--mc", "var(" + VI[cs].v + ")"); h.appendChild(x);
+    h.appendChild(el("span", "sh", cs >= 3 ? xyShape(c, i) : cs === 2 ? "경계" : "반응 없음")); meterTip(i, J)(h, c); return h;
+  }
+  function xyPanel(i) {
+    var xc = $("#sg-xyc"); if (!xc) { xc = el("div", "sg-xyc"); xc.id = "sg-xyc"; var ml = $("#sg-d-meters"); ml.parentNode.insertBefore(xc, ml); }
+    xc.hidden = false; xc.textContent = ""; var g = el("div", "g");
+    ["H", "V"].forEach(function (c) { var p = el("div", "p"); p.dataset.c = c; p.appendChild(xyHead(i, c)); var pl = el("div", "pl wait"); pl.textContent = "값을 불러오는 중…"; p.appendChild(pl); g.appendChild(p); });
+    xc.appendChild(g); xc.appendChild(el("div", "nt", "점 = 다른 조건이 센터 줄(±" + XY_BAND + "칸)인 타일의 " + GA + " − " + GB + " · 선 = 판정에 쓴 반응 곡선"));
+    if (CI.X != null) { var r = el("div", "p x"); r.appendChild(xyHead(i, "X")); xc.appendChild(r); }
+    if (A1 && A1.i === i && A1._R) xyCurves(i, A1._R, A1);
+  }
+  function xyCurves(i, R, Q) {
+    Q._R = R; var xc = $("#sg-xyc"); if (!xc || xc.hidden || st.sel !== i) return; var F = S.xy || {}, cf = F.cf;
+    if (!XYG) { XYG = swLayout(R); var ct0 = XYG.T[F.cc]; XYG.ok = !!ct0; if (ct0) XYG.list.forEach(function (o) { o.h = o.bx - ct0.bx; o.v = ct0.by - o.by; }); }
+    var sw = num(S.sw[i]), NS = "http://www.w3.org/2000/svg";
+    function sv(tag, a, txt) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; }
+    var PD = {}, lo = Infinity, hi = -Infinity, need = 0, t, few = !!(S.gq && S.gq.few && S.gq.few[i]);       // 두 칸의 세로축 범위는 같게 — 어느 조건에 더 반응하는지 바로 비교
+    $$(".p[data-c]", xc).forEach(function (p) {
+      var c = p.dataset.c, pl = $(".pl", p), by = {}, pts = [], k; pl.classList.remove("wait"); pl.textContent = "";
+      if (!XYG.ok) { pl.textContent = "타일 정보가 없어 그리지 못했습니다"; return; }
+      XYG.list.forEach(function (o) {                             // 다른 조건이 센터 줄(±XY_BAND)인 타일만 · 타일 대표값 = 판정과 같은 20% 절사 평균(값 수준이 적은 ITEM 은 평균)
+        if (Math.abs(c === "H" ? o.v : o.h) > XY_BAND) return; var ds = []; o.cells.forEach(function (cc) { var d = Q.A[cc] - Q.B[cc]; if (d === d) ds.push(d); }); if (ds.length < 3) return;
+        var a0 = 0, a1 = ds.length, m = 0; if (!few) { ds.sort(function (x, y) { return x - y; }); a0 = Math.floor(ds.length * .2); a1 = ds.length - a0; } for (var n = a0; n < a1; n++) m += ds[n]; m /= (a1 - a0);
+        var tt = c === "H" ? o.h : o.v, q = by[tt] || (by[tt] = [0, 0, 0]); q[0] += m * ds.length; q[1] += ds.length; q[2]++; });
+      for (k in by) pts.push([+k, by[k][0] / by[k][1], by[k][1], by[k][2]]); pts.sort(function (a, b) { return a[0] - b[0]; });
+      if (pts.length < 2) { pl.textContent = "그릴 값이 부족합니다"; return; }
+      var b1 = cf ? num(cf[c === "H" ? "h1" : "v1"][i]) * sw : NaN, b2 = cf ? num(cf[c === "H" ? "h2" : "v2"][i]) * sw : NaN, has = b1 === b1 && b2 === b2 && sw > 0;
+      var gf = function (x) { return b1 * x + b2 * x * x; }, c0 = 0, wn = 0; if (has) { pts.forEach(function (q) { c0 += (q[1] - gf(q[0])) * q[2]; wn += q[2]; }); c0 /= wn; }
+      var x0 = pts[0][0], x1 = pts[pts.length - 1][0]; pts.forEach(function (q) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); });
+      if (has) for (t = 0; t <= 40; t++) { var yv = gf(x0 + (x1 - x0) * t / 40) + c0; lo = Math.min(lo, yv); hi = Math.max(hi, yv); }
+      need = Math.max(need, 2.4 * J.T[c] * (sw > 0 ? sw : 0)); PD[c] = { pl: pl, pts: pts, gf: gf, c0: c0, has: has, x0: x0, x1: x1 };
+    });
+    if (!(hi >= lo)) return; var mid = (lo + hi) / 2; if (hi - lo < need) { lo = mid - need / 2; hi = mid + need / 2; } var pad = (hi - lo) * .12 || 1; lo -= pad; hi += pad;
+    Object.keys(PD).forEach(function (c) {
+      var D = PD[c], pl = D.pl, pts = D.pts, x0 = D.x0, x1 = D.x1;
+      var W = 320, H = 104, L = 46, Rr = 8, T0 = 6, Bm = 18, X = function (v) { return L + (v - x0) / (x1 - x0) * (W - L - Rr); }, Y = function (v) { return T0 + (hi - v) / (hi - lo) * (H - T0 - Bm); };
+      var g = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": CN[c] + " 단계별 " + GA + " − " + GB + " 평균과 반응 곡선" }), cs = cstate(i, c, J), col = cs >= 3 ? "var(" + VI[cs].v + ")" : "var(--muted)";
+      g.appendChild(sv("line", { x1: L, x2: W - Rr, y1: H - Bm, y2: H - Bm, class: "ax" })); g.appendChild(sv("line", { x1: L, x2: L, y1: T0, y2: H - Bm, class: "ax" }));
+      if (lo < 0 && hi > 0) g.appendChild(sv("line", { x1: L, x2: W - Rr, y1: Y(0), y2: Y(0), class: "z" }));
+      if (x0 < 0 && x1 > 0) g.appendChild(sv("line", { x1: X(0), x2: X(0), y1: T0, y2: H - Bm, class: "ct" }));
+      [hi - pad, lo + pad].forEach(function (v) { g.appendChild(sv("text", { x: L - 5, y: Y(v) + 3.5, "text-anchor": "end", class: "tk" }, fmt(v, 3))); });
+      [[x0, c === "H" ? "← 왼쪽" : "↓ 아래", "start"], [0, "센터", "middle"], [x1, c === "H" ? "오른쪽 →" : "위 ↑", "end"]].forEach(function (q) { if (q[0] < x0 || q[0] > x1) return; g.appendChild(sv("text", { x: X(q[0]), y: H - 5, "text-anchor": q[2], class: "tk" }, q[1])); });
+      if (D.has) { var d = ""; for (t = 0; t <= 40; t++) { var xv = x0 + (x1 - x0) * t / 40; d += (t ? "L" : "M") + X(xv).toFixed(1) + " " + Y(D.gf(xv) + D.c0).toFixed(1); } var ln = sv("path", { d: d, class: "ln" }); ln.style.stroke = col; g.appendChild(ln); }
+      pts.forEach(function (q) { var dot = sv("circle", { cx: X(q[0]).toFixed(1), cy: Y(q[1]).toFixed(1), r: 2.6, class: "dt" }); dot.style.fill = col; dot.appendChild(sv("title", {}, CN[c] + " " + (q[0] > 0 ? "+" : "") + q[0] + "칸 · " + GA + " − " + GB + " 평균 " + fmt(q[1], 3) + " · 타일 " + q[3] + "개(슬롯 " + q[2] + "개)")); g.appendChild(dot); });
+      pl.appendChild(g); pl.title = "점 = " + (c === "H" ? TERM_F : TERM_E) + " 가 센터 줄(±" + XY_BAND + "칸)인 타일만 — 그 단계 타일들의 " + GA + " − " + GB + " 대표값(절사 평균) · 선 = 판정에 쓴 반응 곡선 · 세로 점선 = 센터 조건 · 두 칸의 세로축 범위는 같음";
+    });
   }
   function drawTable(i, v) {
     var host = $("#sg-d-table");
@@ -1609,7 +1691,7 @@
     var my = ++a1seq; A1 = null; box.classList.remove("err"); box.classList.add("wait"); a1Msg("값을 불러오는 중…");
     a1Rows(i).then(function (R) {
       if (my !== a1seq) return;
-      A1 = a1Calc(i, R); box.classList.remove("wait"); a1Msg(""); a1Draw();
+      A1 = a1Calc(i, R); box.classList.remove("wait"); a1Msg(""); a1Draw(); if (isXY()) xyCurves(i, R, A1);
       if (ctrNote(i, R, A1)) { var rw = $('#sg-list .sg-row[data-i="' + i + '"] .nm'); if (rw && !$(".sg-ctr", rw) && isCtr(i)) rw.appendChild(ctrTag(i)); }
     }).catch(function (e) {
       if (my !== a1seq) return;
@@ -1814,6 +1896,7 @@
     var key = KEYS[i], page = (DEST[stOf(i)] || DEST.pending).page;
     if (page === "sec-analysis") { var sc = MUST && NREST && !MUST[i] ? "rest" : "must"; if (st.sc !== sc || st.rf === "todo" && stOf(i) !== "pending") { st.sc = sc; save(); rescope(); drawRails(); } }   // PENDING = 그 ITEM 의 단계(T 분석 · 그 외)로(2026-12-16)
     var btn = $('.rk-navbtn[data-page="' + page + '"]'); if (btn) btn.click();
+    backSet("sec-sig", "SenPIA 제안", page, i);
     if (RK.dash && RK.dash.goItem) { RK.dash.goItem(page, i); return; }   // 2026-12-16: 검색어로 거르지 않고 전체 목록에서 그 ITEM 으로 찾아감
     var dq = document.getElementById("dq");
     if (dq) { dq.value = key; dq.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -1863,10 +1946,10 @@
       cs.title = "센터형 = 튀는 슬롯의 절반 이상이 센터 원(원판 지름의 " + Math.round(SW_CTR_D * 100) + "%) 안인 ITEM — 판정은 그대로";
       [["", "센터형 보기"], ["back", "센터형 뒤로"], ["hide", "센터형 빼기"]].forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; cs.appendChild(op); });
       cs.value = st.ctr || ""; cs.addEventListener("change", function () { st.ctr = cs.value; changed(); });
-      var w2 = el("label", "sg-fl sg-fc"); w2.appendChild(cs); fr.insertBefore(w2, q0);
+      var w2 = el("label", "sg-fl sg-fc"); w2.appendChild(cs); fr.insertBefore(w2, q0); if (isXY()) { w2.hidden = true; st.ctr = ""; }
     })();
     seg($("#sg-f-c"), [["", "전체"]].concat(COMP.map(function (c) { return [c, CN[c], CDESC[c]]; })), function () { return st.cf; }, function (v) { st.cf = v; });
-    seg($("#sg-f-sort"), [["size", "크기순"], ["name", "이름순"]], function () { return st.sort; }, function (v) { st.sort = v; });
+    seg($("#sg-f-sort"), [["size", TERM_SORT], ["name", "이름순"]], function () { return st.sort; }, function (v) { st.sort = v; });
     var q = $("#sg-f-q"); q.value = st.q;
     var qt = 0; q.addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { st.q = q.value.trim().toLowerCase(); changed(); }, 150); });
     $("#sg-tk2-lab").textContent = "강함 " + STRONG + "배";
@@ -1918,7 +2001,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "Sweet Tile 제안 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "Sweet Tile 제안 · 계열별 반응으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);

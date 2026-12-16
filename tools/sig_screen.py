@@ -51,7 +51,7 @@ from pathlib import Path
 import numpy as np
 
 COMP = ("H", "V", "X")
-NAME = dict(H="가로", V="세로", X="가로×세로")
+NAME = dict(H="EEE", V="FFF", X="EEE×FFF")     # 화면 이름(리포트는 자기 TERM_* 로 덮어씀)
 T0 = dict(H=0.50, V=0.50, X=0.50)                                              # '반응 있음' 실무 기준: 설계 범위 안 변화폭 ÷ σ
 STRONG, K, K_EQ, KB, MIN_N, K_TAIL = 2.5, 3.0, 2.0, 3.0, 30, 4.0
 REC_FAM = 3                                                                    # 제안 = 강함 + 유의 중 갈래(family)마다 유의차 큰 순 상위 몇 개(리포트 sigscreen.js REC_FAM 과 같게)
