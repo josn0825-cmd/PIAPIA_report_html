@@ -254,13 +254,14 @@
     f.appendChild(icon(v)); f.appendChild(el("b", null, VI[v].lab)); var r = badgeRest(i, L); if (r) f.appendChild(document.createTextNode(r));
     return f;
   }
+  /* 단계 칸 막대(2026-12-16): 칸 5개 = 기준 대비 배수 단계 MSTEP(기준 1 · 강함 STRONG · 5 · 10 · 20). 확실한 최소 배수(lo)가 그 단계 이상이면 칸이 켜짐 —
+     예전 이어진 막대는 6배에서 꽉 차 상위 ITEM 이 모두 가득 찬 긴 막대로 보였음. 색 = 판정 색, 추정 크기(est)는 title 로만 */
+  function msteps() { return [1, STRONG, 5, 10, 20].filter(function (x, k, a) { return k < 2 || x > a[1]; }); }
   function meter(lo, est, v) {                                  // lo · est = 기준 대비 배수
-    var m = el("div", "sg-meter"); m.style.setProperty("--mc", "var(" + VI[v].v + ")");
-    var a = el("div", "est"); a.style.width = Math.min(est / YMAX, 1) * 100 + "%"; m.appendChild(a);
-    var b = el("div", "lo"); b.style.width = Math.min(lo / YMAX, 1) * 100 + "%"; m.appendChild(b);
-    var t1 = el("i", "tk"); t1.style.left = 1 / YMAX * 100 + "%"; m.appendChild(t1);
-    var t2 = el("i", "tk s"); t2.style.left = STRONG / YMAX * 100 + "%"; m.appendChild(t2);
-    if (est > YMAX) m.appendChild(el("span", "ov", "›"));
+    var m = el("div", "sg-meter seg"), ST = msteps(), n = 0; m.style.setProperty("--mc", "var(" + VI[v].v + ")");
+    ST.forEach(function (x) { var on = lo >= x - 1e-9; if (on) n++; m.appendChild(el("i", on ? "on" : null)); });
+    m.title = "기준 대비 " + (isFinite(lo) ? "×" + fl(Math.max(0, lo), 1) : "–") + "(확실한 최소)" + (isFinite(est) && est > 0 ? " · 추정 ×" + fl(est, 1) : "") + " — 칸 = " + ST.map(function (x) { return "×" + x; }).join(" · ") + " 단계 중 " + n + "칸";
+    m.setAttribute("role", "img"); m.setAttribute("aria-label", "기준 대비 단계 " + n + " / " + ST.length);
     return m;
   }
   function says(i, L) {                                         // 판정 문장 [{ cls, text }]
@@ -1506,7 +1507,7 @@
     if (v) {
       ml.appendChild(meters(i, J, meterTip(i, J)));
       var sc = el("div", "mscale"); sc.setAttribute("aria-hidden", "true");
-      [[1, "×1"], [STRONG, "×" + STRONG], [YMAX, "×" + YMAX]].forEach(function (t) { var x = el("span", null, t[1]); x.style.left = t[0] / YMAX * 100 + "%"; sc.appendChild(x); });
+      msteps().forEach(function (t, k, a) { var x = el("span", null, "×" + t); x.style.left = (k + .5) / a.length * 100 + "%"; sc.appendChild(x); });   // 칸마다 그 단계 배수
       ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div"));
       var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
       var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J), null, i)); cnEl(k, c, i); wy.appendChild(k); });
@@ -1869,6 +1870,7 @@
     var q = $("#sg-f-q"); q.value = st.q;
     var qt = 0; q.addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { st.q = q.value.trim().toLowerCase(); changed(); }, 150); });
     $("#sg-tk2-lab").textContent = "강함 " + STRONG + "배";
+    var mk = $(".sg-mkey"); if (mk) { mk.title = "막대 칸 = 기준 대비 배수 단계(확실한 최소 크기 기준) — 그 배수 이상이면 칸이 켜짐"; $$(":scope > span", mk).forEach(function (x) { x.hidden = true; }); mk.appendChild(el("span", "sg-mkt", "막대 칸 = 기준 대비 " + msteps().map(function (x) { return "×" + x; }).join(" · ") + " 단계")); }
     var lci = $("#sg-lci"); if (lci) { COMP.forEach(function (c) { lci.appendChild(cico(c, null, CN[c] + (CDESC[c] ? " — " + CDESC[c] : ""))); });
       lci.title = "지표 " + NC + "개: " + COMP.map(function (c) { return CN[c]; }).join(" · "); }   // 목록 머리: 지표 아이콘 5개
     tip = el("div", "sg-tip"); tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
