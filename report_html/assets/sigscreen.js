@@ -673,17 +673,22 @@
         for (var n = 0; n < W * H; n++) { var z = Q.Z[n]; if (z !== z) continue; g.fillStyle = DV[dbin(z)]; g.fillRect(n % W, (n / W) | 0, 1, 1); } })
         .catch(function () { }).then(function () { setTimeout(next, 0); }); })();
   }
-  /* 조건에 가장 민감한 ITEM(2026-12-16, Sweet Tile 이 반응 모형일 때): ★ 위치에서 한 타일 벗어날 때의 예측 변화(σ) = 반응 곡면의 기울기 — 가로 · 세로 중 큰 쪽, 큰 순 SUM_SENS 개 */
+  /* 조건에 가장 민감한 ITEM(2026-12-16, Sweet Tile 이 반응 모형일 때): ★ 위치에서 한 타일 벗어날 때의 예측 변화(σ) = 반응 곡면의 기울기 — 가로 · 세로 중 큰 쪽, 큰 순 · 옆 칸 높이를 채우는 만큼(최소 SUM_SENS 개) */
   var SUM_SENS = 6;
   function sumSens() {
     var c = $("#sg-ssens"), L = SWT; if (!c) return; $$(".sg-ssl, .sg-sempty", c).forEach(function (x) { x.remove(); });
     if (!L || !L.xy || !L.xyA || !L.xyA.length) { c.hidden = true; return; } c.hidden = false;
     var h = L.xyP[0], v = L.xyP[1], rows = L.xyA.map(function (a) { var dh = Math.abs(a[0] + 2 * a[1] * h + a[4] * v), dv = Math.abs(a[2] + 2 * a[3] * v + a[4] * h); return { k: a.k, m: Math.max(dh, dv), e: dh >= dv }; })
-      .sort(function (a, b) { return b.m - a.m; }).slice(0, SUM_SENS), mx = Math.max(rows[0].m, 1e-9), ul = el("div", "sg-ssl");
+      .sort(function (a, b) { return b.m - a.m; }), mx = Math.max(rows[0].m, 1e-9), ul = el("div", "sg-ssl");
     rows.forEach(function (r) { var li = el("div", "r"), b = el("button", "sg-sname", KEYS[r.k]); b.type = "button"; b.title = KEYS[r.k] + " — SenPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(r.k); });
       var bar = el("span", "b"), f = el("i"); f.style.width = Math.max(4, r.m / mx * 100) + "%"; bar.appendChild(f);
       li.appendChild(b); li.appendChild(bar); li.appendChild(el("span", "v", (r.e ? SW_E : SW_F) + " 한 타일 " + r.m.toFixed(2) + "σ")); li.title = "★ 제안 위치에서 " + (r.e ? SW_E : SW_F) + " 를 한 타일 바꾸면 값이 약 " + r.m.toFixed(2) + "σ 변함(선별 기준 " + swF(L.xyT, 2) + "σ)"; ul.appendChild(li); });
     c.appendChild(ul);
+    // 줄 수 = 옆 칸(계열별 반응) 높이를 채우는 만큼(최소 SUM_SENS 개) — 넘치는 줄은 숨김. 옆 칸 높이가 바뀌면 다시 맞춤
+    var fam = $(".sg-sfam", c.parentNode), fit = function () { var li = $$(".r", ul), n = SUM_SENS; li.forEach(function (x) { x.hidden = false; });
+      if (fam && li.length && getComputedStyle(c.parentNode).gridTemplateColumns.split(" ").length > 1) { var h = li[0].getBoundingClientRect().height || 32, av = fam.getBoundingClientRect().bottom - ul.getBoundingClientRect().top - 12; n = Math.max(SUM_SENS, Math.floor(av / h)); }
+      li.forEach(function (x, k) { x.hidden = k >= n; }); };
+    fit(); if (fam && window.ResizeObserver && !c._ro) { c._ro = new ResizeObserver(function () { requestAnimationFrame(function () { var u = $(".sg-ssl", c); if (u) { ul = u; fit(); } }); }); c._ro.observe(fam); }
   }
   /* ================= Sweet Tile 제안(2026-12-11, 요약 시트 3줄) =================
      지도 = gA 슬롯 배치(값 색 없음) + 타일 구분선. 사용자가 기준 타일 1개를 누르고 EEE · FFF · EEE_diff · FFF_diff 를 넣으면

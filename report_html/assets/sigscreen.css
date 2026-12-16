@@ -919,3 +919,4 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-srow4 { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 #sg-sum .sg-sfam .sg-sh { flex-wrap: wrap; row-gap: 2px; } #sg-sum .sg-sfam .sg-sh > span { white-space: normal; }
 @media (max-width: 900px) { .sg-srow4 { grid-template-columns: minmax(0, 1fr); } .sg-sfaml .r { grid-template-columns: minmax(60px, 90px) auto minmax(0, 1fr); gap: 8px; } }
+.sg-ssl .r[hidden] { display: none; }
