@@ -1194,7 +1194,7 @@
   function noVerdict(k) { return inScope(k) && !level(L0).vd[k]; }   // 판정 불가(데이터 부족 · 상수) — 2026-12-14: USER 분석 시트에서 카드째 뺌
   function scopeOk(k) {                                         // 분석 시트 뷰 필터(대시보드 ViewRegistry 가 PASS 제외와 함께 부름)
     if (noVerdict(k)) return false;
-    if (level(L0).rec[k]) return false;                         // 제안 ITEM = 1단계(SenPIA 제안 · Check +) — 2 · 3 단계는 제안 밖만
+    if (level(L0).rec[k] && stOf(k) !== "pending") return false;   // 제안 ITEM = 1단계(SenPIA 제안 · Check +) — 2 · 3 단계는 제안 밖만. 제안을 PENDING 으로 돌리면 그 ITEM 의 단계(T · 그 외)에 보임(2026-12-16)
     if (MUST && (st.sc === "rest" && NREST ? MUST[k] : !MUST[k])) return false;
     return st.rf !== "todo" || stOf(k) === "pending";
   }
@@ -1290,8 +1290,29 @@
       ids.slice(0, LIST_LIM).forEach(function (i) { host.appendChild(rowOf(i)); SHOWN.push(i); });
     }
   }
+  /* 제안 목록 초기화(2026-12-16): 제안 ITEM 의 검토 판정을 모두 기본(CHECK)으로 + 펼침 · 선택을 처음으로. 두 번 눌러 확인(3초), 한 ITEM 씩 Z 로 되돌릴 수 있음 */
+  function rstState() {
+    var b = $("#sg-rst"); if (!b) return; var J0 = level(L0), n = 0;
+    for (var i = 0; i < NM; i++) if (J0.rec[i] && stOf(i) !== "check") n++;
+    b.hidden = st.vf !== "rec" || !!st.q; b.disabled = !n && !Object.keys(st.xp).length && !Object.keys(st.open).length;
+    b.title = "제안 목록 초기화 — " + (n ? "판정을 바꾼 제안 ITEM " + n + "개를 기본(CHECK)으로, " : "") + "펼친 계열을 처음처럼 · 두 번 눌러 실행";
+  }
+  function rstClick() {
+    var b = $("#sg-rst");
+    if (!b.classList.contains("arm")) { b.classList.add("arm"); b.textContent = "한 번 더 누르면 초기화"; clearTimeout(rstClick.tm);
+      rstClick.tm = setTimeout(function () { b.classList.remove("arm"); b.textContent = "제안 초기화"; }, 3000); return; }
+    clearTimeout(rstClick.tm); b.classList.remove("arm"); b.textContent = "제안 초기화";
+    var J0 = level(L0), n = 0;
+    for (var i = 0; i < NM; i++) if (J0.rec[i] && stOf(i) !== "check" && RK.dash && RK.dash.judge && RK.dash.judge(i, "check")) n++;
+    var dt = $(".rk-toast"); if (dt) dt.hidden = true;
+    st.open = {}; st.xp = {}; st.sel = -1; st.keep = false; refreshStatus(); refresh(); save();
+    var t = $("#sg-toast"); if (!t) { t = el("div", "sg-toast"); t.id = "sg-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite"); $(".sg-page").appendChild(t); }
+    t.textContent = ""; t.className = "sg-toast go-check"; t.appendChild(ico("star")); t.appendChild(el("b", null, "제안 목록 초기화"));
+    t.appendChild(el("span", null, n ? "판정 " + n + "개를 CHECK 로 · Z 로 하나씩 되돌리기" : "판정은 그대로 · 펼침만 처음으로"));
+    t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.hidden = true; }, 4500);
+  }
   function foldState(n) {                                       // [접기 초기화]: 이 목록에 펼친 계열이 있을 때만
-    var b = $("#sg-fold"); b.disabled = !n; b.title = n ? "펼친 계열 " + n + "개를 처음처럼 접기(고른 ITEM 의 계열만 펼침)" : "펼친 계열이 없습니다";
+    rstState(); var b = $("#sg-fold"); b.disabled = !n; b.title = n ? "펼친 계열 " + n + "개를 처음처럼 접기(고른 ITEM 의 계열만 펼침)" : "펼친 계열이 없습니다";
   }
   function foldReset() {                                       // 펼침을 모두 처음으로. 고른 ITEM(숨었으면 그 계열 제목)이 보이게
     var had = document.activeElement === $("#sg-fold");
@@ -1319,10 +1340,7 @@
     go.title = D.lab + " 시트에서 이 ITEM 보기"; go.classList.remove("go-check", "go-pass", "go-an"); go.classList.add(D.cls);
     var gi = $("#sg-go-ic"); if (gi) { gi.textContent = ""; gi.appendChild(ico(D.ico)); }
     var to = $("#sg-go-to"); if (to) { to.className = "sg-go-to " + D.cls; $("b", to).textContent = D.lab + " 에서 보기"; }
-    if (s === "pending" && st.sel >= 0 && level(L0).rec[st.sel]) {   // 제안 ITEM 을 PENDING 으로 돌리면 보일 시트가 없음(분석 시트 = 제안 밖) — 이 시트에서 검토(2026-12-16)
-      go.disabled = true; go.title = "PENDING 인 제안 ITEM 은 이 시트에서 검토합니다 — CHECK 또는 PASS 로 정하면 그 시트에서 볼 수 있음";
-      if (to) $("b", to).textContent = "이 시트에서 검토";
-    } else if (st.sel >= 0) go.disabled = false;
+    if (st.sel >= 0) go.disabled = false;
     $("#sg-go").setAttribute("aria-label", $("#sg-go").title);
   }
   function meterTip(i, L) {                                     // 시트: 막대 도움말 = 도움말 상자(포커스로도)
@@ -1593,7 +1611,7 @@
     var nm = el("div", "nm"); nm.appendChild(el("b", null, nmF)); nm.appendChild(el("span", "n", list.length + "개")); r.appendChild(nm);
     r.appendChild(el("span"));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[top], J.est[top], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[top], 1).replace(/배$/, "") : "")); r.appendChild(mx);
-    var ds = el("div", "dots"); list.forEach(function (i) { var s = stOf(i), d = el("i", "d " + s); d.title = KEYS[i] + " · " + STLAB[s]; ds.appendChild(d); }); r.appendChild(ds);
+    var ds = el("div", "dots"); list.forEach(function (i) { var s = stOf(i), d = el("i", "d " + s); d.dataset.i = i; d.title = KEYS[i] + " · " + STLAB[s]; ds.appendChild(d); }); r.appendChild(ds);
     r.addEventListener("click", function () { st.xp[nmF] = !open; drawList(); markSel(false); });
     return r;
   }
@@ -1623,7 +1641,8 @@
       var s = stOf(+r.dataset.i), b = $(".st .badge", r);
       if (b && b.dataset.s !== s) b.replaceWith(rowChip(s, +r.dataset.i));
     });
-    drawFlow(); drawStatus();
+    $$("#sg-list .sg-famrow .d").forEach(function (d) { var i = +d.dataset.i, s = stOf(i); d.className = "d " + s; d.title = KEYS[i] + " · " + STLAB[s]; });   // 계열 줄 검토 점
+    rstState(); drawFlow(); drawStatus();
   }
 
   /* ================= ⑧ 판정(버튼 · 단축키 — 대시보드와 같은 저장 · 기록 · 알림) ================= */
@@ -1651,6 +1670,7 @@
     pass: { page: "sec-pass", lab: "Pass +", cls: "go-pass", ico: "check" } };
   function openSheet(i) {
     var key = KEYS[i], page = (DEST[stOf(i)] || DEST.pending).page;
+    if (page === "sec-analysis") { var sc = MUST && NREST && !MUST[i] ? "rest" : "must"; if (st.sc !== sc || st.rf === "todo" && stOf(i) !== "pending") { st.sc = sc; save(); rescope(); drawRails(); } }   // PENDING = 그 ITEM 의 단계(T 분석 · 그 외)로(2026-12-16)
     var btn = $('.rk-navbtn[data-page="' + page + '"]'); if (btn) btn.click();
     var dq = document.getElementById("dq");
     if (dq) { dq.value = key; dq.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -1717,7 +1737,7 @@
       if (SHOWN.length) select(SHOWN[m], true);
     });
     $("#sg-go").addEventListener("click", openInDash);
-    $("#sg-fold").addEventListener("click", foldReset);
+    $("#sg-fold").addEventListener("click", foldReset); $("#sg-rst").addEventListener("click", rstClick);
     $$("#sg-judge [data-sgpick]").forEach(function (b) { b.addEventListener("click", function () { judge(st.sel, b.dataset.sgpick); }); });
     $("#sec-sig").addEventListener("keydown", onKey);
     [["#sg-a1-a", "a"], ["#sg-a1-b", "b"], ["#sg-a1-d", "d"]].forEach(function (a) {

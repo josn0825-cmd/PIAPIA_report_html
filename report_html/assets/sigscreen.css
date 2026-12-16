@@ -825,3 +825,6 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-page .sg-grouped .sg-row .st { display: flex; justify-content: flex-end; align-items: center; }
 .sg-page .sg-grouped .sg-row:not(:hover):not([aria-selected="true"]) .st .badge { display: block; }
 .sg-page .sg-famrow .dots { padding-right: 7px; }
+.sg-page .sg-rst[hidden] { display: none; }
+.sg-page .sg-rst.arm { color: #fff; background: var(--warn); border-color: var(--warn); }
+
