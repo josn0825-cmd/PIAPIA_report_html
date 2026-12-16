@@ -496,7 +496,29 @@
     var tb = el("tbody"); rows.forEach(function (r) { var tr = el("tr"); r.forEach(function (v, n) { var td = el("td", num(cols[n]) ? "n" : null); if (v && v.nodeType) td.appendChild(v); else td.textContent = sumCell(v, cols[n]); tr.appendChild(td); }); tb.appendChild(tr); });
     t.appendChild(tb); return t;
   }
-  function sumGo(i) { goStage("rec", "sum"); setTimeout(function () { select(i, true); }, 0); }
+  function sumGo(i) { peekOff(); goStage("rec", "sum"); setTimeout(function () { select(i, true); }, 0); }
+  /* 요약 시트 ITEM 미리보기(2026-12-16): 대표 유의차 ITEM 행에 마우스를 올리면 오른쪽 ECDF 칸 자리에 그 ITEM 의 SenPIA 제안 오른쪽 패널(#sg-card)을 그대로 보여 줌.
+     이미지로 바꾸지 않고 패널 자체를 잠시 옮겨 와 같은 함수(drawCard)로 그림 — 래스터화 · 비트맵 메모리 없음. 행에서 마우스가 벗어나면 바로 원래 자리 · 원래 ITEM 으로.
+     선택(st.sel)은 저장하지 않고 미리보기 동안만 바꿈 — 제안 시트의 선택 · 목록 표시는 그대로. 행을 누르면 지금처럼 제안 시트로 이동 */
+  var PEEK = null, peekT = 0;
+  function peekOn(k, cg) {
+    clearTimeout(peekT); peekT = setTimeout(function () {
+      var c = $("#sg-card"); if (!c || !cg.isConnected) return;
+      if (!PEEK) {
+        var host = el("div", "sg-page sg-peek"); host.setAttribute("aria-hidden", "true"); var ph = document.createComment("sg-card");
+        c.parentNode.insertBefore(ph, c); host.appendChild(c); cg.appendChild(host); cg.classList.add("sg-peeking");
+        PEEK = { host: host, ph: ph, cg: cg, prev: st.sel };
+      }
+      if (st.sel !== k) { st.sel = k; drawCard(); }
+    }, 80);                                                      // 행 위를 빠르게 훑을 때 매번 그리지 않게
+  }
+  function peekOff() {
+    clearTimeout(peekT); if (!PEEK) return;
+    var P = PEEK, c = $("#sg-card"); PEEK = null;
+    if (st.sel !== P.prev) { st.sel = P.prev; drawCard(); }
+    if (c && P.ph.parentNode) P.ph.parentNode.insertBefore(c, P.ph);
+    P.ph.remove(); P.host.remove(); P.cg.classList.remove("sg-peeking"); stick();
+  }
   function sumPanel() {
     var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
     var box = el("div", "sg-sum"); box.id = "sg-sum";
@@ -543,7 +565,9 @@
       requestAnimationFrame(fit);
     } else ic.appendChild(el("div", "sg-sempty", "SenPIA 가 제안한 ITEM 이 없습니다."));
     r2.appendChild(ic);
-    if (ne) { var cg = el("div", "sg-scharts"); top.slice(0, ne).forEach(function (k, n) { cg.appendChild(sumEcdf(k, n + 1)); }); r2.appendChild(cg); }
+    if (ne) { var cg = el("div", "sg-scharts"); top.slice(0, ne).forEach(function (k, n) { cg.appendChild(sumEcdf(k, n + 1)); }); r2.appendChild(cg);
+      $$("tbody tr", ic).forEach(function (tr, n) { var k = top[n]; tr.addEventListener("mouseenter", function () { peekOn(k, cg); }); tr.addEventListener("mouseleave", peekOff); });   // 미리보기(2026-12-16)
+    }
     box.appendChild(r2);
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
     var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
