@@ -840,3 +840,26 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-cells i.xw .sg-xs { width: 11px; height: 11px; }
 .wcard .sgv .sg-cells i.xw .sg-xs { width: 10px; height: 10px; }
 .sg-lci i.xw .sg-xs { width: 11px; height: 11px; }
+
+/* Sweet Tile 결과 = 문장 강조형 · 입력 묶음(2026-12-16) */
+#sg-sum .sg-sweet .sg-swside { gap: 12px; }
+#sg-sum .sg-sweet .sg-swmsg { align-self: stretch; padding: 0; border-radius: 0; background: none; font-size: 15px; font-weight: 400; }
+#sg-sum .sg-sweet .sg-swmsg.wait { font-size: 12px; color: var(--muted); }
+#sg-sum .sg-sws { margin: 0; line-height: 2.3; color: var(--fg); }
+#sg-sum .sg-sws > b { font-weight: 700; }
+#sg-sum .sg-sweet .sg-swreco { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 4px; border: 0; background: none; vertical-align: middle; }
+#sg-sum .sg-swv { display: inline-flex; align-items: baseline; gap: 6px; padding: 0 12px; border-radius: 9px; line-height: 1.6; font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--fg);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--card, transparent)); }
+#sg-sum .sg-swv small { font-size: 11.5px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+#sg-sum .sg-swv.loc { font-size: 15px; font-weight: 700; color: var(--accent); line-height: 1.9; }
+#sg-sum .sg-swmv { margin-top: 2px; font-size: 12px; color: var(--muted); }
+#sg-sum .sg-swin { max-width: 460px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--fg) 4.5%, transparent); }
+#sg-sum .sg-swinh { margin-bottom: 8px; font-size: 11.5px; color: var(--muted); }
+#sg-sum .sg-swinh b { color: var(--fg); font-weight: 700; }
+#sg-sum .sg-sweet .sg-swform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#sg-sum .sg-swrow { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+#sg-sum .sg-swrow > b { font: 700 12px var(--font-mono, monospace); color: var(--fg); }
+#sg-sum .sg-sweet .sg-swf { position: relative; display: block; }
+#sg-sum .sg-sweet .sg-swf span { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); pointer-events: none; }
+#sg-sum .sg-sweet .sg-swf input { width: 100%; height: 30px; padding: 0 8px 0 62px; text-align: right; box-sizing: border-box; border-radius: 7px; }
+@media (max-width: 760px) { #sg-sum .sg-swv { font-size: 17px; } #sg-sum .sg-sweet .sg-swmsg { font-size: 13.5px; } }
