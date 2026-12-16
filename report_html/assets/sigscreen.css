@@ -1018,3 +1018,14 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-selnote.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .sg-selnote.warn::before { content: "!"; font-weight: 800; color: var(--warn); }
 .sg-skpi .sg-selnote.row { grid-column: 1 / -1; justify-self: start; }
+
+/* 반응 곡선 범례(2026-12-17) */
+.sg-xyc .lg, .sg-xyd .lg { display: flex; align-items: center; gap: 5px; flex: none; min-width: 0; margin-top: 4px; font-size: 11.5px; color: var(--muted); cursor: help; white-space: nowrap; overflow: hidden; }
+.sg-xyc .lg svg, .sg-xyd .lg svg { flex: none; display: block; position: static; }
+.sg-xyc .lg .ic, .sg-xyd .lg .ic { width: 20px; height: 20px; margin-right: 2px; }
+.sg-xyc .lg .dt2, .sg-xyd .lg .dt2 { width: 9px; height: 9px; }
+.sg-xyc .lg .ln2, .sg-xyd .lg .ln2 { width: 16px; height: 9px; margin-left: 8px; }
+.sg-xyc .lg .wf, .sg-xyd .lg .wf { fill: none; stroke: var(--muted); stroke-width: 1; }
+.sg-xyc .lg .bd, .sg-xyd .lg .bd { opacity: .75; }
+.sg-xyc .lg .l, .sg-xyd .lg .l { stroke-width: 2; stroke-linecap: round; fill: none; }
+.sg-xyc .lg span, .sg-xyd .lg span { overflow: hidden; text-overflow: ellipsis; }
