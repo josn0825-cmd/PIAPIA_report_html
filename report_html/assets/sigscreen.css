@@ -828,3 +828,13 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-page .sg-rst[hidden] { display: none; }
 .sg-page .sg-rst.arm { color: #fff; background: var(--warn); border-color: var(--warn); }
 
+
+/* 반응 판정 칩(2026-12-16): 글자 + 추세 화살표 — 칸 폭은 내용만큼(최소 = 원래 칸) */
+.sg-cells i.xw, .sg-cb.xw, .sg-lci i.xw { width: auto; padding: 0 3px; display: inline-flex; align-items: center; justify-content: center; gap: 1px; white-space: nowrap; }
+.sg-cells i.xw { min-width: 15px; }
+.wcard .sgv .sg-cells i.xw { min-width: 13px; padding: 0 2px; }
+.sg-cb.xw { min-width: 22px; padding: 0 5px; gap: 2px; }
+.xw b { font-weight: 700; font-style: normal; letter-spacing: 0; }
+.sg-cells i.xw .sg-ico { width: 10px; height: 10px; stroke-width: 2.6; }
+.sg-cb.xw .sg-ico { width: 13px; height: 13px; stroke-width: 2.4; }
+.sg-page .sg-wchip .sg-cb.xw { width: auto; min-width: 20px; }
