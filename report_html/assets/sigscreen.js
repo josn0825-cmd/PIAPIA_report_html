@@ -1672,6 +1672,7 @@
     var key = KEYS[i], page = (DEST[stOf(i)] || DEST.pending).page;
     if (page === "sec-analysis") { var sc = MUST && NREST && !MUST[i] ? "rest" : "must"; if (st.sc !== sc || st.rf === "todo" && stOf(i) !== "pending") { st.sc = sc; save(); rescope(); drawRails(); } }   // PENDING = 그 ITEM 의 단계(T 분석 · 그 외)로(2026-12-16)
     var btn = $('.rk-navbtn[data-page="' + page + '"]'); if (btn) btn.click();
+    if (RK.dash && RK.dash.goItem) { RK.dash.goItem(page, i); return; }   // 2026-12-16: 검색어로 거르지 않고 전체 목록에서 그 ITEM 으로 찾아감
     var dq = document.getElementById("dq");
     if (dq) { dq.value = key; dq.dispatchEvent(new Event("input", { bubbles: true })); }
   }
