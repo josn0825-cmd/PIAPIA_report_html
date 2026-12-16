@@ -502,7 +502,7 @@
     });
     host.appendChild(bx);
   }
-  function drawFlow() { drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
+  function drawFlow() { sumKpi(); drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
   function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USER 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
   function anPill() {                                           // 사이드바 USER 분석 알약 = 지금 단계 남은 일(2026-12-09)
     var t = $('.rk-navbtn[data-page="sec-analysis"] .rk-npill'); if (!t) return; var r = anPillVal();
@@ -623,8 +623,53 @@
     box.appendChild(r2);
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
     var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
+    var kp = el("div", "sg-skpi"); kp.id = "sg-skpi"; box.insertBefore(kp, box.firstChild);   // 맨 위: 한눈 결과 줄(2026-12-16)
+    var r4 = el("div", "sg-srow sg-srow4"), fc = famCard(); if (fc) r4.appendChild(fc);     // Sweet Tile 아래: 계열별 반응 + 조건에 가장 민감한 ITEM(2026-12-16)
+    var sc = sumCard("sg-ssens", "조건에 가장 민감한 ITEM", "★ 제안 위치에서 한 타일 벗어날 때 가장 크게 변하는 ITEM"); sc.id = "sg-ssens"; sc.hidden = true; r4.appendChild(sc);
+    box.insertBefore(r4, r2);
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
-    var nx = $("#sg-next", host); host.insertBefore(box, nx || null);
+    var nx = $("#sg-next", host); host.insertBefore(box, nx || null); sumKpi();
+  }
+  /* 한눈 결과 줄(2026-12-16): 전체 · 유의차(강한 차이 + 차이 있음) · SenPIA 제안 · 검토 남음 + 검토 진행 막대(CHECK · PASS). 판정 불가 ITEM 은 검토 개수에서 뺌. 검토 상태가 바뀌면 다시 그림(drawFlow) */
+  function sumKpi() {
+    var h = $("#sg-skpi"); if (!h) return; var J0 = level(L0), n = 0, sig = 0, ck = 0, ps = 0, i;
+    for (i = 0; i < NM; i++) { if (J0.vd[i] >= 3) sig++; if (noVerdict(i)) continue; n++; var s = stOf(i); if (s === "check") ck++; else if (s === "pass") ps++; }
+    var left = Math.max(0, n - ck - ps); h.textContent = "";
+    var tl = el("div", "sg-skt");
+    [["전체 ITEM", NM, ""], ["유의차", sig, "강한 차이 + 차이 있음"], ["SenPIA 제안", J0.nrec, "유의차 중 계열마다 상위"], ["검토 남음", left, "아직 CHECK · PASS 를 정하지 않은 ITEM"]].forEach(function (q, k) {
+      var d = el("div", "sg-sk" + (k === 3 && left > 0 ? " hot" : "")); d.appendChild(el("span", null, q[0])); d.appendChild(el("b", null, fmtN(q[1]))); if (q[2]) d.title = q[2]; tl.appendChild(d); });
+    h.appendChild(tl);
+    var pr = el("div", "sg-skp"), pb = el("div", "pb"), a = el("i", "check"), b = el("i", "pass"); a.style.width = (n ? ck / n * 100 : 0) + "%"; b.style.width = (n ? ps / n * 100 : 0) + "%"; pb.appendChild(a); pb.appendChild(b);
+    pr.appendChild(el("span", "l", "검토 진행 " + (n ? Math.round((ck + ps) / n * 100) : 0) + "%")); pr.appendChild(pb); pr.appendChild(el("span", "r", "Check + " + fmtN(ck) + " · Pass + " + fmtN(ps) + " · 남음 " + fmtN(left))); h.appendChild(pr);
+  }
+  /* 계열별 반응(2026-12-16): 계열(sig.js fam) × 지표 — 칸 = 그 계열에서 기준을 확실히 넘은 ITEM 수, 진하기 = 가장 큰 배수(확실한 최소 ÷ 기준, STRONG 의 두 배에서 가장 진함).
+     유의차가 있는 계열만 · 큰 순 · 최대 SUM_FAM 줄. 칸을 누르면 그 계열 · 지표에서 가장 큰 ITEM 으로 */
+  var SUM_FAM = 12;
+  function famCard() {
+    var F = S.fam; if (!F || !F.names || !F.idx) return null; var J0 = level(L0), R = F.names.map(function (nm) { return { nm: nm, c: {}, best: 0, n: 0 }; }), i;
+    for (i = 0; i < NM; i++) { var r = R[F.idx[i]]; if (!r || !J0.vd[i]) continue; COMP.forEach(function (c) { if (cstate(i, c, J0) < 3) return; var x = num(S.lo[c][i]) / J0.T[c], q = r.c[c] || (r.c[c] = { n: 0, x: 0, k: i }); q.n++; if (x > q.x) { q.x = x; q.k = i; } if (x > r.best) r.best = x; r.n++; }); }
+    R = R.filter(function (r) { return r.n; }).sort(function (a, b) { return b.best - a.best; }); if (!R.length) return null;
+    var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 숫자 = ITEM 수 · 진할수록 큼"), t = el("table", "sg-sfamt"), hr = el("tr"); hr.appendChild(el("th"));
+    COMP.forEach(function (cc) { var th = el("th", null, isXY() && xyC(cc) ? (XYL[cc] || "E×F") : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hr.appendChild(th); }); t.appendChild(hr);
+    R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("tr"); tr.appendChild(el("td", "f", r.nm));
+      COMP.forEach(function (cc) { var q = r.c[cc], td = el("td");
+        if (q) { var o = Math.min(1, q.x / (2 * STRONG)), b = el("button", "h" + (o > .55 ? " d" : ""), String(q.n)); b.type = "button"; b.style.background = "color-mix(in srgb, var(--sg-v4) " + Math.round(18 + 82 * o) + "%, transparent)";
+          b.title = r.nm + " · " + CN[cc] + " — 유의차 ITEM " + q.n + "개 · 가장 큰 것 " + KEYS[q.k] + " " + times(q.x, 1) + " — 눌러서 보기"; b.addEventListener("click", function () { sumGo(q.k); }); td.appendChild(b); }
+        else td.appendChild(el("i", "z"));
+        tr.appendChild(td); }); t.appendChild(tr); });
+    c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
+  }
+  /* 조건에 가장 민감한 ITEM(2026-12-16, Sweet Tile 이 반응 모형일 때): ★ 위치에서 한 타일 벗어날 때의 예측 변화(σ) = 반응 곡면의 기울기 — 가로 · 세로 중 큰 쪽, 큰 순 SUM_SENS 개 */
+  var SUM_SENS = 6;
+  function sumSens() {
+    var c = $("#sg-ssens"), L = SWT; if (!c) return; $$(".sg-ssl, .sg-sempty", c).forEach(function (x) { x.remove(); });
+    if (!L || !L.xy || !L.xyA || !L.xyA.length) { c.hidden = true; return; } c.hidden = false;
+    var h = L.xyP[0], v = L.xyP[1], rows = L.xyA.map(function (a) { var dh = Math.abs(a[0] + 2 * a[1] * h + a[4] * v), dv = Math.abs(a[2] + 2 * a[3] * v + a[4] * h); return { k: a.k, m: Math.max(dh, dv), e: dh >= dv }; })
+      .sort(function (a, b) { return b.m - a.m; }).slice(0, SUM_SENS), mx = Math.max(rows[0].m, 1e-9), ul = el("div", "sg-ssl");
+    rows.forEach(function (r) { var li = el("div", "r"), b = el("button", "sg-sname", KEYS[r.k]); b.type = "button"; b.title = KEYS[r.k] + " — SenPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(r.k); });
+      var bar = el("span", "b"), f = el("i"); f.style.width = Math.max(4, r.m / mx * 100) + "%"; bar.appendChild(f);
+      li.appendChild(b); li.appendChild(bar); li.appendChild(el("span", "v", (r.e ? SW_E : SW_F) + " 한 타일 " + r.m.toFixed(2) + "σ")); li.title = "★ 제안 위치에서 " + (r.e ? SW_E : SW_F) + " 를 한 타일 바꾸면 값이 약 " + r.m.toFixed(2) + "σ 변함(선별 기준 " + swF(L.xyT, 2) + "σ)"; ul.appendChild(li); });
+    c.appendChild(ul);
   }
   /* ================= Sweet Tile 제안(2026-12-11, 요약 시트 3줄) =================
      지도 = gA 슬롯 배치(값 색 없음) + 타일 구분선. 사용자가 기준 타일 1개를 누르고 EEE · FFF · EEE_diff · FFF_diff 를 넣으면
@@ -671,7 +716,7 @@
     var F = S && S.design === "xy" && S.xy, cf = F && F.cf; L.xy = false;
     if (!cf || F.ok === false || F.cc == null || !L.items || !L.items.length) return false;
     var ct = L.T[F.cc], lv = level(L0), Tm = Math.min(num(lv.T.H), num(lv.T.V), num(lv.T.X)); if (!ct || !(Tm > 0)) return false;
-    var A = []; L.items.forEach(function (k) { var a = ["h1", "h2", "v1", "v2", "x"].map(function (f) { var v = num(cf[f] && cf[f][k]); return v === v ? v : 0; }); if (a.some(function (v) { return v !== 0; })) A.push(a); });
+    var A = []; L.items.forEach(function (k) { var a = ["h1", "h2", "v1", "v2", "x"].map(function (f) { var v = num(cf[f] && cf[f][k]); return v === v ? v : 0; }); if (a.some(function (v) { return v !== 0; })) { a.k = k; A.push(a); } });
     var nK = A.length, hmin = Infinity, hmax = -Infinity, vmin = Infinity, vmax = -Infinity, at = {};
     function g(a, h, v) { return a[0] * h + a[1] * h * h + a[2] * v + a[3] * v * v + a[4] * h * v; }
     L.list.forEach(function (o) { o.h = o.bx - ct.bx; o.v = ct.by - o.by; at[o.h + "," + o.v] = o; hmin = Math.min(hmin, o.h); hmax = Math.max(hmax, o.h); vmin = Math.min(vmin, o.v); vmax = Math.max(vmax, o.v); });
@@ -700,7 +745,7 @@
     for (k = 0; k < nK; k++) gc[k] = g(A[k], bh, bv); L.xyBad = {};   // 지도 음영: ★ 기준으로 안전 범위 밖(T 넘게 변하는) 타일
     L.list.forEach(function (o) { for (k = 0; k < nK; k++) if (Math.abs(g(A[k], o.h, o.v) - gc[k]) > Tm) { L.xyBad[o.code] = 1; break; } });
     var sp = swTc(L, ct.bx + bh, ct.by - bv); L.best = { x0: L.ox + bt.bx * (L.qx || L.px), y0: L.oy + bt.by * (L.qy || L.py), x: sp[0], y: sp[1], margin: Math.max(0, best), tile: bt.code };
-    L.xy = true; L.xyT = Tm; L.xyK = nK; L.ctrIgn = 0; return true;
+    L.xy = true; L.xyT = Tm; L.xyK = nK; L.xyA = A; L.xyP = [bh, bv]; L.ctrIgn = 0; return true;
   }
   function swScore() {                                         // 마진(위험까지 최소 거리) → 연속 최적점(2026-12-11: 타일 칸이 아니라 기하 위치) + 타일 마진(눈금자 색)
     if (swXY(SWT)) return;
@@ -734,7 +779,7 @@
   function swGather(items, box) {                              // 제안 ITEM 의 튀는 슬롯 · σ 를 차례로 모음(묶음 읽기는 대시보드가 함)
     var L = SWT; L.tot = items.length; L.items = items; var n = 0;
     function next() {
-      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
+      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); sumSens(); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
       var k = items[n++];
       a1Rows(k).then(function (R) { var Q = a1Calc(k, R); ctrNote(k, R, Q); for (var c = 0; c < L.N; c++) { if (Q.mark[c]) L.hot[c]++; var z = Q.Z[c]; if (z === z) L.sig[c] += Math.abs(z); } })
         .catch(function (e) { if (window.console) console.warn("[sweet] " + KEYS[k], e); })
