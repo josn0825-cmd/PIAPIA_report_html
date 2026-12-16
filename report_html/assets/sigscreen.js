@@ -299,7 +299,7 @@
 
   /* ================= 시트 상태 ================= */
   var J = null, SHOWN = [];
-  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, keep: false, sc: "must", rf: "todo", ctr: "" };   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
+  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, xp: {}, keep: false, sc: "must", rf: "todo", ctr: "" };   // xp = 계열 펼침(이름 → 참 · 거짓, 없음 = 기본)   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
   var ready = false, tip = null, pend = false;
   function isRec(i) { return !!J.rec[i]; }
   /* 센터형(2026-12-16): 튀는 슬롯(Map 의 ● 표시와 같은 기준) 2개 이상 중 절반 이상이 센터 원(지름 = 원판 지름 × SW_CTR_D) 안인 ITEM.
@@ -330,7 +330,7 @@
   function stOf(i) {
     if (RK.dash && RK.dash.statusOf) return RK.dash.statusOf(i);
     var ds = RK.dstate, sv = ds && ds.st && typeof ds.st === "object" ? ds.st : {}, s0 = M && M.status0 && typeof M.status0 === "object" ? M.status0 : {};
-    var key = KEYS[i], s = HAS.call(sv, key) ? sv[key] : s0[key];
+    var key = KEYS[i], s = HAS.call(sv, key) ? sv[key] : HAS.call(s0, key) ? s0[key] : level(L0).rec[i] ? "check" : "pending";   // 제안 = 기본 CHECK(대시보드 StatusStore.defaults 와 같음)
     return s === "check" || s === "pass" ? s : "pending";
   }
   function rowChip(s, i) {                                      // 목록 검토 열 = 누르는 판정 버튼(2026-12-10: 이전엔 표시만 — 단축키로만 바뀜). 판정 전 = '—'
@@ -403,7 +403,7 @@
     s += "\n평소 변동 상한이 실무 기준보다 크면 그 값이 기준";
     if (id !== L0) return s;
     var s0 = M.status0 && typeof M.status0 === "object" ? M.status0 : {}, J0 = level(L0), nDef = 0, nRec = J0.nrec;
-    for (var i = 0; i < NM; i++) if (J0.rec[i] && s0[KEYS[i]] === "check") nDef++;
+    for (var i = 0; i < NM; i++) if (J0.rec[i] && (HAS.call(s0, KEYS[i]) ? s0[KEYS[i]] : "check") === "check") nDef++;
     return s + "\n기본 단계(대시보드 기준) · 리포트 기본 CHECK " + (nDef ? "= 제안 " + nRec.toLocaleString("en-US") + "개 중 " + nDef.toLocaleString("en-US") + "개 (엔지니어가 바꾼 판정이 우선)" : "없음");
   }
 
@@ -1234,13 +1234,13 @@
   }
   function tipHide() { if (tip) tip.style.display = "none"; }
   /* ================= 목록 ================= */
-  function rowOf(i) {
+  function rowOf(i, f) {                                        // f = 계열 번호(계열 안 행 — 이름 앞 계열 부분을 빼고 보임, 2026-12-16 C안)
     var v = J.vd[i], r = el("div", "sg-row"); r.setAttribute("role", "option"); r.dataset.i = i; r.setAttribute("aria-selected", String(i === st.sel));
     var why = whyText(i, J), dot = el("span", "sg-dot"); dot.style.setProperty("--mc", "var(" + VI[v].v + ")"); dot.title = VI[v].lab; r.appendChild(dot);
     r.title = KEYS[i] + " — " + VI[v].lab + (why ? " · " + why : ""); r.setAttribute("aria-label", r.title);
-    var nm = el("div", "nm", KEYS[i]), mt = mustTag(i, J), ct = ctrTag(i); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct); r.appendChild(nm);
+    var fp = f != null ? FAMN[f] + "_" : "", nm = el("div", "nm", fp && KEYS[i].indexOf(fp) === 0 ? KEYS[i].slice(fp.length) : KEYS[i]), mt = mustTag(i, J), ct = ctrTag(i); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct); r.appendChild(nm);
     r.appendChild(cells(i, J));
-    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[i], 1) : "")); r.appendChild(mx);
+    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); var xx = el("span", "x", v ? times(J.best[i], 1).replace(/배$/, "") : ""); if (v) xx.title = "기준 대비 " + times(J.best[i], 1) + "(확실한 최소)"; mx.appendChild(xx); r.appendChild(mx);
     var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i), i)); r.appendChild(sc);
     r.addEventListener("click", function () { select(i); });
     return r;
@@ -1260,39 +1260,42 @@
     $("#sg-list-title").textContent = st.q ? "검색 결과" : st.vf === "rec" ? "제안 목록" : st.vf === "all" ? "전체 ITEM" : VI[+st.vf].lab;
     if (!ids.length) { host.appendChild(el("div", "sg-empty", "해당 ITEM 없음")); $("#sg-list-sub").textContent = cf.slice(3); return; }
     if (grouped) {
+      var lp = host.closest(".sg-listpane"); if (lp) lp.classList.add("sg-grouped");   // 계열 묶음 보기: 열 머리 숨김 · 행 간결(css)
       var fam = {}; ids.forEach(function (i) { var f = FAMI[i]; (fam[f] = fam[f] || []).push(i); });
       var names = Object.keys(fam).map(Number); names.forEach(function (f) { fam[f].sort(bySize); });
       var allC = function (f) { return back && fam[f].every(isCtr) ? 1 : 0; };   // 센터형 뒤로: 모두 센터형인 갈래는 뒤로
       names.sort(st.sort === "size" ? function (a, b) { return allC(a) - allC(b) || J.best[fam[b][0]] - J.best[fam[a][0]] || (FAMN[a] < FAMN[b] ? -1 : 1); } : function (a, b) { return allC(a) - allC(b) || (FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0); });
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + names.length + cf;
-      var nOpen = 0;
+      var nOpen = 0, first = true;                              // 2026-12-16 C안: 계열 = 접히는 한 줄(가장 큰 ITEM 의 막대 · 배수 + ITEM 별 검토 점), 펼치면 ITEM 행
       names.forEach(function (f) {
-        if (FAMTOT[f] > 1) {                                    // 계열 하나짜리(단독)는 머리 없이 행만
-        var h = el("div", "sg-fam"); h.dataset.f = f; h.appendChild(ico("folder")); h.appendChild(el("b", null, FAMN[f])); var hs = el("span", null, FAMTOT[f] > 1 ? fam[f].length + " / " + FAMTOT[f] : "단독"); hs.title = FAMTOT[f] > 1 ? "계열 " + FAMTOT[f] + "개 중 " + fam[f].length + "개" : "계열 없는 ITEM"; h.appendChild(hs); host.appendChild(h); }
-        var lim = st.open[FAMN[f]] ? fam[f].length : FAM_LIM; if (st.open[FAMN[f]] && fam[f].length > FAM_LIM) nOpen++;
-        fam[f].slice(0, lim).forEach(function (i) { var r = rowOf(i);
-          if (FAMTOT[f] <= 1) r.classList.add("sg-solo");        // 2026-12-11: 단독(묶음 없음) = 위아래 구분선(위 묶음의 하위처럼 보이지 않게)
-          host.appendChild(r); SHOWN.push(i); });
-        if (fam[f].length > lim) {
-          var b = el("button", "sg-more", "나머지 " + (fam[f].length - lim) + "개 펼치기"); b.type = "button";
-          b.addEventListener("click", function () { st.open[FAMN[f]] = true; drawList(); markSel(false); });
+        var list = fam[f], nmF = FAMN[f];
+        if (FAMTOT[f] <= 1) { list.forEach(function (i) { var r = rowOf(i); r.classList.add("sg-solo"); host.appendChild(r); SHOWN.push(i); }); first = false; return; }   // 단독 = 머리 없이 행만
+        var open = HAS.call(st.xp, nmF) ? !!st.xp[nmF] : st.sel >= 0 ? list.indexOf(st.sel) >= 0 : first; first = false;
+        if (HAS.call(st.xp, nmF) && st.xp[nmF]) nOpen++;
+        host.appendChild(famRow(f, list, open));
+        var lim = st.open[nmF] ? list.length : FAM_LIM; if (open && st.open[nmF] && list.length > FAM_LIM) nOpen++;
+        list.forEach(function (i, n) { SHOWN.push(i); if (open && n < lim) { var r = rowOf(i, f); r.classList.add("sg-sub"); host.appendChild(r); } });   // 접힌 계열의 ITEM 도 ↑↓ 이동 순서에 넣음(가면 펼침)
+        if (open && list.length > lim) {
+          var b = el("button", "sg-more", "나머지 " + (list.length - lim) + "개 펼치기"); b.type = "button";
+          b.addEventListener("click", function () { st.open[nmF] = true; drawList(); markSel(false); });
           host.appendChild(b);
         }
       });
       foldState(nOpen);
       var ec = endCard(); if (ec) host.appendChild(ec);
     } else {
+      var lp0 = host.closest(".sg-listpane"); if (lp0) lp0.classList.remove("sg-grouped");
       ids.sort(st.sort === "size" ? bySize : byName);
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + (ids.length > LIST_LIM ? " · 앞 " + LIST_LIM : "") + cf;
       ids.slice(0, LIST_LIM).forEach(function (i) { host.appendChild(rowOf(i)); SHOWN.push(i); });
     }
   }
   function foldState(n) {                                       // [접기 초기화]: 이 목록에 펼친 계열이 있을 때만
-    var b = $("#sg-fold"); b.disabled = !n; b.title = n ? "펼친 계열 " + n + "개를 처음처럼 " + FAM_LIM + "개씩 접기" : "펼친 계열이 없습니다";
+    var b = $("#sg-fold"); b.disabled = !n; b.title = n ? "펼친 계열 " + n + "개를 처음처럼 접기(고른 ITEM 의 계열만 펼침)" : "펼친 계열이 없습니다";
   }
   function foldReset() {                                       // 펼침을 모두 처음으로. 고른 ITEM(숨었으면 그 계열 제목)이 보이게
     var had = document.activeElement === $("#sg-fold");
-    st.open = {}; drawList(); markSel(false);
+    st.open = {}; st.xp = {}; drawList(); markSel(false);
     var r = $('#sg-list .sg-row[aria-selected="true"]') || (st.sel >= 0 ? $('#sg-list .sg-fam[data-f="' + FAMI[st.sel] + '"]') : null);
     if (r) r.scrollIntoView({ block: "nearest" });
     if (had) $("#sg-list").focus({ preventScroll: true });   // 버튼이 비활성이 되므로 키 초점을 목록으로
@@ -1316,6 +1319,10 @@
     go.title = D.lab + " 시트에서 이 ITEM 보기"; go.classList.remove("go-check", "go-pass", "go-an"); go.classList.add(D.cls);
     var gi = $("#sg-go-ic"); if (gi) { gi.textContent = ""; gi.appendChild(ico(D.ico)); }
     var to = $("#sg-go-to"); if (to) { to.className = "sg-go-to " + D.cls; $("b", to).textContent = D.lab + " 에서 보기"; }
+    if (s === "pending" && st.sel >= 0 && level(L0).rec[st.sel]) {   // 제안 ITEM 을 PENDING 으로 돌리면 보일 시트가 없음(분석 시트 = 제안 밖) — 이 시트에서 검토(2026-12-16)
+      go.disabled = true; go.title = "PENDING 인 제안 ITEM 은 이 시트에서 검토합니다 — CHECK 또는 PASS 로 정하면 그 시트에서 볼 수 있음";
+      if (to) $("b", to).textContent = "이 시트에서 검토";
+    } else if (st.sel >= 0) go.disabled = false;
     $("#sg-go").setAttribute("aria-label", $("#sg-go").title);
   }
   function meterTip(i, L) {                                     // 시트: 막대 도움말 = 도움말 상자(포커스로도)
@@ -1574,7 +1581,22 @@
   }
 
   /* ================= 선택 · 다시 그리기 · 저장 ================= */
-  function select(i, scroll) { st.sel = i; markSel(scroll); drawCard(); save(); }
+  function select(i, scroll) { st.sel = i; reveal(i); markSel(scroll); drawCard(); save(); }
+  function reveal(i) {                                          // 고른 ITEM 이 접힌 계열 안이면 그 계열을 펼침(2026-12-16 C안)
+    if (i < 0 || $('#sg-list .sg-row[data-i="' + i + '"]') || SHOWN.indexOf(i) < 0) return;
+    var nmF = FAMN[FAMI[i]]; st.xp[nmF] = true; drawList(); if (!$('#sg-list .sg-row[data-i="' + i + '"]')) { st.open[nmF] = true; drawList(); }
+  }
+  function famRow(f, list, open) {                              // 계열 한 줄: ▸/▾ · 이름 · 개수 · 가장 큰 ITEM 의 막대 · 배수 · ITEM 별 검토 점(누르면 펼침/접힘)
+    var top = list[0], v = J.vd[top], nmF = FAMN[f], r = el("div", "sg-famrow" + (open ? " open" : "")); r.dataset.f = f;
+    r.setAttribute("role", "button"); r.setAttribute("aria-expanded", String(open)); r.title = nmF + " — 제안 " + list.length + "개" + (FAMTOT[f] > list.length ? " (계열 " + FAMTOT[f] + "개 중)" : "") + " · 누르면 " + (open ? "접기" : "펼치기");
+    r.appendChild(el("span", "cr", open ? "▾" : "▸"));
+    var nm = el("div", "nm"); nm.appendChild(el("b", null, nmF)); nm.appendChild(el("span", "n", list.length + "개")); r.appendChild(nm);
+    r.appendChild(el("span"));
+    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[top], J.est[top], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[top], 1).replace(/배$/, "") : "")); r.appendChild(mx);
+    var ds = el("div", "dots"); list.forEach(function (i) { var s = stOf(i), d = el("i", "d " + s); d.title = KEYS[i] + " · " + STLAB[s]; ds.appendChild(d); }); r.appendChild(ds);
+    r.addEventListener("click", function () { st.xp[nmF] = !open; drawList(); markSel(false); });
+    return r;
+  }
   function refresh() {
     ["#sg-f-lv", "#sg-f-v", "#sg-f-c", "#sg-f-sort"].forEach(function (s) { var h = $(s); if (h._sync) h._sync(); });
     var cs = $("#sg-f-cs"); if (cs) cs.value = st.cf;

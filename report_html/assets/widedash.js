@@ -59,7 +59,15 @@
 
   /* 판정(metric 단위): 저장값(dstate.st) 우선, 없으면 빌드 초기값(M.status0), 그 외 pending. ver = 판정 버전(간략 집계 캐시는 StatusVersions 가 노드 · 뷰 소속 단위로 따로 셈). 변경 알림 = "status" { k, prev, next }
      set 은 같은 판정이면 저장 · 알림 없이 false, 바뀌면 true */
-  function StatusStore(store, bus) { this.s = store; this.bus = bus; this.S0 = M.status0 || {}; this.ver = 0; }
+  function StatusStore(store, bus) { this.s = store; this.bus = bus; this.S0 = StatusStore.defaults(); this.ver = 0; }
+  /* 빌드 초기 판정(2026-12-16): manifest status0 + SenPIA 제안(기본 기준) ITEM 은 기본 CHECK — 선별 도구를 --default-check 없이 돌려도
+     제안 목록 · Check + 가 비지 않게. status0 에 이미 있는 판정(데이터 쪽 초기 판정)이 우선, 엔지니어가 저장한 판정이 늘 우선 */
+  StatusStore.defaults = function () {
+    var o = {}, s0 = M.status0 && typeof M.status0 === "object" ? M.status0 : {}, k;
+    for (k in s0) if (s0.hasOwnProperty(k)) o[k] = s0[k];
+    if (SL && SL.rec) for (k = 0; k < NM; k++) if (SL.rec[k] && !o.hasOwnProperty(M.metrics[k].key)) o[M.metrics[k].key] = "check";
+    return o;
+  };
   StatusStore.LABEL = { pending: "PENDING", check: "CHECK", pass: "PASS" };
   /* 2026-12-09 판정 버튼 = 누를 수 있는 모양(Atlassian lozenge dropdown trigger 방식): 아이콘 + 이름 + ▾. 선택기 세 칸도 같은 아이콘 */
   StatusStore.ICO = { pending: '<circle cx="12" cy="12" r="7.5" stroke-dasharray="3.2 2.6"/>', check: '<path d="M6 21V4M6 4h11l-2 4 2 4H6"/>', pass: '<path d="M5 12l5 5L20 7"/>' };
