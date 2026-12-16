@@ -1447,7 +1447,13 @@
     cvs.forEach(function (c) { var r = c.getBoundingClientRect(), x = r.left - R.left, y = r.top - R.top;
       if (boxed && c.closest(".pcol")) { var rr = (bxs && parseFloat(bxs.borderTopLeftRadius)) || 8, bg = bxs ? bxs.backgroundColor : "", ln = bxs && parseFloat(bxs.borderTopWidth) > 0 ? bxs.borderTopColor : theme.css("--line");
         g.save(); rrect(g, x + .5, y + .5, r.width - 1, r.height - 1, rr); if (bg && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(bg)) { g.fillStyle = bg; g.fill(); }
-        g.strokeStyle = ln; g.lineWidth = 1; g.stroke(); g.clip(); g.drawImage(c, x + BXIN, y + BXIN, r.width - 2 * BXIN, r.height - 2 * BXIN); g.restore(); return; }
+        g.strokeStyle = ln; g.lineWidth = 1; g.stroke(); g.clip(); g.drawImage(c, x + BXIN, y + BXIN, r.width - 2 * BXIN, r.height - 2 * BXIN);
+        if (c.dataset.kind === "ec") {   // Dist. 오른쪽 아래 그룹 범례(선 견본 + 이름) — 곡선이 왼쪽 아래 → 오른쪽 위라 비는 자리
+          var lx = x + r.width - 12, ly = y + r.height - 13; g.font = "600 10.5px " + getComputedStyle(el).fontFamily; g.textBaseline = "middle"; g.textAlign = "left";
+          for (var gi = Math.min(GR.length, PlotStyle.GSTY.length) - 1; gi >= 0; gi--) { var Sg = PlotStyle.GSTY[gi]; lx -= g.measureText(GR[gi]).width; g.fillStyle = theme.css("--muted"); g.fillText(GR[gi], lx, ly);
+            lx -= 23; g.strokeStyle = theme.css(Sg.col); g.lineWidth = Sg.dash ? 1.6 : 2.2; g.setLineDash(Sg.dash ? [3, 2] : []); g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx + 18, ly); g.stroke(); g.setLineDash([]); lx -= 12; }
+        }
+        g.restore(); return; }
       g.drawImage(c, x, y, r.width, r.height); });
     /* 2026-12-14: 빼는 판정 배지 · 순위 알약 자리를 당겨 메움(같은 줄에서 그 뒤에 오는 이름 · 태그를 왼쪽으로) — 그리는 위치만 옮김, 화면 DOM 은 그대로 */
     function shiftOf(x) { var nm = x.closest && x.closest(".nm"); if (!nm || x === nm) return 0; var xr = x.getBoundingClientRect(), gap = parseFloat(getComputedStyle(nm).columnGap) || 0, d = 0;

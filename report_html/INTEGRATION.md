@@ -663,3 +663,4 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
   `RK.dash.itemRowsNow(k)`(값이 이미 있으면 바로 행을 돌려줌, 없으면 null) 추가 — 화면 밖에서 카드를 그릴 때 반응 그림이 같은 틀에 들어가게 함. 기준 요소 · id 는 그대로(`#sg-go` 는 글자 · 동작만 바뀜).
   고침: 카드 판정 줄의 조건 칩이 13px 고정 폭이라 글자 · 띠가 칸 밖으로 넘치던 것(`.wcard .sgv .sg-cells i.xw` 폭 자동).
   창 그림의 오른쪽 열 차트(M - Item · Dist.)는 반응 그림 칸과 같은 테두리 · 바탕 · 안쪽 여백으로 그림 — `RK.dash.xl.card(k, w, S, cls)` 의 넷째 인자 `"boxed"`(카드에 붙는 class)일 때만이고, 화면 카드 · 그림 복사 · Excel 추출 그림은 이전 그대로.
+  같은 조건(`"boxed"`)에서 Dist. 칸 오른쪽 아래에 그룹 범례(선 견본 + 그룹 이름, 선 모양 · 색은 차트와 같은 `PlotStyle.GSTY`)를 그림.
