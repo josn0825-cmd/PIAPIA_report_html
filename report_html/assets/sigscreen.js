@@ -634,7 +634,47 @@
       o.mid = best; o.name = M.tiles && M.tiles[o.code] != null ? String(M.tiles[o.code]) : "T" + o.code; });
     return { W: W, H: H, x0: P.x0, y0: P.y0, N: N, has: has, tile: tile, T: T, list: list, px: px, py: py, ox: ox, oy: oy, hot: new Uint16Array(N), sig: new Float64Array(N), done: 0, tot: 0, ready: false };
   }
+  /* 안전 범위 중심(2026-12-16, sig.js design "xy" · xy.cf 가 있을 때): 후보 지점에서 조건을 바꿔 갈 때 제안 ITEM 의 반응 모형 예측 변화
+     |g(p) − g(후보)| 가 모두 T(선별 기준 중 가장 작은 값, σ) 안에 머무는 범위 = 안전 범위. 그 반경(타일 단계, 타일이 없는 칸은 경계)이 가장 큰 지점이 ★.
+     gB 수준에 맞추는 것이 아니라 '조건이 흔들려도 값이 덜 변하는 곳'. 센터 조건 차이(b0) · 방사 몫은 계수에서 이미 빠짐. 튀는 점은 참고 표시만 */
+  var SW_XY_TIE = .05;
+  function swXY(L) {
+    var F = S && S.design === "xy" && S.xy, cf = F && F.cf; L.xy = false;
+    if (!cf || F.ok === false || F.cc == null || !L.items || !L.items.length) return false;
+    var ct = L.T[F.cc], lv = level(L0), Tm = Math.min(num(lv.T.H), num(lv.T.V), num(lv.T.X)); if (!ct || !(Tm > 0)) return false;
+    var A = []; L.items.forEach(function (k) { var a = ["h1", "h2", "v1", "v2", "x"].map(function (f) { var v = num(cf[f] && cf[f][k]); return v === v ? v : 0; }); if (a.some(function (v) { return v !== 0; })) A.push(a); });
+    var nK = A.length, hmin = Infinity, hmax = -Infinity, vmin = Infinity, vmax = -Infinity, at = {};
+    function g(a, h, v) { return a[0] * h + a[1] * h * h + a[2] * v + a[3] * v * v + a[4] * h * v; }
+    L.list.forEach(function (o) { o.h = o.bx - ct.bx; o.v = ct.by - o.by; at[o.h + "," + o.v] = o; hmin = Math.min(hmin, o.h); hmax = Math.max(hmax, o.h); vmin = Math.min(vmin, o.v); vmax = Math.max(vmax, o.v); });
+    var P = [], E = [], SUB = SW_SUB, h, v, i, j, k;                 // 표본 점(타일 안 SUB × SUB) · 경계 점(타일이 없는 칸)
+    for (h = hmin - 1; h <= hmax + 1; h++) for (v = vmin - 1; v <= vmax + 1; v++) { var e = !at[h + "," + v];
+      for (i = 0; i < SUB; i++) for (j = 0; j < SUB; j++) { P.push(h + (i + .5) / SUB - .5, v + (j + .5) / SUB - .5); E.push(e ? 1 : 0); } }
+    var nP = E.length, G = new Float64Array(nP * nK);
+    for (var p = 0; p < nP; p++) if (!E[p]) for (k = 0; k < nK; k++) G[p * nK + k] = g(A[k], P[2 * p], P[2 * p + 1]);
+    var gc = new Float64Array(nK);
+    function margin(hh, vv) {                                     // 안전 반경(타일 단계)
+      for (k = 0; k < nK; k++) gc[k] = g(A[k], hh, vv); var m = Infinity;
+      for (var q = 0; q < nP; q++) { var dx = P[2 * q] - hh, dy = P[2 * q + 1] - vv, d = dx * dx + dy * dy; if (d >= m) continue;
+        var bad = !!E[q]; if (!bad) for (k = 0; k < nK; k++) if (Math.abs(G[q * nK + k] - gc[k]) > Tm) { bad = true; break; } if (bad) m = d; }
+      return Math.sqrt(m);
+    }
+    function flat(hh, vv) { var s = 0; for (k = 0; k < nK; k++) s += Math.abs(g(A[k], hh + .5, vv) - g(A[k], hh - .5, vv)) + Math.abs(g(A[k], hh, vv + .5) - g(A[k], hh, vv - .5)); return s; }   // 기울기 합(σ / 타일)
+    var bt = null, mx = 0;
+    L.list.forEach(function (o) { o.margin = margin(o.h, o.v); o.sig = flat(o.h, o.v); mx = Math.max(mx, o.margin);
+      var d0 = o.h * o.h + o.v * o.v; if (!bt || o.margin > bt.margin + 1e-9 || (Math.abs(o.margin - bt.margin) <= 1e-9 && (o.sig < bt.sig - 1e-9 || (Math.abs(o.sig - bt.sig) <= 1e-9 && d0 < bt.h * bt.h + bt.v * bt.v)))) bt = o; });
+    var pts = [], best = -1;                                      // 연속 ★: 마진 상위 타일 안을 SUB × SUB 로 나눠 안전 반경 최대인 점들의 무게중심(기울기 작은 점을 더 무겁게)
+    L.list.forEach(function (o) { if (o.margin < mx - 1) return; for (i = 0; i < SUB; i++) for (j = 0; j < SUB; j++) { var fh = o.h + (i + .5) / SUB - .5, fv = o.v + (j + .5) / SUB - .5, d = margin(fh, fv); pts.push(fh, fv, d, flat(fh, fv)); if (d > best) best = d; } });
+    var sh = 0, sv = 0, sw = 0;
+    for (k = 0; k < pts.length; k += 4) if (pts[k + 2] >= best - SW_XY_TIE) { var w = 1 / (1 + pts[k + 3] / Math.max(1, nK)); sh += pts[k] * w; sv += pts[k + 1] * w; sw += w; }
+    var bh = sw ? sh / sw : bt.h, bv = sw ? sv / sw : bt.v, st = at[Math.round(bh) + "," + Math.round(bv)];
+    if (st && Math.abs(st.margin - bt.margin) <= 1e-9) bt = st;   // ★ 이 든 타일이 최고 마진과 같으면 그 타일을 창으로
+    for (k = 0; k < nK; k++) gc[k] = g(A[k], bh, bv); L.xyBad = {};   // 지도 음영: ★ 기준으로 안전 범위 밖(T 넘게 변하는) 타일
+    L.list.forEach(function (o) { for (k = 0; k < nK; k++) if (Math.abs(g(A[k], o.h, o.v) - gc[k]) > Tm) { L.xyBad[o.code] = 1; break; } });
+    L.best = { x0: L.ox + bt.bx * L.px, y0: L.oy + bt.by * L.py, x: L.ox + (ct.bx + bh + .5) * L.px, y: L.oy + (ct.by - bv + .5) * L.py, margin: Math.max(0, best), tile: bt.code };
+    L.xy = true; L.xyT = Tm; L.xyK = nK; L.ctrIgn = 0; return true;
+  }
   function swScore() {                                         // 마진(위험까지 최소 거리) → 연속 최적점(2026-12-11: 타일 칸이 아니라 기하 위치) + 타일 마진(눈금자 색)
+    if (swXY(SWT)) return;
     var L = SWT, W = L.W, H = L.H, risk = [], c, x, y, k;
     for (y = -1; y <= H; y++) for (x = -1; x <= W; x++) { var inn = x >= 0 && y >= 0 && x < W && y < H; c = y * W + x;
       if (!inn || !L.has[c] || swRisky(L, c)) risk.push(x + .5, y + .5); }   // 엣지(지도 밖 · 슬롯 없음) + 이상 타점(센터는 여럿이 함께 튈 때만), 칸 중심(셀 단위)
@@ -663,7 +703,7 @@
     L.best = bw || (cb ? { x: cb.x, y: cb.y, margin: best } : null);   // 셀 단위(칸 왼쪽 위 = 정수)
   }
   function swGather(items, box) {                              // 제안 ITEM 의 튀는 슬롯 · σ 를 차례로 모음(묶음 읽기는 대시보드가 함)
-    var L = SWT; L.tot = items.length; var n = 0;
+    var L = SWT; L.tot = items.length; L.items = items; var n = 0;
     function next() {
       if (n >= items.length) { L.ready = true; swScore(); swDraw(box); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
       var k = items[n++];
@@ -708,13 +748,13 @@
     var ref = SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null, done = !!vals && L.ready && !!L.best, B = done ? L.best : null;
     var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
     for (var c = 0; c < L.N; c++) { if (!L.has[c]) continue; var t = L.tile[c], x = (c % L.W) * cw, y = ((c / L.W) | 0) * ch;
-      g.fillStyle = cSlot; g.globalAlpha = 1;
+      g.fillStyle = cSlot; g.globalAlpha = 1; if (L.xy && B && L.xyBad && L.xyBad[t]) { g.fillStyle = css("--muted") || "#999"; g.globalAlpha = .28; }   // 안전 범위 밖 타일
       if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
       g.fillRect(x + .5, y + .5, cw - 1, ch - 1); }
     g.globalAlpha = 1;
-    if (L.ready) { g.fillStyle = fg; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { var rk = swRisky(L, c), hx = (c % L.W + .5) * cw, hy = (((c / L.W) | 0) + .5) * ch, hr = Math.max(1.2, mn * .16); g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832);
+    if (L.ready) { g.fillStyle = fg; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { var rk = !L.xy && swRisky(L, c), hx = (c % L.W + .5) * cw, hy = (((c / L.W) | 0) + .5) * ch, hr = Math.max(1.2, mn * .16); g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832);
       if (rk) { g.globalAlpha = .35; g.fill(); } else { g.globalAlpha = .45; g.strokeStyle = fg; g.lineWidth = .8; g.stroke(); } } g.globalAlpha = 1; }   // 튀는 타점: 위험 = 옅은 점 · 센터 예외로 무시 = 빈 원
-    g.save(); g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .9; g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2 * SW_CTR_D, 0, 6.2832); g.stroke(); g.restore();   // 센터 예외 영역(점선)
+    if (!L.xy) { g.save(); g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .9; g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2 * SW_CTR_D, 0, 6.2832); g.stroke(); g.restore(); }   // 센터 예외 영역(점선) — 반응 모형일 때는 튀는 점을 위험으로 세지 않아 숨김
     g.strokeStyle = fg; g.globalAlpha = .6; g.lineWidth = Math.max(1, cs * .12); g.beginPath();   // 타일 구분선: 이웃 슬롯의 타일이 다르거나 슬롯이 없으면 그 변
     for (c = 0; c < L.N; c++) { if (!L.has[c]) continue; var cx = c % L.W, cy = (c / L.W) | 0, tt = L.tile[c];
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nx = cx + d[0], ny = cy + d[1], nc = ny * L.W + nx, out = nx < 0 || ny < 0 || nx >= L.W || ny >= L.H || !L.has[nc];
@@ -744,7 +784,7 @@
     var fb = swBlk(L, B.x, B.y), bv = swVals(fb), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
     var dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
     rc.appendChild(el("span", "v", "EEE " + swF(bv.E, dE) + " · FFF " + swF(bv.F, dF)));
-    rc.title = "이상 타점 · 엣지에서 가장 먼 지점 · slot " + swF(L.x0 + B.x - .5, 1) + ", " + swF(L.y0 + B.y - .5, 1) + " · 기준에서 " + swMove(bv.nx, "→", "←") + " " + swMove(bv.ny, "↑", "↓") + " 타일";
+    rc.title = (L.xy ? "안전 범위(제안 ITEM " + L.xyK + "개의 예측 변화가 모두 " + swF(L.xyT, 2) + "σ 안)가 가장 넓은 지점 · 반경 " + swF(B.margin, 2) + " 타일 · 회색 = 이 지점 기준 범위 밖 타일 · 점 = 참고용 튀는 슬롯" : "이상 타점 · 엣지에서 가장 먼 지점") + " · slot " + swF(L.x0 + B.x - .5, 1) + ", " + swF(L.y0 + B.y - .5, 1) + " · 기준에서 " + swMove(bv.nx, "→", "←") + " " + swMove(bv.ny, "↑", "↓") + " 타일";
     res.appendChild(rc);
     res.appendChild(swRuler("EEE", L, fb.fx, ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE - 1, bv.E, dE));
     res.appendChild(swRuler("FFF", L, fb.fy, ref, function (o) { return o.by; }, function (k) { return swVals({ bx: ref.bx, by: k }).F; }, dF - 1, bv.F, dF));
@@ -784,7 +824,7 @@
     c.appendChild(bx); if (ok && m.caption) c.appendChild(el("div", "sg-scap", m.caption)); return c;
   }
   function sweetCard(items) {
-    var c = sumCard("sg-sweet", "Sweet Tile 제안", "SenPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, 이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다");
+    var c = sumCard("sg-sweet", "Sweet Tile 제안", "SenPIA 제안 ITEM " + fmtN(items.length) + "개를 종합해, " + (isXY() && S.xy && S.xy.cf ? "가로 · 세로 조건이 흔들려도 값이 가장 덜 변하는(안전 범위가 가장 넓은) 위치를 찾습니다" : "이상 타점과 엣지에서 가장 멀리 떨어진 가장 안정적인 위치를 찾습니다"));
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
     mw.appendChild(cv);
@@ -798,7 +838,7 @@
     cv.addEventListener("click", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch);
       if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; SWQ.auto = false; swSave(); swDraw(c); });
     cv.addEventListener("mousemove", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
-      cv.title = o ? "타일 " + o.name + " · slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯" : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
+      cv.title = o ? "타일 " + o.name + " · slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? (SWT.xy ? " · 안전 반경 " + Math.round(o.margin * 100) / 100 + " 타일" : " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯") : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
     var started = false;
     function start() { if (started) return; started = true;
       a1Rows(items.length ? items[0] : 0).then(function (R) { SWT = swLayout(R); if (SWQ.ref >= 0 && !SWT.T[SWQ.ref]) SWQ.ref = -1;

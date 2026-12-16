@@ -253,6 +253,9 @@ class Tiles:
         return out, nn
 
 
+CF_KEYS = ("h1", "h2", "v1", "v2", "x")     # sig.js xy.cf: Sweet Tile 반응 계수(σ 단위) — g(h, v) = h1·h + h2·h² + v1·v + v2·v² + x·h·v
+
+
 def xy_fit(TL, Y, n):
     """타일 값 Y(NM, NT, 없는 타일 NaN) 를 가로 · 세로 인자 반응 모형에 맞춘다: Y = b0 + bH·h + bV·v + bHH·h² + bVV·v² + bHV·h·v + 잔차.
     가중치 = 타일 슬롯 수(n) · Huber 강건 반복(튀는 타일은 덜 믿음). → 계수 b(NM, 6) · 공분산 C(NM, 6, 6) · 잔차 r · Huber 가중치 h ·
@@ -293,7 +296,7 @@ def xy_effects(TL, fit, sg):
         end = len(st) - 1; mono = ((a1 == 0) | (a1 == end)) & ((a2 == 0) | (a2 == end))
         sh = np.where(mono, np.where(g[:, -1] >= g[:, 0], 1, 2), np.where((a1 != 0) & (a1 != end), 3, 4))   # 1 증가 · 2 감소 · 3 가운데 높음 · 4 가운데 낮음
         out["e_" + c] = (g.max(1) - g.min(1)) / sg * np.where((sh == 1) | (sh == 3), 1, -1)
-        out["u_" + c] = np.sqrt(np.maximum(var, 0)) / sg; out["sh_" + c] = sh
+        out["u_" + c] = np.sqrt(np.maximum(var, 0)) / sg; out["sh_" + c] = sh; out["k_" + c] = b2                       # 방사 몫을 뺀 2차 계수(Sweet Tile 반응 계수용)
         out["vx_" + c] = np.where(mono | (b2 == 0), np.nan, -b[:, i1] / np.where(b2 == 0, 1, 2 * b2))        # 꼭짓점 위치(단계)
         out["g_" + c] = b[:, i1][:, None] * (TL.h if c == "H" else TL.v)[None, :] + b2[:, None] * (TL.h if c == "H" else TL.v)[None, :] ** 2
     span = TL.xhi - TL.xlo
@@ -338,6 +341,7 @@ def analyze(V, gs, ia, ib, sx, sy, TL):
         if TL is None or not TL.ok:
             for c in COMP:
                 R["e_" + c] = zero; R["u_" + c] = zero; R["p_" + c] = zero; R["rep_" + c] = np.ones(NM); R["sh_" + c] = zero; R["vx_" + c] = np.full(NM, np.nan)
+            R["cf"] = np.zeros((NM, 5))
             R.update(okfit=np.zeros(NM, bool), dL=medA - medB, iso=zero, tdn=zero, rho=zero, r2=zero, b0=zero, rad=zero, tsd=zero)
             return R
         # ---- 타일 안에서 혼자 튄 슬롯(연속값 ITEM): 차이의 타일 중앙값에서 K_EXT·σ 넘게 벗어났는데 3×3 반쪽 이웃이 모두 끊김
@@ -360,6 +364,8 @@ def analyze(V, gs, ia, ib, sx, sy, TL):
         for c in ("H", "V"):
             R["sh_" + c] = eff["sh_" + c]; R["vx_" + c] = eff["vx_" + c]
         R["sh_X"] = np.where(b[:, 5] >= 0, 1, 2); R["vx_X"] = np.full(NM, np.nan)
+        # Sweet Tile 반응 계수(σ 단위): g(h, v) = h1·h + h2·h² + v1·v + v2·v² + x·h·v. 센터 조건 차이(b0) · 방사 몫은 빼고, 재현성 배수를 곱함
+        R["cf"] = np.nan_to_num(np.stack([b[:, 1] * repH, eff["k_H"] * repH, b[:, 2] * repV, eff["k_V"] * repV, b[:, 5]], 1) / sg[:, None] * fit["ok"][:, None])
         R.update(okfit=fit["ok"], dL=b[:, 0], b0=b[:, 0] / sg, rad=np.nan_to_num(eff["rad"]), rho=fit["rho"], r2=fit["r2"],
                  tdn=((fit["h"] < .5) & fit["has"]).sum(1), tsd=fit["s"] / sg)
     return R
@@ -450,13 +456,14 @@ def sig1(M, R, keys, levels, factor, pairs, window, TL):
                dL=col(R["dL"], 5), psup=col(R["psup"], 3), cA=[0] * len(keys), cB=[0] * len(keys),
                ptype=R["ptype"].astype(int).tolist(), psign=np.nan_to_num(R["psign"]).astype(int).tolist())
     # 가로 · 세로 인자 실험 정보: 센터 타일 · 설계 범위(단계) · 지표별 모양(1 증가 · 2 감소 · 3 가운데 높음 · 4 가운데 낮음, h 는 오른쪽 + · v 는 위쪽 +) ·
-    # 꼭짓점 위치(단계, 모양 3 · 4 일 때) · 재현성 배수 · 가짜 효과(σ)
+    # 꼭짓점 위치(단계, 모양 3 · 4 일 때) · 재현성 배수 · 가짜 효과(σ) · cc = 센터 타일 번호 · cf = Sweet Tile 반응 계수
     tiles = M.get("tiles") or []
     if TL is not None and TL.NT:
         cname = tiles[TL.center] if TL.center < len(tiles) else str(TL.center)
         out["xy"] = dict(center=str(cname), tiles=int(TL.NT), ok=bool(TL.ok), h=[int(TL.hlo), int(TL.hhi)], v=[int(TL.vlo), int(TL.vhi)],
                           sh={c: R["sh_" + c].astype(int).tolist() for c in COMP}, vx={c: col(R["vx_" + c], 3) for c in ("H", "V")},
-                          rep={c: col(R["rep_" + c], 3) for c in ("H", "V")}, pb={c: col(R["p_" + c], 3) for c in COMP})
+                          rep={c: col(R["rep_" + c], 3) for c in ("H", "V")}, pb={c: col(R["p_" + c], 3) for c in COMP},
+                          cc=int(TL.center), cf={f: col(R["cf"][:, j], 4) for j, f in enumerate(CF_KEYS)})
     else:
         out["xy"] = dict(ok=False, tiles=0)
     # 판정 품질 진단: iso = 타일 안에서 혼자 튀어 뺀 슬롯 짝 수 · tdn = 회귀에서 덜 믿은(튀는) 타일 수 · sfl = σ 하한 적용(1) · few = 값 수준 KLEV 개 이하(1) ·
