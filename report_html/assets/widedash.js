@@ -1742,7 +1742,7 @@
     $$('.gridsel[data-grid="b"] select').forEach(function (s) { s.addEventListener("change", function () { views.each(function (W) { W.B.clear(); W.B.layout(); }); }); });
     if (SIG) {                                                // 선별 결과: diff rank 자리 = 유의차 큰 순(값 drank 그대로)
       var od = $('#dsort option[value="drank"]'); if (od) od.textContent = "유의차 큰 순";
-      $("#dsort-auto").textContent = "간략: 유의차 순 자동";
+      $("#dsort-auto").textContent = "간략: 유의차 큰 순 자동";
     }
     this.simplify();
   }
@@ -1790,12 +1790,12 @@
       self.sync(); });
     this.sync();
   }
-  OptsDock.SORTS = function () { return (ONEP ? [["pm", "이름순"]] : [["pm", "partition → metric"], ["mp", "metric → partition"]]).concat([["drank", "차이 큰 순"]]); };
+  OptsDock.SORTS = function () { return (ONEP ? [["pm", "이름순"]] : [["pm", "partition → metric"], ["mp", "metric → partition"]]).concat([["drank", SIG ? "유의차 큰 순" : "차이 큰 순"]]); };
   OptsDock.setQuery = function (v, store) { if (store.data.q === v) return; var dq = $("#dq"); if (dq && dq.value !== v) dq.value = v; store.set({ q: v }); };
   OptsDock.prototype.sync = function () { var d = this.deps.store.data, br = d.amode === "brief", fac = FAC.length ? FAC[0].name : "";
     for (var i = 0; i < FAC.length; i++) if (FAC[i].name === d.fac) fac = d.fac;
     if (this.q !== document.activeElement && this.q.value !== (d.q || "")) this.q.value = d.q || "";
-    this.sort.value = d.sort; this.sort.disabled = br; this.sort.title = br ? "묶음 보기: 차이 큰 순 자동" : "카드 정렬";
+    this.sort.value = d.sort; this.sort.disabled = br; this.sort.title = br ? "묶음 보기: " + (SIG ? "유의차" : "차이") + " 큰 순 자동" : "카드 정렬";
     if (this.part) this.part.value = d.part;
     $$(".oseg", this.b).forEach(function (s) { s.hidden = s.dataset.tab !== d.tab; });
     var fs = this.b.querySelector(".ofac select"); if (fs) fs.value = fac;
@@ -2226,7 +2226,7 @@
         : V.spec.only === "pass" ? "제안 ITEM 이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상"
         : "볼 것(CHECK ITEM, 또는 제안인데 PASS 가 아닌 ITEM)이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상") + '">정상 접기</button>' +
       '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff Map이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
-      '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
+      '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 큰 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
       '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
       '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · Map = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
         : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
