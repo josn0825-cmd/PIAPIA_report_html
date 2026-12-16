@@ -788,3 +788,5 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-xl .sg-xl-btn:disabled { opacity: .55; cursor: default; }
 .sg-xl .sg-xl-btn.sg-xl-where { margin-right: auto; padding: 5px 8px; display: inline-flex; align-items: center; }
 .sg-xl .sg-xl-btn.sg-xl-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+/* 센터형 칩(2026-12-16): 판정과 별개인 위치 표시 — 강조색 대신 중립 회색 */
+.sg-ctr { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; line-height: 14px; color: var(--muted); border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent); vertical-align: 1px; white-space: nowrap; }

@@ -264,14 +264,28 @@
     n: NM, keys: KEYS, comp: COMP, cn: CN, L0: L0, ids: LVIDS, lv: LV, level: level, VI: VI, times: times,
     why: whyText, badgeText: badgeText, lineEl: lineEl, cells: cells, lineText: lineText, says: says, meters: meters, panelEl: panelEl,
     dsmooth: dsmooth, dbin: dbin, dwin: DWIN,                  // 차이 맵(분석 시트 B DIFF 맵도 이것으로 그림)
+    center: function (i) { return ctrTag(i); },               // 분석 시트 카드 판정 줄: 센터형 칩(2026-12-16)
     star: star, must: function (i) { return !!(MUST && MUST[i]); }, rec: function (i) { return !!level(L0).rec[i]; }   // 분석 시트 카드: ★ = SenPIA 추천 · 필수 여부
   };
 
   /* ================= 시트 상태 ================= */
   var J = null, SHOWN = [];
-  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, keep: false, sc: "must", rf: "todo" };   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
+  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, keep: false, sc: "must", rf: "todo", ctr: "" };   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
   var ready = false, tip = null, pend = false;
   function isRec(i) { return !!J.rec[i]; }
+  /* 센터형(2026-12-16): 튀는 슬롯(Map 의 ● 표시와 같은 기준) 2개 이상 중 절반 이상이 센터 원(지름 = 원판 지름 × SW_CTR_D) 안인 ITEM.
+     판정(유의차)은 그대로 — 표시 · 목록 거르기 · 순서만. 계산은 ITEM 의 값을 읽을 때(Sweet Tile 모으기 · 오른쪽 패널) 함께 해 둠 */
+  var CTR = {}, CTRG = null, CTR_MIN = 2, CTR_FRAC = .5;
+  function ctrGeo(R) { if (CTRG) return CTRG; var P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, N = W * H, has = new Uint8Array(N);
+    for (var r = 0; r < R.sx.length; r++) has[(R.sy[r] - P.y0) * W + (R.sx[r] - P.x0)] = 1;
+    var G = { W: W, H: H, N: N, has: has }; G.circ = swCirc(G); return (CTRG = G); }
+  function ctrNote(i, R, Q) {                                   // a1Calc 결과(Q.mark)로 센터형 여부를 적어 둠 → 바뀌면 true
+    var G = ctrGeo(R), ci = G.circ, n = 0, c0 = 0;
+    for (var c = 0; c < G.N; c++) if (Q.mark[c]) { n++; var dx = (c % G.W + .5 - ci.cx) / ci.ax, dy = (((c / G.W) | 0) + .5 - ci.cy) / ci.ay; if (Math.sqrt(dx * dx + dy * dy) <= SW_CTR_D * ci.ru) c0++; }
+    var o = CTR[i], v = { n: n, c: c0, on: n >= CTR_MIN && c0 / n >= CTR_FRAC }; CTR[i] = v; return !o || o.on !== v.on; }
+  function isCtr(i) { return !!(CTR[i] && CTR[i].on); }
+  function ctrTag(i) { if (!isCtr(i)) return null; var o = CTR[i], t = el("b", "sg-ctr", "센터");
+    t.title = "센터형 — 튀는 슬롯 " + o.n + "개 중 " + o.c + "개가 센터 원(원판 지름의 " + Math.round(SW_CTR_D * 100) + "%) 안 · 판정은 그대로, Sweet Tile 은 센터 특이 타점을 덜 봄"; return t; }
   function mustTag(i, L) {                                      // "T" = 필수 검토 ITEM 이라 갈래 안에서 먼저 뽑힌 제안(2026-12-11)
     if (!MUST || !MUST[i] || !(L || level(L0)).rec[i]) return null;
     var t = el("b", "sg-mt", "T"); t.title = "SenPIA 제안 · T ITEM — 갈래 안에서 유의차 순서보다 먼저 뽑음"; return t;
@@ -548,7 +562,7 @@
   var SW_CTR_D = .2, SW_CTR_Q = .25;
   function swCtr(L, c) { var ci = L.circ || (L.circ = swCirc(L)), dx = (c % L.W + .5 - ci.cx) / ci.ax, dy = (((c / L.W) | 0) + .5 - ci.cy) / ci.ay; return Math.sqrt(dx * dx + dy * dy) <= SW_CTR_D * ci.ru; }
   function swHotMin(L) { return Math.max(2, Math.ceil(SW_CTR_Q * Math.max(1, L.tot || 0))); }
-  RK.sweetState = function () { return { L: SWT, score: swScore, ctr: function (c) { return swCtr(SWT, c); } }; };   // 점검용(콘솔 · 자동 시험) — 화면 동작과 무관
+  RK.sweetState = function () { return { L: SWT, score: swScore, ctr: function (c) { return swCtr(SWT, c); }, CTR: CTR }; };   // 점검용(콘솔 · 자동 시험) — 화면 동작과 무관
   function swRisky(L, c) { return L.hot[c] > 0 && (!swCtr(L, c) || L.hot[c] >= swHotMin(L)); }   // 위험으로 보는 튀는 슬롯   // 지도 최대 폭(px) · 최적점 칸 나눔 수 · 같은 높이로 볼 거리 차(슬롯)
   function swLoad() { try { return JSON.parse(localStorage.getItem(SWKEY) || "{}") || {}; } catch (e) { return {}; } }
   function swSave() { try { localStorage.setItem(SWKEY, JSON.stringify(SWQ)); } catch (e) { } }
@@ -598,9 +612,9 @@
   function swGather(items, box) {                              // 제안 ITEM 의 튀는 슬롯 · σ 를 차례로 모음(묶음 읽기는 대시보드가 함)
     var L = SWT; L.tot = items.length; var n = 0;
     function next() {
-      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); return; }
+      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
       var k = items[n++];
-      a1Rows(k).then(function (R) { var Q = a1Calc(k, R); for (var c = 0; c < L.N; c++) { if (Q.mark[c]) L.hot[c]++; var z = Q.Z[c]; if (z === z) L.sig[c] += Math.abs(z); } })
+      a1Rows(k).then(function (R) { var Q = a1Calc(k, R); ctrNote(k, R, Q); for (var c = 0; c < L.N; c++) { if (Q.mark[c]) L.hot[c]++; var z = Q.Z[c]; if (z === z) L.sig[c] += Math.abs(z); } })
         .catch(function (e) { if (window.console) console.warn("[sweet] " + KEYS[k], e); })
         .then(function () { L.done = n; if (n % 4 === 0 || n === items.length) swDraw(box); setTimeout(next, 0); });
     }
@@ -1171,7 +1185,7 @@
     var v = J.vd[i], r = el("div", "sg-row"); r.setAttribute("role", "option"); r.dataset.i = i; r.setAttribute("aria-selected", String(i === st.sel));
     var why = whyText(i, J), dot = el("span", "sg-dot"); dot.style.setProperty("--mc", "var(" + VI[v].v + ")"); dot.title = VI[v].lab; r.appendChild(dot);
     r.title = KEYS[i] + " — " + VI[v].lab + (why ? " · " + why : ""); r.setAttribute("aria-label", r.title);
-    var nm = el("div", "nm", KEYS[i]), mt = mustTag(i, J); if (mt) nm.appendChild(mt); r.appendChild(nm);
+    var nm = el("div", "nm", KEYS[i]), mt = mustTag(i, J), ct = ctrTag(i); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct); r.appendChild(nm);
     r.appendChild(cells(i, J));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[i], 1) : "")); r.appendChild(mx);
     var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i), i)); r.appendChild(sc);
@@ -1185,16 +1199,18 @@
   }
   function drawList() {
     var host = $("#sg-list"); host.textContent = ""; SHOWN = []; foldState(0);
-    var ids = []; for (var i = 0; i < NM; i++) if (match(i)) ids.push(i);
-    var bySize = function (a, b) { return J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); };
-    var byName = function (a, b) { return KEYS[a] < KEYS[b] ? -1 : KEYS[a] > KEYS[b] ? 1 : 0; };
-    var grouped = st.vf === "rec" && !st.q, cf = st.cf ? " · " + CN[st.cf] : "";
+    var ids = [], nCtr = 0; for (var i = 0; i < NM; i++) if (match(i)) { if (isCtr(i)) { nCtr++; if (st.ctr === "hide") continue; } ids.push(i); }
+    var back = st.ctr === "back", cb = function (a, b) { return back ? (isCtr(a) ? 1 : 0) - (isCtr(b) ? 1 : 0) : 0; };   // 센터형 뒤로(2026-12-16)
+    var bySize = function (a, b) { return cb(a, b) || J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); };
+    var byName = function (a, b) { return cb(a, b) || (KEYS[a] < KEYS[b] ? -1 : KEYS[a] > KEYS[b] ? 1 : 0); };
+    var grouped = st.vf === "rec" && !st.q, cf = (st.cf ? " · " + CN[st.cf] : "") + (nCtr ? " · 센터형 " + nCtr + (st.ctr === "hide" ? " 뺌" : st.ctr === "back" ? " 뒤로" : "") : "");
     $("#sg-list-title").textContent = st.q ? "검색 결과" : st.vf === "rec" ? "제안 목록" : st.vf === "all" ? "전체 ITEM" : VI[+st.vf].lab;
     if (!ids.length) { host.appendChild(el("div", "sg-empty", "해당 ITEM 없음")); $("#sg-list-sub").textContent = cf.slice(3); return; }
     if (grouped) {
       var fam = {}; ids.forEach(function (i) { var f = FAMI[i]; (fam[f] = fam[f] || []).push(i); });
       var names = Object.keys(fam).map(Number); names.forEach(function (f) { fam[f].sort(bySize); });
-      names.sort(st.sort === "size" ? function (a, b) { return J.best[fam[b][0]] - J.best[fam[a][0]] || (FAMN[a] < FAMN[b] ? -1 : 1); } : function (a, b) { return FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0; });
+      var allC = function (f) { return back && fam[f].every(isCtr) ? 1 : 0; };   // 센터형 뒤로: 모두 센터형인 갈래는 뒤로
+      names.sort(st.sort === "size" ? function (a, b) { return allC(a) - allC(b) || J.best[fam[b][0]] - J.best[fam[a][0]] || (FAMN[a] < FAMN[b] ? -1 : 1); } : function (a, b) { return allC(a) - allC(b) || (FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0); });
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + names.length + cf;
       var nOpen = 0;
       names.forEach(function (f) {
@@ -1365,6 +1381,7 @@
     a1Rows(i).then(function (R) {
       if (my !== a1seq) return;
       A1 = a1Calc(i, R); box.classList.remove("wait"); a1Msg(""); a1Draw();
+      if (ctrNote(i, R, A1)) { var rw = $('#sg-list .sg-row[data-i="' + i + '"] .nm'); if (rw && !$(".sg-ctr", rw) && isCtr(i)) rw.appendChild(ctrTag(i)); }
     }).catch(function (e) {
       if (my !== a1seq) return;
       box.classList.remove("wait"); box.classList.add("err");   // 이전 ITEM 의 그림이 남지 않게 숨기고 오류 문장만
@@ -1503,12 +1520,12 @@
   }
   function changed() { J = level(st.lv); refresh(); save(); }
   function save() {
-    try { localStorage.setItem(SKEY, JSON.stringify({ lv: st.lv, vf: st.vf, cf: st.cf, q: st.q, sort: st.sort, sel: st.sel >= 0 ? KEYS[st.sel] : "", sc: st.sc, rf: st.rf })); } catch (e) { }
+    try { localStorage.setItem(SKEY, JSON.stringify({ lv: st.lv, vf: st.vf, cf: st.cf, q: st.q, sort: st.sort, sel: st.sel >= 0 ? KEYS[st.sel] : "", sc: st.sc, rf: st.rf, ctr: st.ctr })); } catch (e) { }
   }
   function restore() {
     var o = {}; try { o = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { }
     st.lv = L0;                                                 // 선별 기준 = 데이터의 기본 단계 하나(화면에서 고르지 않음 — 2026-12-09)
-    st.vf = VF.indexOf(o.vf) >= 0 ? o.vf : "rec";
+    st.vf = VF.indexOf(o.vf) >= 0 ? o.vf : "rec"; st.ctr = o.ctr === "back" || o.ctr === "hide" ? o.ctr : "";
     st.cf = o.cf && HAS.call(CI, o.cf) ? o.cf : "";
     st.q = typeof o.q === "string" ? o.q.slice(0, 200).toLowerCase() : "";
     st.sort = o.sort === "name" ? "name" : "size";
@@ -1593,6 +1610,11 @@
       [["", "사유 전체"]].concat(COMP.map(function (c) { return [c, c + " " + CN[c]]; })).forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; sl.appendChild(op); });
       sl.addEventListener("change", function () { st.cf = sl.value; changed(); });
       var w = el("label", "sg-fl sg-fc"); w.appendChild(ico("sieve")); w.appendChild(sl); fr.insertBefore(w, q0);
+      var cs = el("select", "sg-csel"); cs.id = "sg-f-ctr"; cs.setAttribute("aria-label", "센터형 ITEM 보기 방식");   // 센터형(2026-12-16): 판정은 그대로, 보는 순서만
+      cs.title = "센터형 = 튀는 슬롯의 절반 이상이 센터 원(원판 지름의 " + Math.round(SW_CTR_D * 100) + "%) 안인 ITEM — 판정은 그대로";
+      [["", "센터형 보기"], ["back", "센터형 뒤로"], ["hide", "센터형 빼기"]].forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; cs.appendChild(op); });
+      cs.value = st.ctr || ""; cs.addEventListener("change", function () { st.ctr = cs.value; changed(); });
+      var w2 = el("label", "sg-fl sg-fc"); w2.appendChild(cs); fr.insertBefore(w2, q0);
     })();
     seg($("#sg-f-c"), [["", "전체"]].concat(COMP.map(function (c) { return [c, CN[c], CDESC[c]]; })), function () { return st.cf; }, function (v) { st.cf = v; });
     seg($("#sg-f-sort"), [["size", "크기순"], ["name", "이름순"]], function () { return st.sort; }, function (v) { st.sort = v; });
