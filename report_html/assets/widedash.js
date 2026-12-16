@@ -1442,7 +1442,19 @@
     g.translate(PAD, PAD); rrect(g, 0, 0, R.width, R.height, RAD);
     g.save(); g.shadowColor = "rgba(0,0,0,.10)"; g.shadowBlur = 10; g.shadowOffsetY = 3; g.fillStyle = theme.css("--card"); g.fill(); g.restore();
     g.save(); rrect(g, 0, 0, R.width, R.height, RAD); g.clip();   // 카드 내용은 둥근 모서리 안
-    cvs.forEach(function (c) { var r = c.getBoundingClientRect(); g.drawImage(c, r.left - R.left, r.top - R.top, r.width, r.height); });
+    /* 2026-12-17: 카드에 boxed 가 붙어 있으면(자세히 보기) 오른쪽 열 차트(M - Item · Dist.)도 반응 그림 칸과 같은 테두리 · 바탕 · 안쪽 여백으로. 그 외 카드는 이전 그대로 */
+    var boxed = el.classList.contains("boxed"), bxp = boxed && el.querySelector(".sgx .p"), bxs = bxp ? getComputedStyle(bxp) : null, BXIN = 6;
+    cvs.forEach(function (c) { var r = c.getBoundingClientRect(), x = r.left - R.left, y = r.top - R.top;
+      if (boxed && c.closest(".pcol")) { var rr = (bxs && parseFloat(bxs.borderTopLeftRadius)) || 8, bg = bxs ? bxs.backgroundColor : "", ln = bxs && parseFloat(bxs.borderTopWidth) > 0 ? bxs.borderTopColor : theme.css("--line");
+        g.save(); rrect(g, x + .5, y + .5, r.width - 1, r.height - 1, rr); if (bg && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(bg)) { g.fillStyle = bg; g.fill(); }
+        g.strokeStyle = ln; g.lineWidth = 1; g.stroke(); g.clip(); g.drawImage(c, x + BXIN, y + BXIN, r.width - 2 * BXIN, r.height - 2 * BXIN);
+        if (c.dataset.kind === "ec") {   // Dist. 오른쪽 아래 그룹 범례(선 견본 + 이름) — 곡선이 왼쪽 아래 → 오른쪽 위라 비는 자리
+          var lx = x + r.width - 12, ly = y + r.height - 13; g.font = "600 10.5px " + getComputedStyle(el).fontFamily; g.textBaseline = "middle"; g.textAlign = "left";
+          for (var gi = Math.min(GR.length, PlotStyle.GSTY.length) - 1; gi >= 0; gi--) { var Sg = PlotStyle.GSTY[gi]; lx -= g.measureText(GR[gi]).width; g.fillStyle = theme.css("--muted"); g.fillText(GR[gi], lx, ly);
+            lx -= 23; g.strokeStyle = theme.css(Sg.col); g.lineWidth = Sg.dash ? 1.6 : 2.2; g.setLineDash(Sg.dash ? [3, 2] : []); g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx + 18, ly); g.stroke(); g.setLineDash([]); lx -= 12; }
+        }
+        g.restore(); return; }
+      g.drawImage(c, x, y, r.width, r.height); });
     /* 2026-12-14: 빼는 판정 배지 · 순위 알약 자리를 당겨 메움(같은 줄에서 그 뒤에 오는 이름 · 태그를 왼쪽으로) — 그리는 위치만 옮김, 화면 DOM 은 그대로 */
     function shiftOf(x) { var nm = x.closest && x.closest(".nm"); if (!nm || x === nm) return 0; var xr = x.getBoundingClientRect(), gap = parseFloat(getComputedStyle(nm).columnGap) || 0, d = 0;
       $$(".rank, .badge", nm).forEach(function (h) { var hr = h.getBoundingClientRect(); if (hr.width && hr.right <= xr.left + 1 && Math.abs(hr.top + hr.height / 2 - (xr.top + xr.height / 2)) < hr.height) d += hr.width + gap; });
@@ -2716,6 +2728,11 @@
       theme.sync();
       data.loadFrame().then(function () { list.forEach(function (V) { if (V) { V.mount(); views.reveal(V); V.A.layout(); V.B.layout(); } }); });
     }
+    function rowsOf(k, v) {                                      // ITEM 하나의 행 값(선별 화면 Map · 반응 곡선용)
+      var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
+      var u = null; if (data.usM) { var uq = data.usQ(k), O = data.usO; u = new Float64Array(v.length).fill(NaN); if (uq) for (var j = 0; j < O.length; j++) if (uq[j] !== NULL16) u[O[j]] = deq(uq[j], k); }
+      return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR, out: data.usM || null, u: u };   // out = 판정 영역 밖 행(값은 y 에서 NaN) · u = 그 행의 원래 값(흐리게 그리기용)
+    }
     RK.dash = {
       hasView: function (p) { return !!views.get(p); }, mount: mount, setView: function (p) { if (views.get(p)) views.cur = views.get(p); }, pre: function () { return views.cur.pre; },
       gridSub: function () { return views.cur.gridSub(); }, optsActive: function () { return !!(dstate.q || dstate.part || dstate.sort !== "pm" || frameIndex.facIdx() !== 0 || dstate.scale !== "clamp" || dstate.mode !== "raw" || !dstate.dmap || !dstate.dplot); },
@@ -2735,10 +2752,10 @@
         load: function (ks) {                                     // ITEM 들의 값 묶음을 모두 받아 둠 → Promise
           return data.loadFrame().then(function () { var ps = []; ks.forEach(function (k) { if (!data.metric(k)) { var pr = data.pend[bundleOf(k)]; if (pr && ps.indexOf(pr) < 0) ps.push(pr); } }); return Promise.all(ps); });
         },
-        card: function (k, w, S) {                                // A 서머리 카드 그림(액자 포함) → 캔버스. w = 카드 CSS 폭
+        card: function (k, w, S, cls) {                           // A 서머리 카드 그림(액자 포함) → 캔버스. w = 카드 CSS 폭 · cls = 카드에 덧붙일 class(선택, "boxed" = 오른쪽 열 차트 테두리)
           var W = w || 460, H = ACardGeom.height(W), host = document.createElement("div");
           host.style.cssText = "position:fixed;left:-30000px;top:0;width:" + W + "px;height:" + H + "px;overflow:hidden;pointer-events:none";
-          var el = document.createElement("article"); el.className = "wcard wa"; el.dataset.pane = "a"; el.dataset.code = k * NP; el.style.cssText = "top:0;left:0;width:" + W + "px;height:" + H + "px";
+          var el = document.createElement("article"); el.className = "wcard wa" + (cls ? " " + cls : ""); el.dataset.pane = "a"; el.dataset.code = k * NP; el.style.cssText = "top:0;left:0;width:" + W + "px;height:" + H + "px";
           host.appendChild(el); document.body.appendChild(host);
           try { cardFill.fill(el); return downloader.compose(el, S || 2); } finally { host.remove(); }
         },
@@ -2801,12 +2818,9 @@
           var v = data.metric(k); if (v) return v;
           var pr = data.pend[bundleOf(k)]; if (!pr) throw new Error("값 묶음을 읽지 못했습니다");
           return pr.then(function () { var w = data.metric(k); if (!w) throw new Error("값 묶음을 읽지 못했습니다"); return w; });
-        }).then(function (v) {
-          var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
-          var u = null; if (data.usM) { var uq = data.usQ(k), O = data.usO; u = new Float64Array(v.length).fill(NaN); if (uq) for (var j = 0; j < O.length; j++) if (uq[j] !== NULL16) u[O[j]] = deq(uq[j], k); }
-          return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR, out: data.usM || null, u: u };   // out = 판정 영역 밖 행(값은 y 에서 NaN) · u = 그 행의 원래 값(흐리게 그리기용)
-        });
+        }).then(function (v) { return rowsOf(k, v); });
       },
+      itemRowsNow: function (k) { if (!data.F || !data.bun[bundleOf(k)]) return null; var v = data.metric(k); return v ? rowsOf(k, v) : null; },   // 이미 받아 둔 값이면 바로(카드 그림을 한 번에 그릴 때 — 자세히 보기 · 그림 복사), 아니면 null
       test: {                                                                             // 테스트용 조회(계산 없음 — 정답 대조가 독립이 되도록 원값 · 결과만 읽음)
         rows: function (k) { var v = data.metric(k), F = data.F, ex = excl.mask(k), o = { v: [], p: [], g: [], t: [], ex: [] };
           for (var r = 0; r < M.rows; r++) { o.v.push(v[r] === NULL16 ? null : deq(v[r], k)); o.p.push(F.p[r]); o.g.push(F.g[r]); o.t.push(HAS_T && F.t[r] !== NULL16 ? F.t[r] : null); o.ex.push(!!ex[r]); }
