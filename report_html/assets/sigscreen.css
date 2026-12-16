@@ -1029,3 +1029,37 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-xyc .lg .bd, .sg-xyd .lg .bd { opacity: .75; }
 .sg-xyc .lg .l, .sg-xyd .lg .l { stroke-width: 2; stroke-linecap: round; fill: none; }
 .sg-xyc .lg span, .sg-xyd .lg span { overflow: hidden; text-overflow: ellipsis; }
+
+/* 자세히 보기(2026-12-17) */
+.sg-dt { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 16px; background: rgba(20, 18, 16, .5); outline: none; }
+.sg-dt .bx { display: flex; flex-direction: column; max-width: 96vw; max-height: 96vh; border-radius: 16px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0, 0, 0, .28); overflow: hidden; }
+.sg-dt .hd { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--line); min-width: 0; }
+.sg-dt .hd .k { font: 700 15px var(--font-mono, monospace); color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-dt .hd .vd { flex: none; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--vc); background: color-mix(in srgb, var(--vc) 13%, transparent); white-space: nowrap; }
+.sg-dt .nv { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.sg-dt .nv .ps { font-size: 12px; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.sg-dt .nv button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 18px; line-height: 1; cursor: pointer; }
+.sg-dt .nv button:hover:not([disabled]) { border-color: var(--muted); }
+.sg-dt .nv button[disabled] { opacity: .35; cursor: default; }
+.sg-dt .nv .x { margin-left: 8px; }
+.sg-dt .bd { padding: 18px 22px; overflow: auto; display: grid; place-items: center; min-width: 320px; min-height: 160px; }
+.sg-dt .bd .fr { overflow: hidden; flex: none; box-shadow: 0 0 0 1px var(--line), 0 3px 12px rgba(0, 0, 0, .10); }
+.sg-dt .bd canvas { display: block; max-width: none; }
+.sg-dt .bd .wait { display: grid; place-items: center; min-width: 480px; min-height: 240px; font-size: 13px; color: var(--muted); }
+.sg-dt .ft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 18px 12px; border-top: 1px solid var(--line); }
+.sg-dt .jg { display: inline-flex; gap: 6px; }
+.sg-dt .st { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sg-dt .st kbd { font: 600 10.5px var(--font-mono, monospace); padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--muted); }
+.sg-dt .st:hover { border-color: var(--muted); }
+.sg-dt .st.on { color: #fff; border-color: transparent; background: var(--muted); }
+.sg-dt .st.check.on { background: var(--warn); } .sg-dt .st.pass.on { background: var(--ok); }
+.sg-dt .st.on kbd { background: rgba(255, 255, 255, .22); color: #fff; }
+.sg-dt .lk { margin-left: auto; display: inline-flex; gap: 14px; flex-wrap: wrap; }
+.sg-dt .lk button { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sg-dt .lk button:hover { color: var(--accent); }
+.rk-shell .sg-page .sg-go.rk-btn.go-dt { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.sg-page .sg-go.go-dt > svg.ico { display: none; }
+.sg-page .sg-go-to.dt { background: none; padding: 0; font-size: 13px; font-weight: 700; }
+.sg-page .sg-go-to.dt i { display: none; }
+.rk-navbtn .sg-navsub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--muted); opacity: .85; }
+.wcard .sgv .sg-cells i.xw { width: auto; padding: 0 2px; }   /* 고침(2026-12-17): 카드 판정 줄 칩이 13px 고정 폭이라 글자 · 띠가 칸 밖으로 넘쳤음 */

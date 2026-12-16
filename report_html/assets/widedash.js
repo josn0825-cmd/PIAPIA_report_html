@@ -2716,6 +2716,11 @@
       theme.sync();
       data.loadFrame().then(function () { list.forEach(function (V) { if (V) { V.mount(); views.reveal(V); V.A.layout(); V.B.layout(); } }); });
     }
+    function rowsOf(k, v) {                                      // ITEM 하나의 행 값(선별 화면 Map · 반응 곡선용)
+      var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
+      var u = null; if (data.usM) { var uq = data.usQ(k), O = data.usO; u = new Float64Array(v.length).fill(NaN); if (uq) for (var j = 0; j < O.length; j++) if (uq[j] !== NULL16) u[O[j]] = deq(uq[j], k); }
+      return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR, out: data.usM || null, u: u };   // out = 판정 영역 밖 행(값은 y 에서 NaN) · u = 그 행의 원래 값(흐리게 그리기용)
+    }
     RK.dash = {
       hasView: function (p) { return !!views.get(p); }, mount: mount, setView: function (p) { if (views.get(p)) views.cur = views.get(p); }, pre: function () { return views.cur.pre; },
       gridSub: function () { return views.cur.gridSub(); }, optsActive: function () { return !!(dstate.q || dstate.part || dstate.sort !== "pm" || frameIndex.facIdx() !== 0 || dstate.scale !== "clamp" || dstate.mode !== "raw" || !dstate.dmap || !dstate.dplot); },
@@ -2801,12 +2806,9 @@
           var v = data.metric(k); if (v) return v;
           var pr = data.pend[bundleOf(k)]; if (!pr) throw new Error("값 묶음을 읽지 못했습니다");
           return pr.then(function () { var w = data.metric(k); if (!w) throw new Error("값 묶음을 읽지 못했습니다"); return w; });
-        }).then(function (v) {
-          var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
-          var u = null; if (data.usM) { var uq = data.usQ(k), O = data.usO; u = new Float64Array(v.length).fill(NaN); if (uq) for (var j = 0; j < O.length; j++) if (uq[j] !== NULL16) u[O[j]] = deq(uq[j], k); }
-          return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR, out: data.usM || null, u: u };   // out = 판정 영역 밖 행(값은 y 에서 NaN) · u = 그 행의 원래 값(흐리게 그리기용)
-        });
+        }).then(function (v) { return rowsOf(k, v); });
       },
+      itemRowsNow: function (k) { if (!data.F || !data.bun[bundleOf(k)]) return null; var v = data.metric(k); return v ? rowsOf(k, v) : null; },   // 이미 받아 둔 값이면 바로(카드 그림을 한 번에 그릴 때 — 자세히 보기 · 그림 복사), 아니면 null
       test: {                                                                             // 테스트용 조회(계산 없음 — 정답 대조가 독립이 되도록 원값 · 결과만 읽음)
         rows: function (k) { var v = data.metric(k), F = data.F, ex = excl.mask(k), o = { v: [], p: [], g: [], t: [], ex: [] };
           for (var r = 0; r < M.rows; r++) { o.v.push(v[r] === NULL16 ? null : deq(v[r], k)); o.p.push(F.p[r]); o.g.push(F.g[r]); o.t.push(HAS_T && F.t[r] !== NULL16 ? F.t[r] : null); o.ex.push(!!ex[r]); }
