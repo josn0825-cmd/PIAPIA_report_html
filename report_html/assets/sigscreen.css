@@ -969,3 +969,44 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-back:hover { background: color-mix(in srgb, var(--accent) 18%, var(--card, transparent)); }
 .sg-fgo[hidden] { display: none; }
 .sg-page .sg-xyc .nt { font-size: 11px; color: var(--muted); margin: -2px 2px 0; }
+
+/* 분석 시트 카드의 반응 곡선 쌍(2026-12-17, X - Item 자리) */
+.sg-xyd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; min-width: 0; min-height: 0; height: 100%; }
+.sg-xyd .p { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.sg-xyd .hd { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; flex: none; }
+.sg-xyd .hd .sg-cb { margin-right: 0; width: auto; min-width: 20px; height: 20px; }
+.sg-xyd .hd b { font-weight: 700; color: var(--fg); white-space: nowrap; }
+.sg-xyd .hd .mw { flex: none; width: 72px; }
+.sg-xyd .hd .x { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sg-xyd .hd .x.on { color: var(--mc); }
+.sg-xyd .hd .sh { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sg-xyd .pl { flex: 1 1 0; min-height: 0; margin-top: 4px; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+.sg-xyd .pl svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sg-xyd .nt { grid-column: 1 / -1; font-size: 10.5px; color: var(--muted); margin: -3px 2px 0; }
+.sg-xyd .ax { stroke: var(--line); stroke-width: 1; fill: none; }
+.sg-xyd .z { stroke: var(--muted); stroke-width: .8; opacity: .6; fill: none; }
+.sg-xyd .ct { stroke: var(--muted); stroke-width: .8; stroke-dasharray: 3 3; fill: none; }
+.sg-xyd .tk { fill: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+.sg-xyd .ln { fill: none; stroke-width: 1.8; opacity: .85; }
+.sg-xyd .dt { stroke: var(--card, #fff); stroke-width: .8; }
+.sg-xyd .dp { fill: none; stroke-width: 4.5; stroke-linecap: round; }
+.sg-xyd.mini { gap: 4px; }
+.sg-xyd.mini .p { padding: 3px 5px; border-radius: 6px; border: 1px solid var(--line); background: none; }
+.sg-xyd.mini .hd { font-size: 10.5px; gap: 4px; }
+.sg-xyd.mini .hd .sg-cb { height: 14px; min-width: 14px; padding: 0 2px; border-radius: 4px; font-size: 9px; }
+.sg-xyd.mini .hd .sg-cb .sg-xs { width: 10px; height: 10px; }
+.sg-xyd.mini .hd .x { margin-left: auto; }
+.sg-xyd.mini .pl { margin-top: 2px; }
+.sg-xyd.mini .z, .sg-xyd.mini .ct { vector-effect: non-scaling-stroke; }
+.sg-xyd.mini .ln { stroke-width: 1.6; }
+.wcard .sgx.big { flex: 1 1 0; min-height: 0; padding-top: 4px; }
+.wcard .minis5 .sgxf { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+.wcard .minis5 .sgxf .sgx { flex: 1 1 0; min-height: 0; cursor: pointer; }
+.sg-xyd { grid-template-rows: minmax(0, 1fr); }
+.sg-xyd:not(.mini) { grid-template-rows: minmax(0, 1fr) auto; }
+.wcard .sgx.big { display: flex; flex-direction: column; }
+.wcard .sgx.big > .sg-xyd { flex: 1 1 0; height: auto; }
+.wcard .minis5 .sgxf .sgx { display: flex; flex-direction: column; }
+.wcard .minis5 .sgxf .sgx > .sg-xyd { flex: 1 1 0; height: auto; }
+.sg-xyd .pl { position: relative; }
+.sg-xyd .pl svg { position: absolute; inset: 0; }

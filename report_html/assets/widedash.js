@@ -14,6 +14,7 @@
   /* 선별 결과(sig.js → sigscreen.js 가 시작 전에 만든 RK.sig, ITEM 모드만): 있으면 패턴차 대신 유의차(판정 · 순서)를 쓴다. 없으면 모두 지금 식.
      SL = 표준 단계 결과(vd 판정 0–4 · best · est · ord · pos · rank) */
   var SIG = ONEP && RK.sig && RK.sig.n === NM ? RK.sig : null, SL = SIG ? SIG.level(SIG.L0) : null;
+  var XYR = !!(SIG && SIG.xyOn && SIG.xyEl);                    // 반응 판정(2026-12-17): X - Item(sc1) 자리에 두 조건의 반응 곡선 한 쌍(SIG.xyEl) — 탭 id · 저장값은 그대로 sc1
   var SG_CHIP = '<svg class="sgchip" viewBox="0 0 20 20" aria-hidden="true"><path class="r" d="M5.8 5.8h2.8v8.4H5.8z"/><path class="g" d="M8.6 5.8h2.8v8.4H8.6z"/><path class="b" d="M11.4 5.8h2.8v8.4h-2.8z"/><rect x="5" y="5" width="10" height="10" rx="2"/><path d="M7.5 1.5V5M10 1.5V5M12.5 1.5V5M7.5 15v3.5M10 15v3.5M12.5 15v3.5M1.5 7.5H5M1.5 10H5M1.5 12.5H5M15 7.5h3.5M15 10h3.5M15 12.5h3.5"/></svg>';   // SenPIA 아이콘(칩, 변마다 다리 3개, 가운데 R · G · B 세 줄) — 트리의 추천 수 앞
   function sigIc(v) { return '<span class="sg-ic" style="color:var(' + SIG.VI[v].v + ')" aria-hidden="true">' + SIG.VI[v].ic + "</span>"; }
   function pLab(p, sep) { return ONEP ? "" : M.partitions[p].id + (sep || ""); }   // 문구용 partition 이름(ITEM 모드면 빈 문자열)
@@ -1092,7 +1093,7 @@
     var dmap = this.deps.store.data.dmap;                      // diff map 켜짐 → 둘째 맵 = DIFF(gA − gB), 꺼짐 → gB
     return '<div class="minis5"><div class="mcol">' + CardTemplate.figA(GR[0], CardTemplate.cv("grid", k, p, 0, false)) +
       (dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, false) + "</figure>" : CardTemplate.figA(GR[1], CardTemplate.cv("grid", k, p, 1, false))) + "</div>" +
-      '<div class="pcol">' + CardTemplate.figA("X - Item", CardTemplate.cv("sc", k, p, undefined, false, "sc1")) + CardTemplate.figA('M - Item <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
+      '<div class="pcol">' + (XYR ? '<figure class="sgxf"><figcaption>' + esc(SIG.xyLabel) + '</figcaption><div class="sgx" data-tab="sc1" data-kind="xy"></div></figure>' : CardTemplate.figA("X - Item", CardTemplate.cv("sc", k, p, undefined, false, "sc1"))) + CardTemplate.figA('M - Item <span class="fcap"></span>', CardTemplate.cv("sc", k, p, undefined, false, "sc2")) +
       CardTemplate.figA("Dist.", CardTemplate.cv("ec", k, p, undefined, false, "ec3")) + "</div></div>" +
       '<div class="mtr"></div>'; };
   CardTemplate.prototype.mtrA = function (k) { var self = this; var mm = M.metrics[k]; return "평균 " + fmt(mm.mean) + " · " + (SIG ? (SL.vd[k] ? "기준 대비 <b>" + SIG.times(SL.best[k], 1) + "</b>" : "판정 불가") : "패턴차 <b>" + fmt(mm.score) + "</b>"); };
@@ -1100,6 +1101,7 @@
   CardTemplate.prototype.bodyB = function (k, p) { var dstate = this.deps.store.data; var self = this; // diff map / diff plot 은 사이드바 옵션(기본 ON)
     var t = dstate.tab;
     if (t === "sig") return '<div class="sgb"></div>';          // 판정 탭: 본문은 CardFiller 가 SIG.panelEl 로 채움
+    if (t === "sc1" && XYR) return '<div class="sgx big" data-tab="sc1" data-kind="xy"></div>';   // 반응 곡선 쌍: CardFiller 가 SIG.xyEl 로 채움
     if (t === "grids") return '<div class="gpair gsr' + (dstate.dmap ? " g3" + (SIG ? " sgd" : "") : "") + '"><figure><figcaption>' + GR[0] + "</figcaption>" + CardTemplate.cv("grid", k, p, 0, true) + "</figure><figure><figcaption>" + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 1, true) + "</figure>" + '<div class="gsrng"></div>' +
       (dstate.dmap ? '<figure class="diff"><figcaption>' + CardTemplate.DTAG + GR[0] + " − " + GR[1] + "</figcaption>" + CardTemplate.cv("grid", k, p, 2, true) + "</figure>" + CardTemplate.SGDSC : "") + "</div>";
     var kind = t === "ec3" ? "ec" : "sc", main = CardTemplate.cv(kind, k, p, undefined, true, t);
@@ -1131,11 +1133,12 @@
     if (el._sk !== sk) {
       el.innerHTML = '<div class="nm"></div>' + (SIG ? '<div class="sgv"></div>' : "") + (isA ? "" : '<div class="selslot"></div>') + (isA ? tpl.bodyA(k, p) : tpl.bodyB(k, p));
       el._sk = sk; el._nm = el.firstChild; el._sel = el.querySelector(".selslot"); el._mtr = el.querySelector(".mtr"); el._cv = $$("canvas", el);
-      el._sgv = el.querySelector(".sgv"); el._sgb = el.querySelector(".sgb");
+      el._sgv = el.querySelector(".sgv"); el._sgb = el.querySelector(".sgb"); el._sgx = el.querySelector(".sgx"); el._sgxk = -1;
     }
     el._nm.innerHTML = tpl.head(k, p, isA);
     if (el._sgv) { var sgf = SIG.lineEl(k, SL); if (SIG.cells) sgf.insertBefore(SIG.cells(k, SL), sgf.firstChild); var sgs = SIG.star && SIG.star(k, SL); if (sgs) sgf.insertBefore(sgs, sgf.firstChild); var sgc = SIG.center && SIG.center(k); if (sgc) sgf.appendChild(sgc); el._sgv.replaceChildren(sgf); el._sgv.title = SIG.lineText(k, SL); }   // ① 판정 한 줄(수치는 도움말에만)
     if (el._sgb) el._sgb.replaceChildren(SIG.panelEl(k, SL));   // ⑥ 판정 탭
+    if (el._sgx && el._sgxk !== k) { el._sgxk = k; el._sgx.replaceChildren(SIG.xyEl(k, SL, isA)); }   // 반응 곡선 쌍(ITEM 이 바뀔 때만 다시)
     if (el._sel) el._sel.innerHTML = tpl.selInfo(k, p);
     if (el._mtr) el._mtr.innerHTML = tpl.mtrA(k);
     $$(".dz", el).forEach(function (z) { z.textContent = tpl.dzCap(k, dstate.tab); });
@@ -1222,7 +1225,7 @@
   DashView.prototype.gridSub = function () { var dstate = this.deps.store.data; return dstate.tab === "grids" ? "map" : "plot"; };   // 셸의 N×M 선택 상자가 저장하는 키: state.grid["b:map" | "b:plot"]
   DashView.prototype.geomB = function () { var dstate = this.deps.store.data;
     var cfg = (RK.state.grid || {})["b:" + this.gridSub()] || {};
-    var t = dstate.tab, minW = t === "sig" ? 440 : t === "grids" ? (dstate.dmap ? 600 : 420) : (dstate.dplot && t !== "ec3" ? 720 : 380);   // diff 가 붙으면 카드가 넓어짐
+    var t = dstate.tab, minW = t === "sig" ? 440 : t === "grids" ? (dstate.dmap ? 600 : 420) : (XYR && t === "sc1" ? 560 : dstate.dplot && t !== "ec3" ? 720 : 380);   // diff 가 붙으면 카드가 넓어짐
     return { minW: minW, cardH: (t === "grids" ? 300 : t === "sig" ? 230 : 270) + (SIG ? 16 : 0) + (SIG && t === "grids" && dstate.dmap ? 16 : 0), cols: +cfg.n || 0, rows: +cfg.m || 0 };
   };
   DashView.prototype.el = function (id) { return document.getElementById(this.pre + id); };
@@ -1327,6 +1330,7 @@
     ex1: { tip: "단일 제외 — 이 metric 에서만 드래그한 행 제외", svg: '<rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M9 9l6 6M15 9l-6 6"/>' },
     exg: { tip: "글로벌 제외 — 모든 metric·partition 에서 같은 (slot_x, slot_y) 제외", svg: '<path d="M7 3.5h13.5V17" opacity=".55"/><path d="M5 6h13v13" opacity=".8"/><rect x="2.5" y="8.5" width="13" height="13" rx="1.5"/><path d="M6 12l6 6M12 12l-6 6"/>' }
   };
+  if (XYR) TabBar.TABS.forEach(function (t) { if (t.id === "sc1") { t.label = SIG.xyLabel; t.tip = "조건 단계에 따른 " + GR[0] + " − " + GR[1] + " 변화(반응 곡선)"; } });   // 반응 판정: X - Item 탭 = 반응 곡선
   PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
   PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 · 추세선 자동 맞춤 · A 서머리 미니와 B 의 Map(범위 밖 = 빗금, 색 범위에서 뺌) · X - Item · M - Item · Dist. 에 함께 적용";
   PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
@@ -1355,7 +1359,7 @@
   };
   PlotToolbar.prototype.render = function (V) { var dstate = this.deps.store.data, excl = this.deps.excl, selection = this.deps.selection;
     var box = V.el("pctl"); if (!box) return;
-    var plot = !!PlotToolbar.PLOT_TABS[dstate.tab], dis = !(plot || dstate.tab === "grids");
+    var plot = !!PlotToolbar.PLOT_TABS[dstate.tab] && !(XYR && dstate.tab === "sc1"), dis = !(plot || dstate.tab === "grids");   // 반응 곡선 탭 = 타점 도구 없음
     box.hidden = false;
     var dm = this.mode, nEx = excl.total(), nSel = selection.count();
     var exOn = plot && (dm === "ex1" || dm === "exg"), exAsHl = !plot && (dm === "ex1" || dm === "exg");   // 제외가 없는 탭(그리드)에서 제외 모드 = 단일 강조로 동작(BrushController) → 강조로 보임
@@ -1408,7 +1412,7 @@
   };
   CardDownloader.prototype.compose = function (el, S0) { var theme = this.deps.theme;
     var draw = this.draw;
-    var cvs = $$("canvas", el); if (!cvs.length) return null;
+    var cvs = $$("canvas", el); if (!cvs.length && !el.querySelector(".sgx svg")) return null;
     var S = S0 || 2; cvs.forEach(function (c) { c._dpr = S; draw(c); });   // S 배·캐시 안 씀
     var R = el.getBoundingClientRect(), PAD = CardDownloader.PAD, RAD = CardDownloader.RAD, out = document.createElement("canvas"); out.width = (Math.ceil(R.width) + 2 * PAD) * S; out.height = (Math.ceil(R.height) + 2 * PAD) * S;
     var g = out.getContext("2d"); g.scale(S, S);
@@ -1430,7 +1434,7 @@
         else { var pts = (e2.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number); for (var j = 0; j + 1 < pts.length; j += 2) p2[j ? "lineTo" : "moveTo"](pts[j], pts[j + 1]); }
         var op = parseFloat(c3.opacity); g.globalAlpha = op >= 0 ? op : 1; var none = /none|rgba\(\d+, \d+, \d+, 0\)/;
         if (c3.fill && !none.test(c3.fill)) { g.fillStyle = c3.fill; g.fill(p2); }
-        if (c3.stroke && !none.test(c3.stroke)) { g.strokeStyle = c3.stroke; g.lineWidth = parseFloat(c3.strokeWidth) || 1; g.lineCap = c3.strokeLinecap || "butt"; g.lineJoin = c3.strokeLinejoin || "miter"; g.setLineDash([]); g.stroke(p2); } });
+        if (c3.stroke && !none.test(c3.stroke)) { g.strokeStyle = c3.stroke; g.lineWidth = parseFloat(c3.strokeWidth) || 1; g.lineCap = c3.strokeLinecap || "butt"; g.lineJoin = c3.strokeLinejoin || "miter"; var da3 = c3.strokeDasharray; g.setLineDash(da3 && da3 !== "none" ? da3.split(/[\s,]+/).map(parseFloat) : []); g.stroke(p2); } });
       g.restore(); }
     $$(".nm, figcaption, .mtr, .ftag, .xtag, .selinfo, .dtag, .dz, .sgdsc, .gsrng, .sgv", el).forEach(function (t) {   // 2026-12-11: 판정 배지(.badge) · 순위(.rank)는 복사 그림에 넣지 않음(ITEM 이름은 넣음) · 2026-12-14: SenPIA 판정 줄(.sgv 아이콘 · 글) 넣음
       var cs = getComputedStyle(t), tsh = shiftOf(t); if (!t.getClientRects().length) return;
@@ -1455,6 +1459,13 @@
         else if (!s.children.length) { g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(s.textContent, q.left - R.left, q.top - R.top + q.height / 2); } });
       $$("b, span.mk, span.fcap", t).filter(nob).forEach(function (b) { if (b.closest("button")) return; var q = b.getBoundingClientRect(), c2 = getComputedStyle(b); g.font = c2.fontWeight + " " + c2.fontSize + " " + c2.fontFamily; g.fillStyle = c2.color; g.fillText(b.textContent, q.left - R.left + (t.classList.contains("nm") ? shiftOf(b) : 0), q.top - R.top + q.height / 2); });
       g.restore();
+    });
+    $$(".sgx", el).forEach(function (x) {                       // 반응 곡선 쌍(SVG · 글)도 복사 그림에(2026-12-17)
+      $$(".p, .hd i, .sg-meter i", x).forEach(function (b) { var c5 = getComputedStyle(b), bg = c5.backgroundColor, q5 = b.getBoundingClientRect(); if (!q5.width) return; var rr5 = Math.min(q5.height / 2, parseFloat(c5.borderTopLeftRadius) || 0), bw5 = parseFloat(c5.borderTopWidth) || 0;
+        if (bg && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(bg)) { rrect(g, q5.left - R.left, q5.top - R.top, q5.width, q5.height, rr5); g.fillStyle = bg; g.fill(); }
+        if (bw5 > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(c5.borderTopColor)) { rrect(g, q5.left - R.left + bw5 / 2, q5.top - R.top + bw5 / 2, q5.width - bw5, q5.height - bw5, rr5); g.strokeStyle = c5.borderTopColor; g.lineWidth = bw5; g.stroke(); } });
+      $$("svg", x).forEach(paintSvg);
+      $$(".hd b, .hd .x, .hd .sh, .nt, svg text", x).forEach(function (t5) { var q6 = t5.getBoundingClientRect(), c6 = getComputedStyle(t5); if (!q6.width) return; g.font = c6.fontWeight + " " + c6.fontSize + " " + c6.fontFamily; g.fillStyle = t5.tagName === "text" ? c6.fill : c6.color; g.textBaseline = "middle"; g.textAlign = "left"; g.fillText(t5.textContent, q6.left - R.left, q6.top - R.top + q6.height / 2); });
     });
     g.restore(); rrect(g, .5, .5, R.width - 1, R.height - 1, RAD); g.strokeStyle = theme.css("--line"); g.lineWidth = 1; g.stroke();   // 테두리는 내용 위에
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)
@@ -1562,7 +1573,7 @@
   CardNavigator.prototype.tabOfCanvas = function (c) { return c.dataset.kind === "grid" ? "grids" : c.dataset.kind === "ec" ? "ec3" : c.dataset.tab || null; }   // 맵 → grids, 산점 → 고정 탭(sc1/sc2), ecdf → ec3
   CardNavigator.prototype.jump = function (V, toB, idx) { var L = toB ? V.B : V.A, el = L.scrollToIndex(idx); this.flash(el); return el; };
   CardNavigator.prototype.cardClick = function (e, card) { var views = this.deps.views;
-    var V = views.of(card), toB = card.dataset.pane === "a", mc = toB && e.target.closest("canvas"), t = mc && this.tabOfCanvas(mc);
+    var V = views.of(card), toB = card.dataset.pane === "a", mc = toB && e.target.closest("canvas, .sgx"), t = mc && this.tabOfCanvas(mc);
     if (t) this.setTab(t);                                    // A 미니 차트 클릭 → B 를 그 차트의 탭으로(그래프 밖이면 탭 유지)
     this.jump(V, toB, +card.dataset.idx); card.focus({ preventScroll: true });
   };
@@ -2382,7 +2393,7 @@
       if (rc && e.target.closest(".badge, .bsplit, .dl")) return;   // 판정 배지·다운로드는 공통 처리만
       if (rc) {                                              // 대표 카드: 그 노드 선택(B 필터) → 누른 차트의 탭 → B 의 그 카드로 이동. 노드 선택이 트리를 다시 그려 카드가 빠지므로 여기서 끝까지 처리
         e.stopPropagation();
-        var code = +rc.dataset.code, mc = e.target.closest("canvas"), tb = mc && nav.tabOfCanvas(mc);
+        var code = +rc.dataset.code, mc = e.target.closest("canvas, .sgx"), tb = mc && nav.tabOfCanvas(mc);
         if (dstate.node !== rc.dataset.node) self.select(rc.dataset.node);
         if (tb) nav.setTab(tb);
         nav.jump(V, true, V.B.codes.indexOf(code)); return;
