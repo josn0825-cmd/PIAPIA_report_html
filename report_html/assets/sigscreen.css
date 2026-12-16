@@ -786,3 +786,5 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-xl .sg-xl-btn { border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 8px; padding: 7px 16px; font: inherit; font-size: 13px; cursor: pointer; }
 .sg-xl .sg-xl-btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .sg-xl .sg-xl-btn:disabled { opacity: .55; cursor: default; }
+.sg-xl .sg-xl-btn.sg-xl-where { margin-right: auto; padding: 5px 8px; display: inline-flex; align-items: center; }
+.sg-xl .sg-xl-btn.sg-xl-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }

@@ -468,6 +468,7 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - Excel 추출 버튼(2026-12-15, 1단계): 좌측 패널 하단 `#rk-xl`(body.html, 기본 hidden → SenPIA 선별 결과가 있으면 sigscreen.js `xlBind` 가 보이게). 누르면 고르기 창(`dialog.sg-xl`): 기본 시트 요약 · 지도(고정) + ITEM 그룹 4개(SenPIA 제안 · T 분석 대상 · Check + · Pass +, 개수 = 단계 · 판정 개수, 0개는 비활성). 고른 값은 localStorage `rk-sig:<id>:xl`. 엑셀 파일 만들기는 배치 가안 확정 뒤 — 지금 `추출` 은 '준비 중' 안내만.
 - 용어 Map 통일(2026-12-15): 화면 · 도움말 · 빌드 경고의 '지도' · '맵' → 'Map'(조사도 맞춤: Map을 · Map에서 · Map이). 데이터에서 오는 제목(분류지도 · 측정지도 · 원탁지도 등)과 코드 주석은 그대로.
 - Excel 추출(2026-12-15, 2단계 — 파일 만들기): `추출` → xlsx 를 브라우저 안에서 만들어 내려받음(외부 라이브러리 없음: sigscreen.js `XBook` · `XSheet` · `xlZip`, zip 은 `CompressionStream("deflate-raw")`, 그림은 저장만). 시트 = 요약 · Map(기본) + 고른 그룹(SenPIA 제안 · T 분석 · Check + · Pass +, 겹치는 ITEM 은 시트마다).
+  - 저장 위치(2026-12-16): 브라우저는 보안상 폴더 창을 열거나 저장 경로를 알 수 없음 → 크롬 기본 다운로드 폴더. 고르기 창 왼쪽 아래 작은 폴더 버튼(`.sg-xl-where`) = 저장 위치 · 여는 법 안내(Ctrl+J → '폴더에 표시'), 완료 줄에도 같은 안내.
   - 요약: 원판 대표 이미지 · Sweet Tile Map + 결과 표 / summary.js Map 2장 + 캡션 / 대표 유의차 ITEM 표 + Dist. 그림(이름 칸 + 그림). 분류케이스 표는 넣지 않음.
   - Map: pages.js 에서 그림(figure · gallery)이 있는 페이지 = Map 페이지. 블록 경로 머리 · 그림마다 위 칸에 이름 · 갤러리 열 수 그대로 · 같은 페이지 표는 텍스트(숫자 형식 유지).
   - SenPIA 제안: 왼쪽 목록 표(갈래 · # · ITEM · T · 판정 · 배수 · 근거 · 상태, 자동 필터, ITEM = 그림으로 링크) · 오른쪽 ITEM 별 분석 그림(시트 오른쪽 패널 `#sg-card` 를 계산된 스타일로 SVG foreignObject → 캔버스) + 판정 문장.
