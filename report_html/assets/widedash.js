@@ -182,6 +182,11 @@
   }
   DataStore.prototype.dropApply = function (a) { var D = this.drop; if (!D || !D.length || !a || a._dropped) return; a._dropped = 1;   // gA 에 없는 슬롯의 gB 행 = NULL16(2026-12-11, FrameIndex.buildDrop)
     for (var k in a) if (/^m\d+$/.test(k)) { var v = a[k]; for (var i = 0; i < D.length; i++) v[D[i]] = NULL16; } };
+  /* 판정 영역(2026-12-17, frame 버퍼 us: 1 = 쓰는 슬롯 · 0 = 판정 영역 밖, 없으면 전부): 영역 밖 행(FrameIndex.buildSel — 같은 슬롯 짝은 두 그룹 모두 1 일 때만 안)의 값은
+     묶음을 풀 때 NULL16 으로 바꿔 모든 계산 · 그림에서 빠지게 하고, 원래 값은 묶음 옆(_us)에 따로 둬 Map · 타점 그림에서 흐리게만 그림 */
+  DataStore.prototype.usApply = function (a) { var O = this.usO; if (!O || !O.length || !a || a._us) return; var S = a._us = {};
+    for (var k in a) if (/^m\d+$/.test(k)) { var v = a[k], q = new Uint16Array(O.length); for (var i = 0; i < O.length; i++) { q[i] = v[O[i]]; v[O[i]] = NULL16; } S[k] = q; } };
+  DataStore.prototype.usQ = function (k) { var b = this.bun[bundleOf(k)]; return b && b._us ? b._us["m" + k] || null : null; };   // 영역 밖 행의 원래 값(usO 순서) | null
   DataStore.bid = function (b) { return "b" + ("000" + b).slice(-4); };
   /* 선디코드: 일괄 로드면 데이터 도착 + frame 준비 후, 남은 묶음을 한 개씩(사이에 쉼) 미리 풀어 둔다 → 스크롤 중 디코드 멈춤 없음.
      화면에 필요한 묶음은 metric() 이 먼저 요청하므로 순서와 무관하게 먼저 풀림 */
@@ -202,7 +207,7 @@
     var self = this, b = bundleOf(k), BUN = this.bun, BUNP = this.pend, LRU = this.lru;
     if (BUN[b]) { var i = LRU.indexOf(b); if (i >= 0) LRU.splice(i, 1); LRU.push(b); return BUN[b]["m" + k]; }
     if (!BUNP[b]) BUNP[b] = this.loader.load(DataStore.bid(b)).then(function (a) {
-      BUN[b] = a; self.dropApply(a); delete BUNP[b]; LRU.push(b);
+      BUN[b] = a; self.dropApply(a); self.usApply(a); delete BUNP[b]; LRU.push(b);
       for (var n = LRU.length; LRU.length > self.lruMax && n > 0; n--) { var old = LRU.shift(); if (!self.isPinned(old)) delete BUN[old]; else LRU.push(old); }   // 한 바퀴만 돎: 남은 묶음이 전부 화면 고정이면 상한 초과를 허용(고정 묶음을 돌려 넣기만 하면 끝나지 않으므로)
       self.bus.emit("bundle", { b: b });                                // 그 묶음 카드 다시 그림 · 간략 점수·맵 갱신(Refresher)
     }, function (e) { delete BUNP[b]; self.loader.error(e); });
@@ -218,7 +223,7 @@
   var FAC = M.factors;
 
   /* frame 색인: PAIR[r] = 다른 그룹의 같은 슬롯 행(없으면 -1, frame 로드 후 1번) · 구분인자(저장값 = 구분인자 이름, 재빌드에도 유지) */
-  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.fillTiles(); self.buildDrop(); self.cleanFactors(); self.buildPairs(); }; }
+  function FrameIndex(data, deps) { this.deps = deps; var self = this; this.data = data; this.PAIR = null; data.onFrame = function () { self.fillTiles(); self.buildDrop(); self.cleanFactors(); self.buildPairs(); self.buildSel(); }; }
   /* 타일 빈칸 채우기(2026-12-10, 방어): tile 값이 없는 행을 같은 partition 의 타일 격자로 채움 — 짝 · 타일 경계 · Tile 중앙값 이 쓰기 전에 1번.
      ① 같은 슬롯(sx, sy)의 다른 행(다른 그룹 포함)에 타일이 있으면 그 값
      ② 타일 격자: 피치(px, py) = 알려진 타일의 가장 큰 가로 · 세로 폭, 시작점(ox, oy) = 블록마다 타일 하나 · 타일마다 블록 하나(어긋남 0)가 되는 자리.
@@ -305,6 +310,13 @@
     for (var i = 0; i < FAC.length; i++) { var X = F["f" + i]; if (X) d.forEach(function (r) { X[r] = NULL16; }); }
     var self = this; Object.keys(this.data.bun).forEach(function (b) { self.data.dropApply(self.data.bun[b]); });   // 이미 풀린 묶음
     if (d.length && window.console) console.info("[gB 슬롯 정리] gA 에 없는 슬롯의 gB " + d.length + "행 제외");
+  };
+  FrameIndex.prototype.buildSel = function () {                 // 판정 영역 밖 행 표시(us = 0, 또는 같은 슬롯 짝의 다른 그룹이 0)
+    var F = this.data.F, U = F && F.us; if (!HAS_US || !U) return; var PAIR = this.PAIR, n = M.rows, m = new Uint8Array(n), idx = new Int32Array(n).fill(-1), O = [], r;
+    for (r = 0; r < n; r++) if (!U[r] || (PAIR && PAIR[r] >= 0 && !U[PAIR[r]])) { m[r] = 1; idx[r] = O.length; O.push(r); }
+    if (!O.length) return; this.data.usM = m; this.data.usO = Int32Array.from(O); this.data.usI = idx;
+    var self = this; Object.keys(this.data.bun).forEach(function (b) { self.data.usApply(self.data.bun[b]); });   // 이미 풀린 묶음
+    if (window.console) console.info("[판정 영역] us = 0 인 " + O.length + "/" + n + "행은 계산에서 빼고 흐리게 그림");
   };
   function facBounds(a) {                                         // a = 정렬된 값 → {lo, hi}, 점 5개 미만 · σ 0 이면 무한(정리 안 함)
     var o = { lo: -Infinity, hi: Infinity }; if (a.length < 5) return o;
@@ -425,6 +437,7 @@
      · diff = gA − gB, 짝 = 같은 partition · 같은 (slot_x, slot_y)
      · 맵 표시: 원값 / 타일 중앙값(같은 partition·그룹·타일 슬롯 중앙값) · 색 스케일: 고정 도메인 / 분위 10등급 / z(발산) */
   var HAS_T = !!(M.tiles && M.tiles.length);
+  var HAS_US = !!(M.chunks && M.chunks.frame && M.chunks.frame.buffers && M.chunks.frame.buffers.us);   // 판정 영역 버퍼(2026-12-17)
   function absQ(arr, p) { var a = []; for (var i = 0; i < arr.length; i++) if (!isNaN(arr[i])) a.push(Math.abs(arr[i])); if (!a.length) return 1; a.sort(function (x, y) { return x - y; }); return a[Math.min(a.length - 1, Math.floor(a.length * p))] || 1; }
   function ValueModel(deps) { this.deps = deps; this.c = new Lru(96); this.gi = new Lru(64); }   // c = metric 별 값 배열(키에 맵 표시 포함) · gi = (partition, 그룹) → 격자 칸 → 행(타일 경계 · 호버)
   ValueModel.prototype.raw = function (k, v) { var key = "r" + k, h = this.c.get(key); if (h) return h; var o = new Float32Array(v.length); for (var r = 0; r < v.length; r++) o[r] = deq(v[r], k); return this.c.set(key, o); };
@@ -464,10 +477,11 @@
   };
   ValueModel.prototype.color = function (k, v) { var dstate = this.deps.store.data, palette = this.deps.palette;                                   // 행 → [r,g,b] | null(결측)
     var m = M.metrics[k], vals = this.mode(k, v), LD = palette.lut(palette.div), LS = palette.lut(palette.seq);
-    if (dstate.scale === "z") return function (r) { var x = vals[r]; return isNaN(x) ? null : lutAt(LD, ((x - m.mean) / (m.std || 1) + 3) / 6); };
-    if (dstate.scale === "quantile") { var ed = this.qEdges(k, v); return function (r) { var x = vals[r]; if (isNaN(x)) return null; var b = 0; while (b < 9 && x >= ed[b]) b++; return lutAt(LS, b / 9); }; }
-    var DO = this.dom(k, v), dlo = DO[0], dhi = DO[1];
-    return function (r) { var x = vals[r]; return isNaN(x) ? null : lutAt(LS, (x - dlo) / ((dhi - dlo) || 1)); };
+    var fx;                                                    // 값 → 색(판정 영역 밖 칸의 흐린 색도 같은 눈금으로: f.x)
+    if (dstate.scale === "z") fx = function (x) { return isNaN(x) ? null : lutAt(LD, ((x - m.mean) / (m.std || 1) + 3) / 6); };
+    else if (dstate.scale === "quantile") { var ed = this.qEdges(k, v); fx = function (x) { if (isNaN(x)) return null; var b = 0; while (b < 9 && x >= ed[b]) b++; return lutAt(LS, b / 9); }; }
+    else { var DO = this.dom(k, v), dlo = DO[0], dhi = DO[1]; fx = function (x) { return isNaN(x) ? null : lutAt(LS, (x - dlo) / ((dhi - dlo) || 1)); }; }
+    var f = function (r) { return fx(vals[r]); }; f.x = fx; return f;
   };
   /* 선별 결과가 있으면 B DIFF 맵 = SenPIA 차이 맵과 같은 그림(SIG.dsmooth 한 곳의 계산: 튀는 값을 자른 뒤 주변 h×h 평균 ÷σ, −1σ ~ +1σ 7단계, 색 변수 --sg-d0…6).
      값 = 원값(맵 표시 · 색 스케일 옵션은 gA · gB 맵에만). 제외 슬롯은 지금처럼 칸만 비움(평균에는 들어감 — SenPIA 판정과 같은 값) */
@@ -642,8 +656,11 @@
     var mu = sel ? theme.hex("--muted") : null, gry = sel ? [pan[0] * .8 + mu[0] * .2, pan[1] * .8 + mu[1] * .2, pan[2] * .8 + mu[2] * .2] : null;   // 선택 밖 = 값 색 없는 균일 옅은 회색(제외 = 바탕색과 구분)
     kit.off.width = W; kit.off.height = H; var oc = kit.off.getContext("2d"), img = oc.createImageData(W, H), d = img.data;
     var DM = data.dropM;                                     // gA 에 없는 슬롯의 gB 행 = 그리지 않음(2026-12-11)
+    var UM = data.usM, UQ = UM && !dif ? data.usQ(k) : null, UI = data.usI, mu2 = UM ? theme.hex("--muted") : null, ugry = UM ? [pan[0] * .86 + mu2[0] * .14, pan[1] * .86 + mu2[1] * .14, pan[2] * .86 + mu2[2] * .14] : null;   // 판정 영역 밖 = 원래 값 색을 바탕 쪽으로 흐리게(DIFF = 옅은 회색)
+    var uOut = function (r) { return UM && (UM[r] || (dif && PAIR[r] >= 0 && UM[PAIR[r]])); };
     for (var r = r0; r < r1; r++) { if (DM && DM[r]) continue;
       var xr = X(r), c = xr ? pan : (col(r) || nul), i = ((F.sy[r] - P.y0) * W + (F.sx[r] - P.x0)) * 4;
+      if (!xr && uOut(r)) { var uq = UQ ? UQ[UI[r]] : NULL16, uc = uq !== NULL16 && uq != null && col.x ? col.x(deq(uq, k)) : null; c = uc ? [uc[0] * .3 + pan[0] * .7, uc[1] * .3 + pan[1] * .7, uc[2] * .3 + pan[2] * .7] : ugry; }
       if (sel && !xr && !inSel(r)) c = gry;
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     }
@@ -659,7 +676,7 @@
     }
     if (s >= 3) {                                            // 결측 빗금: 미니 맵에도(쿨-웜 가운데 회색과 결측 색이 헷갈리지 않게)
       ctx.strokeStyle = theme.css("--hatch"); ctx.lineWidth = 1; ctx.beginPath();
-      for (r = r0; r < r1; r++) if (!(DM && DM[r]) && !X(r) && !col(r)) { var hx = ox + (F.sx[r] - P.x0) * sx, hy = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(hx + 1, hy + sy - 1); ctx.lineTo(hx + sx - 1, hy + 1); }
+      for (r = r0; r < r1; r++) if (!(DM && DM[r]) && !X(r) && !col(r) && !uOut(r)) { var hx = ox + (F.sx[r] - P.x0) * sx, hy = oy + (F.sy[r] - P.y0) * sy; ctx.moveTo(hx + 1, hy + sy - 1); ctx.lineTo(hx + sx - 1, hy + 1); }
       ctx.stroke();
     }
     if (full && s >= 4) { ctx.strokeStyle = theme.css("--muted"); ctx.lineWidth = 1; ctx.beginPath();   // 제외 슬롯 ×
@@ -705,6 +722,11 @@
     ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = theme.css("--band");
     PlotStyle.smoothBand(ctx, BD, sx, sy, full);                 // 2026-12-11: 구간 직사각형 → 구간 중심을 이은 부드러운 띠(값을 넘쳐 출렁이지 않는 곡선) · 가장자리 살짝 흐리게
     ctx.restore();
+    var UM = data.usM, UQ = UM ? data.usQ(k) : null;             // 판정 영역 밖 점 = 맨 아래에 흐린 회색(계산 · 띠 · 추세에는 안 들어감)
+    if (UQ) { ctx.save(); ctx.beginPath(); ctx.rect(pm.l, pm.t, W - pm.l - pm.r, H - pm.t - pm.b); ctx.clip(); ctx.fillStyle = mut; ctx.globalAlpha = full ? .16 : .12;
+      for (var Ru = prow(p), ru = Ru[0]; ru < Ru[1]; ru++) { if (!UM[ru] || (so >= 0 && F.g[ru] !== so)) continue; var uq = UQ[data.usI[ru]]; if (uq === NULL16) continue;
+        var ux = s2 ? X2V(X2[ru]) : F.sx[ru]; if (isNaN(ux)) continue; PlotStyle.dot(ctx, sx(ux), sy(deq(uq, k)), PlotStyle.GSTY[F.g[ru]].r[full ? 1 : 0]); }
+      ctx.restore(); }
     // ① 대조군 먼저(작게·연하게) → 비교군 위(띠 안 = 흐리게, 띠 밖 = 진하게)
     DRAW_ORDER.forEach(function (g) { if (so >= 0 && g !== so) return;   // 그룹 하나만 보기
       var S = PlotStyle.GSTY[g], rad = S.r[f1], strong = [], cmp = g === CMP;
@@ -1554,6 +1576,7 @@
     if (SIG && cv.dataset.g === "2" && b >= 0) { var Zk = values.sigZ(k, v), z = Zk[g === 0 ? r : b]; L.push("주변 " + SIG.dwin + "×" + SIG.dwin + " 평균 차이 = " + (z === z ? (z > 0 ? "+" : z < 0 ? "−" : "") + Math.abs(z).toFixed(2) + "σ" : Zk._sw > 0 ? "– (주변 값 부족)" : "– (σ 없음 · 판정 불가)")); if (Zk._sw > 0) L.push("1σ = " + fmt(Zk._sw) + (Zk._fl ? " — 분해능 " + fmt(Zk._res) + " × 2 하한(실제 σ " + fmt(Zk._sw0) + ")" : "")); }   // 선별 결과: DIFF 맵 칸 값
     if (HAS_T && F.t[r] !== NULL16) L.push("타일 " + M.tiles[F.t[r]] + (dstate.mode === "tile" ? " (" + values.tileN(r) + "슬롯) 중앙값 = " + fmt(values.tile(k, v)[r]) : ""));
     if (ex[r] || (cv.dataset.g === "2" && b >= 0 && ex[b])) L.push("✕ 제외됨 — 화면에서만 숨김");
+    if (data.usM && data.usM[r]) { var uq0 = data.usQ(k), uv = uq0 ? uq0[data.usI[r]] : NULL16; L.push("◌ 판정 영역 밖(user_select = 0) — 판정 · 통계에서 뺌" + (uv !== NULL16 && uv != null ? " · 원래 값 " + fmt(deq(uv, k)) : "")); }
     var afm = values.afMask(k, v); if (afm && (afm[r] || (cv.dataset.g === "2" && b >= 0 && afm[b]))) L.push("FILTERED — auto-filter 범위 밖(빗금)");
     var Sk = selection.of(k, F.p[r]); if (Sk) L.push(Sk.mask[r] ? "● 선택 영역 안" : "○ 선택 영역 밖");
     return L.join("\n");
@@ -2780,7 +2803,8 @@
           return pr.then(function () { var w = data.metric(k); if (!w) throw new Error("값 묶음을 읽지 못했습니다"); return w; });
         }).then(function (v) {
           var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
-          return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR };
+          var u = null; if (data.usM) { var uq = data.usQ(k), O = data.usO; u = new Float64Array(v.length).fill(NaN); if (uq) for (var j = 0; j < O.length; j++) if (uq[j] !== NULL16) u[O[j]] = deq(uq[j], k); }
+          return { y: y, g: F.g, sx: F.sx, sy: F.sy, t: F.t, pair: frameIndex.PAIR, out: data.usM || null, u: u };   // out = 판정 영역 밖 행(값은 y 에서 NaN) · u = 그 행의 원래 값(흐리게 그리기용)
         });
       },
       test: {                                                                             // 테스트용 조회(계산 없음 — 정답 대조가 독립이 되도록 원값 · 결과만 읽음)

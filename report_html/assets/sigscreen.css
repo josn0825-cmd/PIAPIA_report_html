@@ -1010,3 +1010,11 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .wcard .minis5 .sgxf .sgx > .sg-xyd { flex: 1 1 0; height: auto; }
 .sg-xyd .pl { position: relative; }
 .sg-xyd .pl svg { position: absolute; inset: 0; }
+
+/* 판정 영역 안내(2026-12-17) */
+.sg-selnote { display: inline-flex; align-items: center; align-self: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: help;
+  color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); border: 1px solid var(--line); }
+.sg-selnote::before { content: "◌"; margin-right: 5px; color: var(--muted); }
+.sg-selnote.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.sg-selnote.warn::before { content: "!"; font-weight: 800; color: var(--warn); }
+.sg-skpi .sg-selnote.row { grid-column: 1 / -1; justify-self: start; }

@@ -428,7 +428,7 @@
     if (more) [4, 3, 2, 1, 0].forEach(function (v) { tile(String(v), VI[v].lab, J.cnt[v], false, v); host.lastChild.classList.add("sub"); });
     var mb = el("button", "sg-kmore", more ? "접기" : "더 보기"); mb.type = "button"; mb.setAttribute("aria-expanded", String(more)); mb.title = "판정별 개수 · 사유로 거르기";
     mb.addEventListener("click", function () { if (more) { KMORE = false; if (/^[0-4]$/.test(st.vf)) st.vf = "sig"; st.cf = ""; var cs0 = $("#sg-f-cs"); if (cs0) cs0.value = ""; changed(); } else { KMORE = true; drawKpis(); } });
-    host.appendChild(mb);
+    host.appendChild(mb); var sn0 = selNote(); if (sn0) host.appendChild(sn0);
     var fc = $("#sg-f-cs"); if (fc && fc.parentNode) fc.parentNode.hidden = !more;
   }
   function basisTip(id) {                                      // 민감도 버튼 툴팁: 그 단계의 기준 · (기본 단계면) 리포트 기본 CHECK
@@ -657,6 +657,14 @@
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
     var nx = $("#sg-next", host); host.insertBefore(box, nx || null); sumKpi();
   }
+  /* 판정 영역 안내(2026-12-17): sig.js sel = 선별 도구가 frame 의 us(1 = 쓰는 슬롯)만으로 판정했다는 표시. 데이터에 us 가 있는데 sel 이 없으면 = 판정이 전체 슬롯 기준(선별 도구를 다시 돌려야 함) */
+  function selNote() {
+    var has = !!(M.chunks && M.chunks.frame && M.chunks.frame.buffers && M.chunks.frame.buffers.us), q = S.sel;
+    if (q && q.of > 0 && q.n < q.of) { var e = el("span", "sg-selnote", "판정 영역 " + fmtN(q.n) + " / " + fmtN(q.of) + " 슬롯(" + Math.round(q.n / q.of * 100) + "%)" + (q.tilesOf ? " · 타일 " + q.tiles + " / " + q.tilesOf : ""));
+      e.title = "user_select = 1 인 슬롯만으로 판정했습니다(같은 슬롯 짝은 두 그룹 모두 1 일 때만). 영역 밖 슬롯은 판정 · 통계 · Sweet Tile 에서 빼고 Map · 그림에서는 흐리게 보입니다"; return e; }
+    if (has && !q) { var w = el("span", "sg-selnote warn", "판정 영역(user_select)이 판정에 반영되지 않음"); w.title = "데이터에 user_select 가 있지만 sig.js 는 전체 슬롯으로 판정한 결과입니다 — 선별 도구(tools/sig_screen.py)를 다시 실행하세요"; return w; }
+    return null;
+  }
   /* 한눈 결과 줄(2026-12-16): 전체 · 유의차(강한 차이 + 차이 있음) · SenPIA 제안 · 검토 남음 + 검토 진행 막대(CHECK · PASS). 판정 불가 ITEM 은 검토 개수에서 뺌. 검토 상태가 바뀌면 다시 그림(drawFlow) */
   function sumKpi() {
     var h = $("#sg-skpi"); if (!h) return; var J0 = level(L0), n = 0, sig = 0, ck = 0, ps = 0, i;
@@ -668,6 +676,7 @@
     h.appendChild(tl);
     var pr = el("div", "sg-skp"), pb = el("div", "pb"), a = el("i", "check"), b = el("i", "pass"); a.style.width = (n ? ck / n * 100 : 0) + "%"; b.style.width = (n ? ps / n * 100 : 0) + "%"; pb.appendChild(a); pb.appendChild(b);
     pr.appendChild(el("span", "l", "검토 진행 " + (n ? Math.round((ck + ps) / n * 100) : 0) + "%")); pr.appendChild(pb); pr.appendChild(el("span", "r", "Check + " + fmtN(ck) + " · Pass + " + fmtN(ps) + " · 남음 " + fmtN(left))); h.appendChild(pr);
+    var sn = selNote(); if (sn) { sn.classList.add("row"); h.appendChild(sn); }
   }
   /* 계열별 반응(2026-12-16): 계열(sig.js fam) × 지표 — 칸 = 그 계열에서 기준을 확실히 넘은 ITEM 수, 진하기 = 가장 큰 배수(확실한 최소 ÷ 기준, STRONG 의 두 배에서 가장 진함).
      유의차가 있는 계열만 · 큰 순 · 최대 SUM_FAM 줄. 칸을 누르면 그 계열 · 지표에서 가장 큰 ITEM 으로 */
@@ -743,7 +752,8 @@
   function swTc(L, bx, by) { var qx = L.qx || L.px, qy = L.qy || L.py; return [L.ox + bx * qx + L.px / 2, L.oy + by * qy + L.py / 2]; }   // 타일 칸(소수 가능) → 칸 중심(셀 단위)
   function swLayout(R) {                                       // gA 슬롯 · 타일 → 격자
     var P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, N = W * H, has = new Uint8Array(N), tile = new Int32Array(N).fill(-1), T = {}, r, c;
-    for (r = 0; r < R.g.length; r++) if (R.g[r] === 0) { c = (R.sy[r] - P.y0) * W + (R.sx[r] - P.x0); has[c] = 1; var t = R.t ? R.t[r] : 65535; if (t != null && t < 65535) tile[c] = t; }
+    var outc = R.out ? new Uint8Array(N) : null;                 // 판정 영역 밖 칸(2026-12-17)
+    for (r = 0; r < R.g.length; r++) if (R.g[r] === 0) { c = (R.sy[r] - P.y0) * W + (R.sx[r] - P.x0); has[c] = 1; if (outc && R.out[r]) outc[c] = 1; var t = R.t ? R.t[r] : 65535; if (t != null && t < 65535) tile[c] = t; }
     for (c = 0; c < N; c++) { var q = tile[c]; if (q < 0) continue; var x = c % W, y = (c / W) | 0, o = T[q] || (T[q] = { code: q, cells: [], x0: x, x1: x, y0: y, y1: y });
       o.cells.push(c); if (x < o.x0) o.x0 = x; if (x > o.x1) o.x1 = x; if (y < o.y0) o.y0 = y; if (y > o.y1) o.y1 = y; }
     var list = Object.keys(T).map(function (k) { return T[k]; });
@@ -751,8 +761,9 @@
     list.forEach(function (o) { o.bx = AX.g(o.x0, o.x1); o.by = AY.g(o.y0, o.y1);
       var mx = 0, my = 0; o.cells.forEach(function (cc) { mx += cc % W; my += (cc / W) | 0; }); mx /= o.cells.length; my /= o.cells.length;
       var best = o.cells[0], bd = Infinity; o.cells.forEach(function (cc) { var d = (cc % W - mx) * (cc % W - mx) + (((cc / W) | 0) - my) * (((cc / W) | 0) - my); if (d < bd) { bd = d; best = cc; } });
-      o.mid = best; o.name = M.tiles && M.tiles[o.code] != null ? String(M.tiles[o.code]) : "T" + o.code; });
-    return { W: W, H: H, x0: P.x0, y0: P.y0, N: N, has: has, tile: tile, T: T, list: list, px: px, py: py, qx: AX.q, qy: AY.q, ox: ox, oy: oy, hot: new Uint16Array(N), sig: new Float64Array(N), done: 0, tot: 0, ready: false };
+      o.mid = best; o.name = M.tiles && M.tiles[o.code] != null ? String(M.tiles[o.code]) : "T" + o.code;
+      if (outc) { var ns = 0; o.cells.forEach(function (cc) { if (!outc[cc]) ns++; }); o.off = ns * 2 < o.cells.length; } });   // off = 판정 영역 슬롯이 절반 미만인 타일 → Sweet Tile 후보에서 빼고 경계로
+    return { W: W, H: H, x0: P.x0, y0: P.y0, N: N, has: has, outc: outc, tile: tile, T: T, list: list, px: px, py: py, qx: AX.q, qy: AY.q, ox: ox, oy: oy, hot: new Uint16Array(N), sig: new Float64Array(N), done: 0, tot: 0, ready: false };
   }
   /* 안전 범위 중심(2026-12-16, sig.js design "xy" · xy.cf 가 있을 때): 후보 지점에서 조건을 바꿔 갈 때 제안 ITEM 의 반응 모형 예측 변화
      |g(p) − g(후보)| 가 모두 T(선별 기준 중 가장 작은 값, σ) 안에 머무는 범위 = 안전 범위. 그 반경(타일 단계, 타일이 없는 칸은 경계)이 가장 큰 지점이 ★.
@@ -765,7 +776,7 @@
     var A = []; L.items.forEach(function (k) { var a = ["h1", "h2", "v1", "v2", "x"].map(function (f) { var v = num(cf[f] && cf[f][k]); return v === v ? v : 0; }); if (a.some(function (v) { return v !== 0; })) { a.k = k; A.push(a); } });
     var nK = A.length, hmin = Infinity, hmax = -Infinity, vmin = Infinity, vmax = -Infinity, at = {};
     function g(a, h, v) { return a[0] * h + a[1] * h * h + a[2] * v + a[3] * v * v + a[4] * h * v; }
-    L.list.forEach(function (o) { o.h = o.bx - ct.bx; o.v = ct.by - o.by; at[o.h + "," + o.v] = o; hmin = Math.min(hmin, o.h); hmax = Math.max(hmax, o.h); vmin = Math.min(vmin, o.v); vmax = Math.max(vmax, o.v); });
+    L.list.forEach(function (o) { o.h = o.bx - ct.bx; o.v = ct.by - o.by; if (!o.off) at[o.h + "," + o.v] = o; hmin = Math.min(hmin, o.h); hmax = Math.max(hmax, o.h); vmin = Math.min(vmin, o.v); vmax = Math.max(vmax, o.v); });
     var P = [], E = [], SUB = SW_SUB, h, v, i, j, k;                 // 표본 점(타일 안 SUB × SUB) · 경계 점(타일이 없는 칸)
     for (h = hmin - 1; h <= hmax + 1; h++) for (v = vmin - 1; v <= vmax + 1; v++) { var e = !at[h + "," + v];
       for (i = 0; i < SUB; i++) for (j = 0; j < SUB; j++) { P.push(h + (i + .5) / SUB - .5, v + (j + .5) / SUB - .5); E.push(e ? 1 : 0); } }
@@ -779,17 +790,17 @@
       return Math.sqrt(m);
     }
     function flat(hh, vv) { var s = 0; for (k = 0; k < nK; k++) s += Math.abs(g(A[k], hh + .5, vv) - g(A[k], hh - .5, vv)) + Math.abs(g(A[k], hh, vv + .5) - g(A[k], hh, vv - .5)); return s; }   // 기울기 합(σ / 타일)
-    var bt = null, mx = 0;
-    L.list.forEach(function (o) { o.margin = margin(o.h, o.v); o.sig = flat(o.h, o.v); mx = Math.max(mx, o.margin);
+    var bt = null, mx = 0, CL = L.list.filter(function (o) { if (o.off) { o.margin = 0; o.sig = Infinity; } return !o.off; }); if (!CL.length) return false;   // 후보 = 판정 영역 안 타일
+    CL.forEach(function (o) { o.margin = margin(o.h, o.v); o.sig = flat(o.h, o.v); mx = Math.max(mx, o.margin);
       var d0 = o.h * o.h + o.v * o.v; if (!bt || o.margin > bt.margin + 1e-9 || (Math.abs(o.margin - bt.margin) <= 1e-9 && (o.sig < bt.sig - 1e-9 || (Math.abs(o.sig - bt.sig) <= 1e-9 && d0 < bt.h * bt.h + bt.v * bt.v)))) bt = o; });
     var pts = [], best = -1;                                      // 연속 ★: 마진 상위 타일 안을 SUB × SUB 로 나눠 안전 반경 최대인 점들의 무게중심(기울기 작은 점을 더 무겁게)
-    L.list.forEach(function (o) { if (o.margin < mx - 1) return; for (i = 0; i < SUB; i++) for (j = 0; j < SUB; j++) { var fh = o.h + (i + .5) / SUB - .5, fv = o.v + (j + .5) / SUB - .5, d = margin(fh, fv); pts.push(fh, fv, d, flat(fh, fv)); if (d > best) best = d; } });
+    CL.forEach(function (o) { if (o.margin < mx - 1) return; for (i = 0; i < SUB; i++) for (j = 0; j < SUB; j++) { var fh = o.h + (i + .5) / SUB - .5, fv = o.v + (j + .5) / SUB - .5, d = margin(fh, fv); pts.push(fh, fv, d, flat(fh, fv)); if (d > best) best = d; } });
     var sh = 0, sv = 0, sw = 0;
     for (k = 0; k < pts.length; k += 4) if (pts[k + 2] >= best - SW_XY_TIE) { var w = 1 / (1 + pts[k + 3] / Math.max(1, nK)); sh += pts[k] * w; sv += pts[k + 1] * w; sw += w; }
     var bh = sw ? sh / sw : bt.h, bv = sw ? sv / sw : bt.v, st = at[Math.round(bh) + "," + Math.round(bv)];
     if (st && Math.abs(st.margin - bt.margin) <= 1e-9) bt = st;   // ★ 이 든 타일이 최고 마진과 같으면 그 타일을 창으로
     for (k = 0; k < nK; k++) gc[k] = g(A[k], bh, bv); L.xyBad = {};   // 지도 음영: ★ 기준으로 안전 범위 밖(T 넘게 변하는) 타일
-    L.list.forEach(function (o) { for (k = 0; k < nK; k++) if (Math.abs(g(A[k], o.h, o.v) - gc[k]) > Tm) { L.xyBad[o.code] = 1; break; } });
+    L.list.forEach(function (o) { if (o.off) { L.xyBad[o.code] = 1; return; } for (k = 0; k < nK; k++) if (Math.abs(g(A[k], o.h, o.v) - gc[k]) > Tm) { L.xyBad[o.code] = 1; break; } });
     var sp = swTc(L, ct.bx + bh, ct.by - bv); L.best = { x0: L.ox + bt.bx * (L.qx || L.px), y0: L.oy + bt.by * (L.qy || L.py), x: sp[0], y: sp[1], margin: Math.max(0, best), tile: bt.code };
     L.xy = true; L.xyT = Tm; L.xyK = nK; L.xyA = A; L.xyP = [bh, bv]; L.ctrIgn = 0; return true;
   }
@@ -1683,6 +1694,8 @@
       var v = y[r]; if (!isFinite(v)) continue; var c = (sy[r] - P.y0) * W + (sx[r] - P.x0);
       if (g[r] === 0) { A[c] = v; vA.push(v); } else if (g[r] === 1) { B[c] = v; vB.push(v); }
     }
+    var AU = null, BU = null;                                    // 판정 영역 밖 슬롯의 원래 값(흐리게 그리기용, 계산에는 안 씀)
+    if (R.u) { AU = new Float64Array(N).fill(NaN); BU = new Float64Array(N).fill(NaN); for (r = 0; r < y.length; r++) { var uv = R.u[r]; if (uv === uv) (g[r] === 0 ? AU : BU)[(sy[r] - P.y0) * W + (sx[r] - P.x0)] = uv; } }
     var Q = dsmooth(i, y, g, sx, sy, pair), D = Q.D, cells = Q.cells, med = Q.med, sq = Q.sq, K = Q.K, fence = Q.fence, h = Q.h, sw = Q.sw, Z = Q.Z, swInfo = { sw0: Q.sw0, res: Q.res, floored: Q.floored };
     var mA = num(S.medA[i]), mB = num(S.medB[i]);
     var mark = new Uint8Array(N), cntA = 0, cntB = 0, n;      // mark: 1 = gA 점, 2 = gB 점, 3 = 둘 다
@@ -1702,7 +1715,7 @@
       return { cnt: c, out: out, n: vals.length };
     }
     var hA = hist(vA), hB = hist(vB);
-    return { i: i, W: W, H: H, x0: P.x0, y0: P.y0, A: A, B: B, D: D, Z: Z, mark: mark, cntA: cntA, cntB: cntB, med: med, sq: sq, fence: fence, K: K, h: h, sw: sw, sw0: swInfo.sw0, res: swInfo.res, floored: swInfo.floored,
+    return { i: i, W: W, H: H, x0: P.x0, y0: P.y0, A: A, B: B, AU: AU, BU: BU, D: D, Z: Z, mark: mark, cntA: cntA, cntB: cntB, med: med, sq: sq, fence: fence, K: K, h: h, sw: sw, sw0: swInfo.sw0, res: swInfo.res, floored: swInfo.floored,
       lo: lo, hi: hi, hA: hA, hB: hB, nA: vA.length, nB: vB.length, inA: vA.length - hA.out, inB: vB.length - hB.out, outA: hA.out, outB: hB.out, dlo: num(M.metrics[i].dlo), dhi: num(M.metrics[i].dhi) };
   }
   function a1Rows(i) {
@@ -1734,10 +1747,13 @@
     else { c = cw = ch = Math.max(2, Math.floor(box * dpr / Math.max(W, H))); cv.width = W * c; cv.height = H * c; tx = ty = 0; }
     cv.style.aspectRatio = cv.width + " / " + cv.height; cv._tf = { tx: tx, ty: ty, cw: cw, ch: ch };
     var g = cv.getContext("2d"); g.translate(tx, ty); var dk = dark(), nul = dk ? A1NUL_D : A1NUL, DV = dcols(), span = (o.dhi - o.dlo) || 1;
-    var V = kind === "a" ? o.A : kind === "b" ? o.B : o.Z;
+    var V = kind === "a" ? o.A : kind === "b" ? o.B : o.Z, VU = kind === "a" ? o.AU : kind === "b" ? o.BU : null, mutc = css("--muted");
     for (var n = 0; n < W * H; n++) {
-      var x = V[n], col;
-      if (x !== x && CI && o.A[n] !== o.A[n] && o.B[n] !== o.B[n]) continue;   // 슬롯 없는 자리 = 비움(원판 원 밖 모서리, 2026-12-11)
+      var x = V[n], col, uo = !!o.AU && (o.AU[n] === o.AU[n] || o.BU[n] === o.BU[n]);   // uo = 판정 영역 밖 슬롯
+      if (x !== x && CI && o.A[n] !== o.A[n] && o.B[n] !== o.B[n] && !uo) continue;   // 슬롯 없는 자리 = 비움(원판 원 밖 모서리, 2026-12-11)
+      if (x !== x && uo) { var ux = VU ? VU[n] : NaN;                                 // 판정 영역 밖 = 흐리게(원값 Map 은 그 값 색, 차이 Map 은 옅은 회색)
+        g.globalAlpha = ux === ux ? .3 : .13; g.fillStyle = ux === ux ? A1SEQ[Math.max(0, Math.min(10, Math.floor((ux - o.dlo) / span * 11)))] : mutc;
+        g.fillRect((n % W) * cw, ((n / W) | 0) * ch, cw + .5, ch + .5); g.globalAlpha = 1; continue; }
       if (x !== x) col = nul;
       else if (kind === "d") col = DV[dbin(x)];
       else col = A1SEQ[Math.max(0, Math.min(10, Math.floor((x - o.dlo) / span * 11)))];
@@ -1752,7 +1768,7 @@
     if (CI) { g.beginPath(); g.arc(CI.cx * cw, CI.cy * ch, (cv.width - 4) / 2, 0, 6.2832); g.lineWidth = Math.max(1, c * .12); g.strokeStyle = css("--muted"); g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1; }   // 원판 원
   }
   function a1Circ(o) {                                         // 원판 원: 두 그룹 슬롯(값 있음) 범위 중심 · 범위 · 정규 반지름(가로 · 세로 따로 1 로 늘린 좌표)
-    var W = o.W, H = o.H, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n, has = function (q) { return o.A[q] === o.A[q] || o.B[q] === o.B[q]; };
+    var W = o.W, H = o.H, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n, has = function (q) { return o.A[q] === o.A[q] || o.B[q] === o.B[q] || (!!o.AU && (o.AU[q] === o.AU[q] || o.BU[q] === o.BU[q])); };
     for (n = 0; n < W * H; n++) if (has(n)) { var x = n % W, y = (n / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (!(x1 >= x0)) return null; var cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, ax = x1 - x0 + 1, ay = y1 - y0 + 1, r2 = 0;
     for (n = 0; n < W * H; n++) if (has(n)) { var px = n % W, py = (n / W) | 0, dx = Math.max(Math.abs(px - cx), Math.abs(px + 1 - cx)) / ax, dy = Math.max(Math.abs(py - cy), Math.abs(py + 1 - cy)) / ay; r2 = Math.max(r2, dx * dx + dy * dy); }
