@@ -21,16 +21,32 @@
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
     cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
     cP: "M3 14c2.5-6 5.5-6 9 0s6.5 6 9 0", cF: "M4 20L20 4M14 4h6v6",
-    tUp: "M3 17l6-6 4 4 8-8M14 7h7v7", tDn: "M3 7l6 6 4-4 8 8M21 10v7h-7",   // 판정 칩 추세 화살표(2026-12-16): 증가 · 감소
     cH: "M3 12h17M14 6l6 6-6 6", cV: "M4 5c2.5 16 13.5 16 16 0", cX: "M5 5l14 14M19 5L5 19",   // 가로 · 세로 인자 반응 판정(2026-12-16): 가로(좌우) · 세로(포물선) · 가로×세로
     sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", pin: "M9 3h6l-1 7 3 3H7l3-3zM12 13v8", flag: "M5 21V4M5 4h11l-2 4 2 4H5", out: "M7 17L17 7M9 7h8v8" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
-  /* 반응 판정 칩(2026-12-16 가안): 글자(H = E · V = F · X = E×F) + 그 ITEM 의 추세 화살표(모양 1 증가 · 2 감소, 가운데에서 꺾이는 3 · 4 는 화살표 없이 — 판정 문장 · 그래프에서).
-     칸 색 = 판정(예전과 같음). ITEM 이 없으면(목록 머리) 글자만 */
-  var XYL = { H: "E", V: "F", X: "E×F" };
-  function cico(c, cls, title, i) {                            // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자) · i = ITEM(반응 판정 칩의 추세 화살표)
-    if (isXY() && XYL[c]) { var x = el("i", (cls ? cls + " " : "") + "xw"); x.appendChild(el("b", null, XYL[c]));
-      var sh = i != null && c !== "X" ? xyGet("sh", c, i) : null; if (sh === 1 || sh === 2) x.appendChild(ico(sh === 1 ? "tUp" : "tDn")); if (title) x.title = title; return x; }
+  /* 반응 판정 칩 = 지도 띠(2026-12-16): E(H) = 가로 세 칸(왼쪽 끝 · 센터 · 오른쪽 끝) · F(V) = 세로 세 칸(위쪽 끝 · 센터 · 아래쪽 끝) — 진할수록 그 자리 값이 높음
+     (반응 계수 xy.cf 로 설계 범위 끝 · 센터의 예측값을 구해 가장 낮은 칸 .2 ~ 가장 높은 칸 1 로 칠함, cf 가 없으면 모양 xy.sh 로).
+     E×F(X) = 2 × 2 칸, 값이 높은 대각선을 진하게. 칸 색 = 판정(예전과 같음), 띠 색 = 글자색. ITEM 이 없으면(목록 머리) 기본 띠 */
+  var XYL = { H: "E", V: "F" }, XY_SH = { 1: [.2, .55, 1], 2: [1, .55, .2], 3: [.3, 1, .3], 4: [.75, .2, .75] };
+  function xyLev(c, i) {                                       // 세 칸 진하기 [낮은 단계 끝, 센터, 높은 단계 끝]
+    var F = S.xy || {}, cf = F.cf, rg = c === "H" ? F.h : F.v, a = c === "H" ? ["h1", "h2"] : ["v1", "v2"];
+    if (i != null && cf && cf[a[0]] && rg) { var b1 = num(cf[a[0]][i]), b2 = num(cf[a[1]][i]);
+      if (b1 === b1 && b2 === b2 && (b1 || b2)) { var g = [rg[0], 0, rg[1]].map(function (t) { return b1 * t + b2 * t * t; }), lo = Math.min.apply(null, g), hi = Math.max.apply(null, g);
+        if (hi - lo > 1e-9) return g.map(function (v) { return .2 + .8 * (v - lo) / (hi - lo); }); } }
+    var sh = i != null ? xyGet("sh", c, i) : 1; return (XY_SH[sh] || [.45, .45, .45]).slice();
+  }
+  function xyStrip(c, i) {
+    var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"); g.setAttribute("viewBox", "0 0 16 16"); g.setAttribute("class", "sg-xs"); g.setAttribute("aria-hidden", "true");
+    function box(x, y, w, h, o) { var r = document.createElementNS(NS, "rect"); r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", 1); r.setAttribute("fill", "currentColor"); r.setAttribute("opacity", o.toFixed(2)); g.appendChild(r); }
+    if (c === "X") { var d = i != null ? xyGet("sh", "X", i) : 1, A = d === 2 ? .25 : 1, B = d === 2 ? 1 : .25;   // 1 = 오른쪽 위 · 왼쪽 아래 높음, 2 = 오른쪽 아래 · 왼쪽 위 높음
+      box(1.5, 1.5, 6, 6, B); box(8.5, 1.5, 6, 6, A); box(1.5, 8.5, 6, 6, A); box(8.5, 8.5, 6, 6, B); return g; }
+    var L = xyLev(c, i);
+    if (c === "H") L.forEach(function (o, k) { box(1 + k * 5, 4.5, 4, 7, o); });
+    else [L[2], L[1], L[0]].forEach(function (o, k) { box(4.5, 1 + k * 5, 7, 4, o); });   // 세로 = 위쪽 끝(높은 단계)부터
+    return g;
+  }
+  function cico(c, cls, title, i) {                            // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자) · i = ITEM(반응 판정 칩의 지도 띠)
+    if (isXY() && xyC(c)) { var x = el("i", (cls ? cls + " " : "") + "xw"); if (XYL[c]) x.appendChild(el("b", null, XYL[c])); x.appendChild(xyStrip(c, i)); if (title) x.title = title; return x; }
     var k = el("i", cls); if (ICO["c" + c]) k.appendChild(ico("c" + c)); else k.textContent = c; if (title) k.title = title; return k;
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
