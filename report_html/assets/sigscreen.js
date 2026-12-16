@@ -2014,7 +2014,7 @@
     RK.dash.xl.load([i]).then(function () {
       if (!DT || DT.seq !== seq) return;
       var z0 = Math.min(DT_ZMAX, (window.innerWidth * .9 - 40) / (DT_W + 24), (window.innerHeight - 190) / 520), z = Math.max(.8, z0), dpr = window.devicePixelRatio || 1, S = Math.min(4, Math.max(2, Math.ceil(z * dpr)));
-      var cv = RK.dash.xl.card(i, DT_W, S); if (!cv) { wait.textContent = "그리지 못했습니다"; return; }
+      var cv = RK.dash.xl.card(i, DT_W, S, "boxed"); if (!cv) { wait.textContent = "그리지 못했습니다"; return; }
       cv.style.width = Math.round(cv.width / S * z) + "px"; cv.style.height = "auto"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", KEYS[i] + " — Map · 차이 Map · 반응 · M - Item · Dist.");
       var pad = Math.max(0, (cv.width / S - DT_W) / 2), fr = el("div", "fr");   // 복사 그림용 흰 액자는 잘라 냄(다크에서 흰 띠가 됨) — 카드만 보이게
       fr.style.width = Math.round(DT_W * z) + "px"; fr.style.height = Math.round((cv.height / S - 2 * pad) * z) + "px"; fr.style.borderRadius = Math.round(12 * z) + "px";
