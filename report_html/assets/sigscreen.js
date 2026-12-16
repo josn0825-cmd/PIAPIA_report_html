@@ -24,7 +24,29 @@
     cH: "M3 12h17M14 6l6 6-6 6", cV: "M4 5c2.5 16 13.5 16 16 0", cX: "M5 5l14 14M19 5L5 19",   // 가로 · 세로 인자 반응 판정(2026-12-16): 가로(좌우) · 세로(포물선) · 가로×세로
     sieve: "M3 5h18l-7 8v6l-4 2v-8z", sheet: "M4 4h16v16H4zM4 10h16M10 10v10", chart: "M3 3v18h18M7 15l4-4 3 3 5-6", check: "M4 12l5 5L20 6", pin: "M9 3h6l-1 7 3 3H7l3-3zM12 13v8", flag: "M5 21V4M5 4h11l-2 4 2 4H5", out: "M7 17L17 7M9 7h8v8" };
   function ico(name) { var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); g.setAttribute("viewBox", "0 0 24 24"); g.setAttribute("class", "sg-ico"); g.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICO[name]); g.appendChild(p); return g; }
-  function cico(c, cls, title) {                               // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자)
+  /* 반응 판정 칩 = 지도 띠(2026-12-16): E(H) = 가로 세 칸(왼쪽 끝 · 센터 · 오른쪽 끝) · F(V) = 세로 세 칸(위쪽 끝 · 센터 · 아래쪽 끝) — 진할수록 그 자리 값이 높음
+     (반응 계수 xy.cf 로 설계 범위 끝 · 센터의 예측값을 구해 가장 낮은 칸 .2 ~ 가장 높은 칸 1 로 칠함, cf 가 없으면 모양 xy.sh 로).
+     E×F(X) = 2 × 2 칸, 값이 높은 대각선을 진하게. 칸 색 = 판정(예전과 같음), 띠 색 = 글자색. ITEM 이 없으면(목록 머리) 기본 띠 */
+  var XYL = { H: "E", V: "F" }, XY_SH = { 1: [.2, .55, 1], 2: [1, .55, .2], 3: [.3, 1, .3], 4: [.75, .2, .75] };
+  function xyLev(c, i) {                                       // 세 칸 진하기 [낮은 단계 끝, 센터, 높은 단계 끝]
+    var F = S.xy || {}, cf = F.cf, rg = c === "H" ? F.h : F.v, a = c === "H" ? ["h1", "h2"] : ["v1", "v2"];
+    if (i != null && cf && cf[a[0]] && rg) { var b1 = num(cf[a[0]][i]), b2 = num(cf[a[1]][i]);
+      if (b1 === b1 && b2 === b2 && (b1 || b2)) { var g = [rg[0], 0, rg[1]].map(function (t) { return b1 * t + b2 * t * t; }), lo = Math.min.apply(null, g), hi = Math.max.apply(null, g);
+        if (hi - lo > 1e-9) return g.map(function (v) { return .2 + .8 * (v - lo) / (hi - lo); }); } }
+    var sh = i != null ? xyGet("sh", c, i) : 1; return (XY_SH[sh] || [.45, .45, .45]).slice();
+  }
+  function xyStrip(c, i) {
+    var NS = "http://www.w3.org/2000/svg", g = document.createElementNS(NS, "svg"); g.setAttribute("viewBox", "0 0 16 16"); g.setAttribute("class", "sg-xs"); g.setAttribute("aria-hidden", "true");
+    function box(x, y, w, h, o) { var r = document.createElementNS(NS, "rect"); r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", w); r.setAttribute("height", h); r.setAttribute("rx", 1); r.setAttribute("fill", "currentColor"); r.setAttribute("opacity", o.toFixed(2)); g.appendChild(r); }
+    if (c === "X") { var d = i != null ? xyGet("sh", "X", i) : 1, A = d === 2 ? .25 : 1, B = d === 2 ? 1 : .25;   // 1 = 오른쪽 위 · 왼쪽 아래 높음, 2 = 오른쪽 아래 · 왼쪽 위 높음
+      box(1.5, 1.5, 6, 6, B); box(8.5, 1.5, 6, 6, A); box(1.5, 8.5, 6, 6, A); box(8.5, 8.5, 6, 6, B); return g; }
+    var L = xyLev(c, i);
+    if (c === "H") L.forEach(function (o, k) { box(1 + k * 5, 4.5, 4, 7, o); });
+    else [L[2], L[1], L[0]].forEach(function (o, k) { box(4.5, 1 + k * 5, 7, 4, o); });   // 세로 = 위쪽 끝(높은 단계)부터
+    return g;
+  }
+  function cico(c, cls, title, i) {                            // 지표 아이콘 칸: <i class=cls><svg …></i> (c = L·S·T·P·F, 그 밖은 글자) · i = ITEM(반응 판정 칩의 지도 띠)
+    if (isXY() && xyC(c)) { var x = el("i", (cls ? cls + " " : "") + "xw"); if (XYL[c]) x.appendChild(el("b", null, XYL[c])); x.appendChild(xyStrip(c, i)); if (title) x.title = title; return x; }
     var k = el("i", cls); if (ICO["c" + c]) k.appendChild(ico("c" + c)); else k.textContent = c; if (title) k.title = title; return k;
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -262,7 +284,7 @@
     var f = document.createDocumentFragment();
     COMP.forEach(function (c) {
       var cs = cstate(i, c, L), T = L.T[c], lo = num(S.lo[c][i]), e = Math.abs(num(S.e[c][i]));
-      var n = el("div", "n"), cb = cico(c, "sg-cb c" + (L.vd[i] ? cs : 0)); cb.setAttribute("aria-hidden", "true");
+      var n = el("div", "n"), cb = cico(c, "sg-cb c" + (L.vd[i] ? cs : 0), null, i); cb.setAttribute("aria-hidden", "true");
       n.appendChild(cb); cnEl(n, c, i); n.title = cn(c, i) + " — " + (CDESC[c] || "") + " · " + VI[cs].lab + (c === "F" ? frTxt(frOf(i)) : ""); f.appendChild(n);
       var wrap = el("div", "mwrap"); wrap.appendChild(meter((lo || 0) / T, (e || 0) / T, cs)); f.appendChild(wrap);
       var cv = cval(c, i), lr = lo / T, er = e / T, v = el("div", "f" + (lr >= .05 ? "" : " est"), lr >= .05 && isFinite(lr) ? "×" + fl(lr, 1) : isFinite(er) && er >= .05 ? "≈×" + fl(er, 1) : "–"); v.title = cv[0] + (cv[1] ? " · " + cv[1] : ""); f.appendChild(v);
@@ -480,7 +502,7 @@
     });
     host.appendChild(bx);
   }
-  function drawFlow() { drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
+  function drawFlow() { sumKpi(); drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
   function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USER 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
   function anPill() {                                           // 사이드바 USER 분석 알약 = 지금 단계 남은 일(2026-12-09)
     var t = $('.rk-navbtn[data-page="sec-analysis"] .rk-npill'); if (!t) return; var r = anPillVal();
@@ -548,10 +570,11 @@
     if (c && P.ph.parentNode) P.ph.parentNode.insertBefore(c, P.ph);
     P.ph.remove(); P.host.remove(); P.cg.classList.remove("sg-peeking"); stick();
   }
+  var SUM_DATA = false;                                         // 요약 시트 데이터 칸(summary.js maps · cases = Map 2장 + 대표 분류케이스 표)을 그릴지(2026-12-16: 뺌 — 화면 · Excel 모두. summary.js 에 있어도 무시)
   function sumPanel() {
     var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
     var box = el("div", "sg-sum"); box.id = "sg-sum";
-    var D = window.SG_SUMMARY, maps = D && D.schema === "summary-1" && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [], cs = D && D.cases && Array.isArray(D.cases.columns) ? D.cases : null;
+    var D = window.SG_SUMMARY, maps = SUM_DATA && D && D.schema === "summary-1" && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [], cs = SUM_DATA && D && D.cases && Array.isArray(D.cases.columns) ? D.cases : null;
     if (maps.length || cs) {                                    // 1줄: 데이터 칸
       var r1 = el("div", "sg-srow"); r1.style.gridTemplateColumns = maps.map(function () { return "minmax(0, 1fr)"; }).concat(cs ? ["minmax(0, 2fr)"] : []).join(" ");
       maps.forEach(function (m) {
@@ -600,8 +623,72 @@
     box.appendChild(r2);
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
     var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
+    var kp = el("div", "sg-skpi"); kp.id = "sg-skpi"; box.insertBefore(kp, box.firstChild);   // 맨 위: 한눈 결과 줄(2026-12-16)
+    var r4 = el("div", "sg-srow sg-srow4"), fc = famCard(); if (fc) r4.appendChild(fc);     // Sweet Tile 아래: 계열별 반응 + 조건에 가장 민감한 ITEM(2026-12-16)
+    var sc = sumCard("sg-ssens", "조건에 가장 민감한 ITEM", "★ 제안 위치에서 한 타일 벗어날 때 가장 크게 변하는 ITEM"); sc.id = "sg-ssens"; sc.hidden = true; r4.appendChild(sc);
+    box.insertBefore(r4, r2);
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
-    var nx = $("#sg-next", host); host.insertBefore(box, nx || null);
+    var nx = $("#sg-next", host); host.insertBefore(box, nx || null); sumKpi();
+  }
+  /* 한눈 결과 줄(2026-12-16): 전체 · 유의차(강한 차이 + 차이 있음) · SenPIA 제안 · 검토 남음 + 검토 진행 막대(CHECK · PASS). 판정 불가 ITEM 은 검토 개수에서 뺌. 검토 상태가 바뀌면 다시 그림(drawFlow) */
+  function sumKpi() {
+    var h = $("#sg-skpi"); if (!h) return; var J0 = level(L0), n = 0, sig = 0, ck = 0, ps = 0, i;
+    for (i = 0; i < NM; i++) { if (J0.vd[i] >= 3) sig++; if (noVerdict(i)) continue; n++; var s = stOf(i); if (s === "check") ck++; else if (s === "pass") ps++; }
+    var left = Math.max(0, n - ck - ps); h.textContent = "";
+    var tl = el("div", "sg-skt");
+    [["전체 ITEM", NM, ""], ["유의차", sig, "강한 차이 + 차이 있음"], ["SenPIA 제안", J0.nrec, "유의차 중 계열마다 상위"], ["검토 남음", left, "아직 CHECK · PASS 를 정하지 않은 ITEM"]].forEach(function (q, k) {
+      var d = el("div", "sg-sk" + (k === 3 && left > 0 ? " hot" : "")); d.appendChild(el("span", null, q[0])); d.appendChild(el("b", null, fmtN(q[1]))); if (q[2]) d.title = q[2]; tl.appendChild(d); });
+    h.appendChild(tl);
+    var pr = el("div", "sg-skp"), pb = el("div", "pb"), a = el("i", "check"), b = el("i", "pass"); a.style.width = (n ? ck / n * 100 : 0) + "%"; b.style.width = (n ? ps / n * 100 : 0) + "%"; pb.appendChild(a); pb.appendChild(b);
+    pr.appendChild(el("span", "l", "검토 진행 " + (n ? Math.round((ck + ps) / n * 100) : 0) + "%")); pr.appendChild(pb); pr.appendChild(el("span", "r", "Check + " + fmtN(ck) + " · Pass + " + fmtN(ps) + " · 남음 " + fmtN(left))); h.appendChild(pr);
+  }
+  /* 계열별 반응(2026-12-16): 계열(sig.js fam) × 지표 — 칸 = 그 계열에서 기준을 확실히 넘은 ITEM 수, 진하기 = 가장 큰 배수(확실한 최소 ÷ 기준, STRONG 의 두 배에서 가장 진함).
+     유의차가 있는 계열만 · 큰 순 · 최대 SUM_FAM 줄. 칸을 누르면 그 계열 · 지표에서 가장 큰 ITEM 으로 */
+  var SUM_FAM = 12;
+  function famCard() {
+    var F = S.fam; if (!F || !F.names || !F.idx) return null; var J0 = level(L0), R = F.names.map(function (nm) { return { nm: nm, c: {}, best: 0, n: 0 }; }), i;
+    for (i = 0; i < NM; i++) { var r = R[F.idx[i]]; if (!r || !J0.vd[i]) continue; COMP.forEach(function (c) { if (cstate(i, c, J0) < 3) return; var x = num(S.lo[c][i]) / J0.T[c], q = r.c[c] || (r.c[c] = { n: 0, x: 0, k: i }); q.n++; if (x > q.x) { q.x = x; q.k = i; } if (x > r.best) r.best = x; r.n++; }); }
+    R = R.filter(function (r) { return r.n; }).sort(function (a, b) { return b.best - a.best; }); if (!R.length) return null;
+    // 한 줄 = 계열 이름 · 지표 칸(작게: 유의차 ITEM 수, 진하기 = 가장 큰 배수) · 그 계열에서 가장 큰 ITEM 의 차이 Map(작게) + 이름 + 판정 문장 + 배수(2026-12-16)
+    var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 칸 숫자 = 유의차 ITEM 수 · 오른쪽 = 그 계열에서 가장 큰 ITEM"), t = el("div", "sg-sfaml"), hr = el("div", "r hd"); hr.appendChild(el("span"));
+    var hc = el("span", "cs"); COMP.forEach(function (cc) { var th = el("i", null, isXY() && xyC(cc) ? (XYL[cc] || "E×F") : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hc.appendChild(th); }); hr.appendChild(hc); hr.appendChild(el("span", "tt", "가장 큰 ITEM")); t.appendChild(hr);
+    FAMTOP = [];
+    R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("div", "r"), nm = el("span", "f", r.nm); nm.title = r.nm; tr.appendChild(nm); var cs = el("span", "cs"), top = null, tc = null;
+      COMP.forEach(function (cc) { var q = r.c[cc];
+        if (q) { if (!top || q.x > top.x) { top = q; tc = cc; } var o = Math.min(1, q.x / (2 * STRONG)), bb = el("button", "h" + (o > .55 ? " d" : ""), String(q.n)); bb.type = "button"; bb.style.background = "color-mix(in srgb, var(--sg-v4) " + Math.round(18 + 82 * o) + "%, transparent)";
+          bb.title = r.nm + " · " + CN[cc] + " — 유의차 ITEM " + q.n + "개 · 가장 큰 것 " + KEYS[q.k] + " " + times(q.x, 1) + " — 눌러서 보기"; bb.addEventListener("click", function () { sumGo(q.k); }); cs.appendChild(bb); }
+        else cs.appendChild(el("i", "z")); });
+      tr.appendChild(cs);
+      var tp = el("button", "tp"), cv = el("canvas", "mp"), tx = el("span", "tx"), k = top.k; tp.type = "button"; cv.width = cv.height = 1; cv.setAttribute("aria-hidden", "true");
+      tx.appendChild(el("b", null, KEYS[k].indexOf(r.nm) === 0 ? KEYS[k].slice(r.nm.length).replace(/^_/, "") || KEYS[k] : KEYS[k])); tx.appendChild(el("em", null, say(tc, k)));
+      tp.appendChild(cv); tp.appendChild(tx); var mw = el("span", "mt"); mw.appendChild(meter(top.x, Math.abs(num(S.e[tc][k])) / J0.T[tc], cstate(k, tc, J0))); tp.appendChild(mw); tp.appendChild(el("span", "x", "×" + fl(top.x, 1)));   // 막대 = 제안 목록과 같은 기준 대비 배수(눈금 = 기준 · 강함) tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 근거 보기"; tp.addEventListener("click", function () { sumGo(k); });
+      tr.appendChild(tp); t.appendChild(tr); FAMTOP.push({ k: k, cv: cv }); });
+    c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
+  }
+  var FAMTOP = [];
+  function famMaps() {                                          // 계열 줄의 작은 차이 Map(gA − gB, 오른쪽 패널 차이 Map 과 같은 값 · 같은 7색) — Sweet Tile 모으기가 끝난 뒤 차례로
+    var q = FAMTOP.slice(), P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1;
+    (function next() { var o = q.shift(); if (!o) return;
+      a1Rows(o.k).then(function (R) { var Q = a1Calc(o.k, R), DV = dcols(), g = o.cv.getContext("2d"); o.cv.width = W; o.cv.height = H; g.clearRect(0, 0, W, H);
+        for (var n = 0; n < W * H; n++) { var z = Q.Z[n]; if (z !== z) continue; g.fillStyle = DV[dbin(z)]; g.fillRect(n % W, (n / W) | 0, 1, 1); } })
+        .catch(function () { }).then(function () { setTimeout(next, 0); }); })();
+  }
+  /* 조건에 가장 민감한 ITEM(2026-12-16, Sweet Tile 이 반응 모형일 때): ★ 위치에서 한 타일 벗어날 때의 예측 변화(σ) = 반응 곡면의 기울기 — 가로 · 세로 중 큰 쪽, 큰 순 · 옆 칸 높이를 채우는 만큼(최소 SUM_SENS 개) */
+  var SUM_SENS = 6;
+  function sumSens() {
+    var c = $("#sg-ssens"), L = SWT; if (!c) return; $$(".sg-ssl, .sg-sempty", c).forEach(function (x) { x.remove(); });
+    if (!L || !L.xy || !L.xyA || !L.xyA.length) { c.hidden = true; return; } c.hidden = false;
+    var h = L.xyP[0], v = L.xyP[1], rows = L.xyA.map(function (a) { var dh = Math.abs(a[0] + 2 * a[1] * h + a[4] * v), dv = Math.abs(a[2] + 2 * a[3] * v + a[4] * h); return { k: a.k, m: Math.max(dh, dv), e: dh >= dv }; })
+      .sort(function (a, b) { return b.m - a.m; }), mx = Math.max(rows[0].m, 1e-9), ul = el("div", "sg-ssl");
+    rows.forEach(function (r) { var li = el("div", "r"), b = el("button", "sg-sname", KEYS[r.k]); b.type = "button"; b.title = KEYS[r.k] + " — SenPIA 제안에서 근거 보기"; b.addEventListener("click", function () { sumGo(r.k); });
+      var bar = el("span", "b"), f = el("i"); f.style.width = Math.max(4, r.m / mx * 100) + "%"; bar.appendChild(f);
+      li.appendChild(b); li.appendChild(bar); li.appendChild(el("span", "v", (r.e ? SW_E : SW_F) + " 한 타일 " + r.m.toFixed(2) + "σ")); li.title = "★ 제안 위치에서 " + (r.e ? SW_E : SW_F) + " 를 한 타일 바꾸면 값이 약 " + r.m.toFixed(2) + "σ 변함(선별 기준 " + swF(L.xyT, 2) + "σ)"; ul.appendChild(li); });
+    c.appendChild(ul);
+    // 줄 수 = 옆 칸(계열별 반응) 높이를 채우는 만큼(최소 SUM_SENS 개) — 넘치는 줄은 숨김. 옆 칸 높이가 바뀌면 다시 맞춤
+    var fam = $(".sg-sfam", c.parentNode), fit = function () { var li = $$(".r", ul), n = SUM_SENS; li.forEach(function (x) { x.hidden = false; });
+      if (fam && li.length && getComputedStyle(c.parentNode).gridTemplateColumns.split(" ").length > 1) { var h = li[0].getBoundingClientRect().height || 32, av = fam.getBoundingClientRect().bottom - ul.getBoundingClientRect().top - 12; n = Math.max(SUM_SENS, Math.floor(av / h)); }
+      li.forEach(function (x, k) { x.hidden = k >= n; }); };
+    fit(); if (fam && window.ResizeObserver && !c._ro) { c._ro = new ResizeObserver(function () { requestAnimationFrame(function () { var u = $(".sg-ssl", c); if (u) { ul = u; fit(); } }); }); c._ro.observe(fam); }
   }
   /* ================= Sweet Tile 제안(2026-12-11, 요약 시트 3줄) =================
      지도 = gA 슬롯 배치(값 색 없음) + 타일 구분선. 사용자가 기준 타일 1개를 누르고 EEE · FFF · EEE_diff · FFF_diff 를 넣으면
@@ -648,7 +735,7 @@
     var F = S && S.design === "xy" && S.xy, cf = F && F.cf; L.xy = false;
     if (!cf || F.ok === false || F.cc == null || !L.items || !L.items.length) return false;
     var ct = L.T[F.cc], lv = level(L0), Tm = Math.min(num(lv.T.H), num(lv.T.V), num(lv.T.X)); if (!ct || !(Tm > 0)) return false;
-    var A = []; L.items.forEach(function (k) { var a = ["h1", "h2", "v1", "v2", "x"].map(function (f) { var v = num(cf[f] && cf[f][k]); return v === v ? v : 0; }); if (a.some(function (v) { return v !== 0; })) A.push(a); });
+    var A = []; L.items.forEach(function (k) { var a = ["h1", "h2", "v1", "v2", "x"].map(function (f) { var v = num(cf[f] && cf[f][k]); return v === v ? v : 0; }); if (a.some(function (v) { return v !== 0; })) { a.k = k; A.push(a); } });
     var nK = A.length, hmin = Infinity, hmax = -Infinity, vmin = Infinity, vmax = -Infinity, at = {};
     function g(a, h, v) { return a[0] * h + a[1] * h * h + a[2] * v + a[3] * v * v + a[4] * h * v; }
     L.list.forEach(function (o) { o.h = o.bx - ct.bx; o.v = ct.by - o.by; at[o.h + "," + o.v] = o; hmin = Math.min(hmin, o.h); hmax = Math.max(hmax, o.h); vmin = Math.min(vmin, o.v); vmax = Math.max(vmax, o.v); });
@@ -677,7 +764,7 @@
     for (k = 0; k < nK; k++) gc[k] = g(A[k], bh, bv); L.xyBad = {};   // 지도 음영: ★ 기준으로 안전 범위 밖(T 넘게 변하는) 타일
     L.list.forEach(function (o) { for (k = 0; k < nK; k++) if (Math.abs(g(A[k], o.h, o.v) - gc[k]) > Tm) { L.xyBad[o.code] = 1; break; } });
     var sp = swTc(L, ct.bx + bh, ct.by - bv); L.best = { x0: L.ox + bt.bx * (L.qx || L.px), y0: L.oy + bt.by * (L.qy || L.py), x: sp[0], y: sp[1], margin: Math.max(0, best), tile: bt.code };
-    L.xy = true; L.xyT = Tm; L.xyK = nK; L.ctrIgn = 0; return true;
+    L.xy = true; L.xyT = Tm; L.xyK = nK; L.xyA = A; L.xyP = [bh, bv]; L.ctrIgn = 0; return true;
   }
   function swScore() {                                         // 마진(위험까지 최소 거리) → 연속 최적점(2026-12-11: 타일 칸이 아니라 기하 위치) + 타일 마진(눈금자 색)
     if (swXY(SWT)) return;
@@ -711,7 +798,7 @@
   function swGather(items, box) {                              // 제안 ITEM 의 튀는 슬롯 · σ 를 차례로 모음(묶음 읽기는 대시보드가 함)
     var L = SWT; L.tot = items.length; L.items = items; var n = 0;
     function next() {
-      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
+      if (n >= items.length) { L.ready = true; swScore(); swDraw(box); sumSens(); famMaps(); if (ready) { drawList(); markSel(false); } return; }   // 센터형 표시 · 거르기 반영
       var k = items[n++];
       a1Rows(k).then(function (R) { var Q = a1Calc(k, R); ctrNote(k, R, Q); for (var c = 0; c < L.N; c++) { if (Q.mark[c]) L.hot[c]++; var z = Q.Z[c]; if (z === z) L.sig[c] += Math.abs(z); } })
         .catch(function (e) { if (window.console) console.warn("[sweet] " + KEYS[k], e); })
@@ -771,7 +858,7 @@
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
     var halo = css("--card") || "#fff", rc0 = ref ? (function (t) { return [t[0] * cw, t[1] * ch]; })(swTc(L, ref.bx, ref.by)) : null;   // 기준 = 그 타일 칸의 중심
     if (rc0) { g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rc0[0], rc0[1]); g.fillStyle = cRef; g.fillText("기준", rc0[0], rc0[1]); }
-    if (ref) cv.setAttribute("aria-label", GA + " 슬롯 배치 · 기준 타일 " + ref.name + (SWQ.auto ? "(기본 = 원판 중심)" : "") + " — 눌러서 기준 타일 바꾸기");
+    if (ref) cv.setAttribute("aria-label", GA + " 슬롯 배치 · 파란 칸 = 기준 타일" + (SWQ.auto ? "(기본 = 가운데)" : "") + " — 눌러서 기준 타일 바꾸기");
     if (B) { var p1 = [B.x * cw, B.y * ch];
       if (rc0) { var dx = p1[0] - rc0[0], dy = p1[1] - rc0[1], dl = Math.sqrt(dx * dx + dy * dy);   // 기준 → ★ 화살표(어느 쪽으로 얼마나)
         if (dl > cs * 1.2) { var ux = dx / dl, uy = dy / dl, ah = Math.max(6, cs * .7), s0 = Math.min(dl * .35, cs * 1.3), s1 = Math.min(dl * .3, cs * .9), ax = p1[0] - ux * s1, ay = p1[1] - uy * s1;
@@ -781,21 +868,24 @@
       g.fillStyle = "#fff"; g.font = "700 " + Math.round(rr * 1.3) + "px sans-serif"; g.fillText("★", p1[0], p1[1] + .5); }
     cv._cs = cs; cv._pad = 0;
     // 안내 · 결과(2026-12-11 C 안): 덜 찼으면 할 일 한 줄 · 다 차면 추천 한 줄 + EEE · FFF 눈금자
-    var msg = $(".sg-swmsg", box), res = $(".sg-swres", box); res.textContent = ""; msg.hidden = false; SWRW = res.clientWidth;
-    if (!L.list.length) { msg.textContent = "타일 정보가 없습니다"; return; }
-    if (!L.ready) { msg.textContent = "계산 중… " + L.done + " / " + L.tot; return; }
-    if (!ref) { msg.textContent = "Map에서 기준 타일을 누르세요"; return; }
-    if (!vals) { var f0 = B ? swBlk(L, B.x, B.y) : null, mv = f0 ? (swMove(f0.fx - ref.bx, "→", "←") + " " + swMove(ref.by - f0.fy, "↑", "↓")).trim() : "";
-      msg.textContent = (B ? "★ SWEET = 기준에서 " + (mv ? mv + " 타일" : "그대로") + " · " : "") + (SWQ.auto ? "기준 = 가운데 타일(바꾸려면 Map에서 누르기) · " : "") + "값을 모두 넣으면 EEE · FFF 로 보여 줍니다"; return; }
-    msg.hidden = true;
-    var fb = swBlk(L, B.x, B.y), bv = swVals(fb), rc = el("div", "sg-swreco"); rc.appendChild(el("b", null, "★ SWEET"));
-    var dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
-    rc.appendChild(el("span", "v", "EEE " + swF(bv.E, dE) + " · FFF " + swF(bv.F, dF)));
-    rc.title = (L.xy ? "안전 범위(제안 ITEM " + L.xyK + "개의 예측 변화가 모두 " + swF(L.xyT, 2) + "σ 안)가 가장 넓은 지점 · 반경 " + swF(B.margin, 2) + " 타일 · 회색 = 이 지점 기준 범위 밖 타일 · 점 = 참고용 튀는 슬롯" : "이상 타점 · 엣지에서 가장 먼 지점") + " · slot " + swF(L.x0 + B.x - .5, 1) + ", " + swF(L.y0 + B.y - .5, 1) + " · 기준에서 " + swMove(bv.nx, "→", "←") + " " + swMove(bv.ny, "↑", "↓") + " 타일";
-    res.appendChild(rc);
-    res.appendChild(swRuler("EEE", L, fb.fx, ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE - 1, bv.E, dE));
-    res.appendChild(swRuler("FFF", L, fb.fy, ref, function (o) { return o.by; }, function (k) { return swVals({ bx: ref.bx, by: k }).F; }, dF - 1, bv.F, dF));
+    // 결과(2026-12-16 문장 강조형): 문장 한 줄 + 제안 값 칩(입력 전 = Map 의 제안 위치 칩) · 기준에서 몇 타일 · 입력 묶음 머리 = 기준 타일 안내 · 값이 다 차면 눈금자
+    var msg = $(".sg-swmsg", box), res = $(".sg-swres", box), inh = $(".sg-swinh", box); res.textContent = ""; msg.textContent = ""; msg.classList.remove("wait"); SWRW = res.clientWidth;
+    if (!L.list.length) { msg.classList.add("wait"); msg.textContent = "타일 정보가 없습니다"; return; }
+    if (inh) { inh.textContent = ""; inh.appendChild(el("b", null, "기준 타일")); inh.appendChild(document.createTextNode(ref ? " Map의 파란 칸" + (SWQ.auto ? "(가운데)" : "") + " · Map에서 눌러 변경" + (vals ? "" : " · 값을 넣으면 " + SW_E + ", " + SW_F + " 값으로 보여 드려요") : " Map에서 기준 타일을 누르세요")); }
+    if (!L.ready) { msg.classList.add("wait"); msg.textContent = "계산 중… " + L.done + " / " + L.tot; return; }
+    if (!B) { msg.classList.add("wait"); msg.textContent = "제안 위치를 찾지 못했습니다"; return; }
+    var fb = swBlk(L, B.x, B.y), bv = vals ? swVals(fb) : null, sn = el("p", "sg-sws"); sn.appendChild(el("b", null, SW_E + ", " + SW_F + " 평가")); sn.appendChild(document.createTextNode("의 All Item 분석결과 "));
+    var rc = el("span", "sg-swreco"), dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);   // 타일 사이 값이라 입력보다 한 자리 더
+    if (bv) [[SW_E, swF(bv.E, dE)], [SW_F, swF(bv.F, dF)]].forEach(function (q) { var k = el("span", "sg-swv"); k.appendChild(el("small", null, q[0])); k.appendChild(document.createTextNode(q[1])); rc.appendChild(k); });
+    else rc.appendChild(el("span", "sg-swv loc", "★ Map의 제안 위치"));
+    rc.title = (L.xy ? "안전 범위(제안 ITEM " + L.xyK + "개의 예측 변화가 모두 " + swF(L.xyT, 2) + "σ 안)가 가장 넓은 지점 · 반경 " + swF(B.margin, 2) + " 타일 · 회색 = 이 지점 기준 범위 밖 타일 · 점 = 참고용 튀는 슬롯" : "이상 타점 · 엣지에서 가장 먼 지점") + " · slot " + swF(L.x0 + B.x - .5, 1) + ", " + swF(L.y0 + B.y - .5, 1);
+    sn.appendChild(rc); sn.appendChild(document.createTextNode(" 를 제안드립니다.")); msg.appendChild(sn);
+    if (ref) { var mv = (swMove(fb.fx - ref.bx, "←→".charAt(1), "←") + " " + swMove(ref.by - fb.fy, "↑", "↓")).trim().replace(/ (?=[←→↑↓])/, " · "); msg.appendChild(el("div", "sg-swmv", mv ? "기준에서 " + mv + " 타일" : "기준 타일과 같은 위치")); }
+    if (!bv) return;
+    res.appendChild(swRuler(SW_E, L, fb.fx, ref, function (o) { return o.bx; }, function (k) { return swVals({ bx: k, by: ref.by }).E; }, dE - 1, bv.E, dE));
+    res.appendChild(swRuler(SW_F, L, fb.fy, ref, function (o) { return o.by; }, function (k) { return swVals({ bx: ref.bx, by: k }).F; }, dF - 1, bv.F, dF));
   }
+  var SW_E = "EEE", SW_F = "FFF";                              // 화면에 쓰는 두 조건 이름(문장 · 입력 · 눈금자)
   var SWRW = 0;                                                 // 눈금자 폭 = 결과 칸 폭(그릴 때 잼)
   function swRuler(name, L, fk, ref, key, val, dc, bvv, bdc) {  // 눈금자: 타일 칸마다 값 · 색 띠 = 그 칸 타일의 가장 큰 마진 · ▼ SWEET(타일 사이 소수 위치 + 값) · ▽ 기준. 작은 값 → 큰 값
     var ks = {}; L.list.forEach(function (o) { var q = key(o); ks[q] = Math.max(ks[q] || 0, o.margin); });
@@ -835,23 +925,27 @@
     SWKEY = SKEY + ":sweet"; SWQ = swLoad(); if (typeof SWQ.ref !== "number") SWQ.ref = -1;
     var body = el("div", "sg-swbody"), mw = el("div", "sg-swmw"), cv = el("canvas", "sg-swmap"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", GA + " 슬롯 배치 · 타일 구분선 — 눌러서 기준 타일 선택");
     mw.appendChild(cv);
-    var side = el("div", "sg-swside"), msg = el("div", "sg-swmsg"), form = el("div", "sg-swform");
-    [["E", "EEE", "기준 타일 EEE"], ["dE", "EEE_diff", "오른쪽 타일마다 +"], ["F", "FFF", "기준 타일 FFF"], ["dF", "FFF_diff", "위쪽 타일마다 +"]].forEach(function (f) {
-      var lb = el("label", "sg-swf"), inp = el("input"); inp.type = "number"; inp.step = "any"; inp.value = SWQ[f[0]] != null ? SWQ[f[0]] : ""; inp.setAttribute("aria-label", f[1]);
-      inp.addEventListener("input", function () { SWQ[f[0]] = inp.value; swSave(); swDraw(c); });
-      lb.title = f[2]; lb.appendChild(el("b", null, f[1])); lb.appendChild(inp); form.appendChild(lb); });
-    side.appendChild(form); side.appendChild(msg);
-    body.appendChild(mw); body.appendChild(side); body.appendChild(el("div", "sg-swres")); c.appendChild(body);   // 결과 표 = 입력 아래(좁은 화면은 지도 · 입력 아래 전체 폭)
+    var side = el("div", "sg-swside"), msg = el("div", "sg-swmsg"), form = el("div", "sg-swform"), inb = el("div", "sg-swin");
+    inb.appendChild(el("div", "sg-swinh")); inb.appendChild(form);   // 입력 묶음(2026-12-16): 머리 = 기준 타일 안내 · 조건마다 한 줄(기준 값 · 타일당 +)
+    [[SW_E, [["E", "EEE", "기준 값", "기준 타일의 값"], ["dE", "EEE_diff", "타일당 +", "오른쪽 타일마다 더해지는 값"]]], [SW_F, [["F", "FFF", "기준 값", "기준 타일의 값"], ["dF", "FFF_diff", "타일당 +", "위쪽 타일마다 더해지는 값"]]]].forEach(function (row) {
+      var r = el("div", "sg-swrow"); r.appendChild(el("b", null, row[0]));
+      row[1].forEach(function (f) { var lb = el("label", "sg-swf"), inp = el("input"); inp.type = "number"; inp.step = "any"; inp.value = SWQ[f[0]] != null ? SWQ[f[0]] : ""; inp.setAttribute("aria-label", f[1]);
+        inp.addEventListener("input", function () { SWQ[f[0]] = inp.value; swSave(); swDraw(c); });
+        lb.title = row[0] + " " + f[3]; lb.appendChild(el("span", null, f[2])); lb.appendChild(inp); r.appendChild(lb); });
+      form.appendChild(r); });
+    side.appendChild(msg); side.appendChild(inb);
+    body.appendChild(mw); body.appendChild(side); body.appendChild(el("div", "sg-swres")); c.appendChild(body);   // 결과 문장 → 입력 묶음 → 눈금자(좁은 화면은 지도 · 입력 아래 전체 폭)
     cv.addEventListener("click", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch);
       if (x < 0 || y < 0 || x >= SWT.W || y >= SWT.H) return; var t = SWT.tile[y * SWT.W + x]; if (t < 0) return; SWQ.ref = t; SWQ.auto = false; swSave(); swDraw(c); });
     cv.addEventListener("mousemove", function (ev) { if (!SWT || !cv._tf) return; var b = cv.getBoundingClientRect(), T = cv._tf, x = Math.floor((ev.clientX - b.left - T.tx) / T.cw), y = Math.floor((ev.clientY - b.top - T.ty) / T.ch), t = x >= 0 && y >= 0 && x < SWT.W && y < SWT.H ? SWT.tile[y * SWT.W + x] : -1, o = SWT.T[t];
-      cv.title = o ? "타일 " + o.name + " · slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? (SWT.xy ? " · 안전 반경 " + Math.round(o.margin * 100) / 100 + " 타일" : " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯") : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
+      cv.title = o ? "slot " + (SWT.x0 + x) + ", " + (SWT.y0 + y) + (SWT.ready ? (SWT.xy ? " · 안전 반경 " + Math.round(o.margin * 100) / 100 + " 타일" : " · 마진 " + Math.round(o.margin * 10) / 10 + " 슬롯") : "") + " — 눌러서 기준 타일로" : ""; cv.style.cursor = o ? "pointer" : "default"; });
     var started = false;
     function start() { if (started) return; started = true;
       a1Rows(items.length ? items[0] : 0).then(function (R) { SWT = swLayout(R); if (SWQ.ref >= 0 && !SWT.T[SWQ.ref]) SWQ.ref = -1;
         if (SWQ.ref < 0) { SWQ.ref = swDefRef(SWT); SWQ.auto = SWQ.ref >= 0; }   /* 기본 기준 타일 = 원판 중심에 가장 가까운 타일(2026-12-13) */ swDraw(c); swGather(items, c); })
         .catch(function (e) { msg.textContent = "Map을 그리지 못했습니다: " + (e && e.message || e); }); }
     if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); } }); io.observe(c); } else start();
+    msg.classList.add("wait"); msg.textContent = "계산 준비 중…";
     if (window.ResizeObserver) new ResizeObserver(function () { if (SWT) requestAnimationFrame(function () { swDraw(c); }); }).observe(mw);
     return c;
   }
@@ -1122,13 +1216,13 @@
         if (P[1]) { f = xlFit(P[1], 330, 330); h0 = Math.max(h0, s.pic(r, P[0] || side ? s.x(4) : 4, P[1], f[0], f[1], "Sweet Tile Map")); }   // 대표 이미지가 없으면 왼쪽부터
         var rows = [], ref = SWT && SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null;
         if (SWT && SWT.ready && SWT.best && vals) { var fb = swBlk(SWT, SWT.best.x, SWT.best.y), bv = swVals(fb), dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);
-          rows = [["SWEET EEE", +bv.E.toFixed(dE)], ["SWEET FFF", +bv.F.toFixed(dF)], ["기준 타일", ref.name + (SWQ.auto ? " (기본 = 원판 중심)" : "")], ["입력 EEE / EEE_diff", SWQ.E + " / " + SWQ.dE], ["입력 FFF / FFF_diff", SWQ.F + " / " + SWQ.dF],
+          rows = [["SWEET EEE", +bv.E.toFixed(dE)], ["SWEET FFF", +bv.F.toFixed(dF)], ["기준 타일", SWQ.auto ? "가운데 타일(기본)" : "직접 고른 타일"], ["입력 EEE / EEE_diff", SWQ.E + " / " + SWQ.dE], ["입력 FFF / FFF_diff", SWQ.F + " / " + SWQ.dF],
             ["기준에서 이동(타일)", (swMove(bv.nx, "→", "←") + " " + swMove(bv.ny, "↑", "↓")).trim() || "0"], ["SWEET 위치(slot)", swF(SWT.x0 + SWT.best.x - .5, 1) + ", " + swF(SWT.y0 + SWT.best.y - .5, 1)]]; }
         else rows = [["상태", !SWT ? "Sweet Tile 을 계산하지 못함" : !SWT.ready ? "계산 중이었음" : !ref ? "기준 타일 없음" : "EEE · FFF · diff 값을 넣지 않음"]];
         rows.push(["종합 ITEM", Object.keys(J.rec).filter(function (k) { return J.rec[k]; }).length + "개"]);
         var r1 = xlTable(B, s, r, 8, ["Sweet Tile", "값"], rows); s.cols[8] = 150; s.cols[9] = 150;
         r = Math.max(r + h0, r1) + 2;
-        var maps = Array.isArray(D.maps) ? D.maps.slice(0, 2) : [];
+        var maps = SUM_DATA && Array.isArray(D.maps) ? D.maps.slice(0, 2) : [];
         if (!maps.length) return;
         r = xlSec(B, s, r, "■ " + maps.map(function (m) { return m.title || "Map"; }).join(" · "));
         return Promise.all(maps.map(function (m) { return xlSrcPic(B, m.src, cache); })).then(function (Q) { var h = 0;
@@ -1294,7 +1388,7 @@
   }
   function cells(i, L) {                                        // 지표 5칸(L S T P F) — 칸 색 = 그 지표 판정(0–4), 글자 = 지표 머리글자
     var w = el("span", "sg-cells"); w.setAttribute("aria-hidden", "true"); if (!inScope(i)) return w;   // 판정 범위 밖 = 칸 없음
-    COMP.forEach(function (c) { var d = L.vd[i] ? cstate(i, c, L) : 0, k = cico(c, "c" + d); k.title = CN[c] + " · " + VI[d].lab; w.appendChild(k); });
+    COMP.forEach(function (c) { var d = L.vd[i] ? cstate(i, c, L) : 0, k = cico(c, "c" + d, null, i); k.title = CN[c] + (isXY() && xyC(c) && c !== "X" && xyShape(c, i) ? " · " + xyShape(c, i) : "") + " · " + VI[d].lab; w.appendChild(k); });
     return w;
   }
   function drawList() {
@@ -1415,7 +1509,7 @@
       [[1, "×1"], [STRONG, "×" + STRONG], [YMAX, "×" + YMAX]].forEach(function (t) { var x = el("span", null, t[1]); x.style.left = t[0] / YMAX * 100 + "%"; sc.appendChild(x); });
       ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div"));
       var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
-      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J))); cnEl(k, c, i); wy.appendChild(k); });
+      var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J), null, i)); cnEl(k, c, i); wy.appendChild(k); });
     }
     drawTable(i, v);
     a1Show(i);
@@ -1822,7 +1916,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "Map · 분류케이스 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "Sweet Tile 제안 · 대표 유의차 ITEM 으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
