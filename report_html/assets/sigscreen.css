@@ -795,4 +795,36 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-scharts.sg-peeking > .sg-secdf { visibility: hidden; }
 .sg-peek { position: absolute; left: 0; right: 0; top: 0; z-index: 20; pointer-events: none; }
 .sg-peek .sg-card { position: static; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+/* 제안 목록 C안(2026-12-16): 계열 = 접히는 한 줄 + 펼친 계열의 ITEM 행. 열 머리 숨김 · 판정 점 숨김 · 검토 버튼은 점(마우스를 올린 행 · 고른 행은 버튼) */
+.sg-page .sg-grouped .sg-lcols { display: none; }
+.sg-page .sg-grouped .sg-fam { display: none; }
+.sg-page .sg-famrow { display: grid; grid-template-columns: 12px minmax(0, 1fr) 92px 120px 78px; gap: 10px; align-items: center; min-height: 38px; padding: 0 14px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; }
+.sg-page .sg-famrow:hover { background: var(--accent-soft); }
+.sg-page .sg-famrow .cr { color: var(--muted); font-size: 10px; text-align: center; }
+.sg-page .sg-famrow .nm { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.sg-page .sg-famrow .nm b { font: 600 13px var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
+.sg-page .sg-famrow .nm .n { flex: none; font-size: 11px; color: var(--muted); }
+.sg-page .sg-famrow .mx { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sg-page .sg-famrow .mx .sg-meter { flex: 1; }
+.sg-page .sg-famrow .mx .x { width: 40px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sg-page .sg-famrow .dots { display: flex; justify-content: flex-end; gap: 3px; }
+.sg-page .sg-famrow .d { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.sg-page .sg-famrow .d.check { background: var(--warn); box-shadow: none; }
+.sg-page .sg-famrow .d.pass { background: var(--ok); box-shadow: none; }
+.sg-page .sg-grouped .sg-row { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+.sg-page .sg-row.sg-sub { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+.sg-page .sg-row.sg-sub:hover, .sg-page .sg-row.sg-sub[aria-selected="true"] { background: var(--accent-soft); }
+.sg-page .sg-row.sg-sub .sg-dot { visibility: hidden; }
+.sg-page .sg-grouped .sg-row .nm .sg-mt { padding: 0; background: none; font-size: 9px; opacity: .85; }
+.sg-page .sg-grouped .sg-more { margin-left: 36px; }
+/* 검토 점: 버튼 그대로(누르면 PENDING · CHECK · PASS 고르기) — 누르는 영역 24×20, 보이는 점 10px */
+.sg-page .sg-grouped .sg-row:not(:hover):not([aria-selected="true"]) .st .badge { width: 24px; min-width: 0; height: 20px; padding: 5px 7px; font-size: 0; background-clip: content-box; border-radius: 50%; }
+.sg-page .sg-grouped .sg-row:not(:hover):not([aria-selected="true"]) .st .badge .bc { display: none; }
+.sg-page .sg-grouped .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.none { background: radial-gradient(circle, transparent 3.4px, var(--muted) 3.6px, var(--muted) 4.9px, transparent 5.1px); box-shadow: none; border: 0; }
+
+.sg-page .sg-grouped .sg-row .st { display: flex; justify-content: flex-end; align-items: center; }
+.sg-page .sg-grouped .sg-row:not(:hover):not([aria-selected="true"]) .st .badge { display: block; }
+.sg-page .sg-famrow .dots { padding-right: 7px; }
+.sg-page .sg-rst[hidden] { display: none; }
+.sg-page .sg-rst.arm { color: #fff; background: var(--warn); border-color: var(--warn); }
 
