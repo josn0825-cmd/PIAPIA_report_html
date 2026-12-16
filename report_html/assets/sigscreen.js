@@ -689,7 +689,8 @@
     var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 칸 숫자 = 유의차 ITEM 수 · 오른쪽 = 그 계열에서 가장 큰 ITEM"), t = el("div", "sg-sfaml"), hr = el("div", "r hd"); hr.appendChild(el("span"));
     var hc = el("span", "cs"); COMP.forEach(function (cc) { var th = el("i", null, isXY() && xyC(cc) ? (XYL[cc] || XYL.H + "×" + XYL.V) : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hc.appendChild(th); }); hr.appendChild(hc); hr.appendChild(el("span", "tt", "가장 큰 ITEM")); t.appendChild(hr);
     FAMTOP = [];
-    R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("div", "r"), nm = el("span", "f", r.nm); nm.title = r.nm; tr.appendChild(nm); var cs = el("span", "cs"), top = null, tc = null;
+    /* 2026-12-17: 계열 이름도 누르면 그 계열의 가장 큰 ITEM 자세히 보기(좁은 화면에선 이름만 보여서 눌러도 반응이 없었음) */
+    R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("div", "r"), nm = el("button", "f", r.nm); nm.type = "button"; tr.appendChild(nm); var cs = el("span", "cs"), top = null, tc = null;
       COMP.forEach(function (cc) { var q = r.c[cc];
         if (q) { if (!top || q.x > top.x) { top = q; tc = cc; } var o = Math.min(1, q.x / (2 * STRONG)), bb = el("button", "h" + (o > .55 ? " d" : ""), String(q.n)); bb.type = "button"; bb.style.background = "color-mix(in srgb, var(--sg-v4) " + Math.round(18 + 82 * o) + "%, transparent)";
           bb.title = r.nm + " · " + CN[cc] + " — 유의차 ITEM " + q.n + "개 · 가장 큰 것 " + KEYS[q.k] + " " + times(q.x, 1) + " — 눌러서 보기"; bb.addEventListener("click", function () { dtOpen(q.k, R.slice(0, SUM_FAM).map(function (r2) { return r2.c[cc] ? r2.c[cc].k : -1; }).filter(function (x) { return x >= 0; }), "sum"); }); cs.appendChild(bb); }
@@ -698,6 +699,7 @@
       var tp = el("button", "tp"), cv = el("canvas", "mp"), tx = el("span", "tx"), k = top.k; tp.type = "button"; cv.width = cv.height = 1; cv.setAttribute("aria-hidden", "true");
       tx.appendChild(el("b", null, KEYS[k].indexOf(r.nm) === 0 ? KEYS[k].slice(r.nm.length).replace(/^_/, "") || KEYS[k] : KEYS[k])); tx.appendChild(el("em", null, say(tc, k)));
       tp.appendChild(cv); tp.appendChild(tx); var mw = el("span", "mt"); mw.appendChild(meter(top.x, Math.abs(num(S.e[tc][k])) / J0.T[tc], cstate(k, tc, J0))); tp.appendChild(mw); tp.appendChild(el("span", "x", "×" + fl(top.x, 1))); tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 자세히 보기"; tp.addEventListener("click", function () { dtOpen(k, FAMTOP.map(function (f0) { return f0.k; }), "sum"); });   // 막대 = 제안 목록과 같은 단계 칸
+      nm.title = r.nm + " — 가장 큰 ITEM " + KEYS[k] + " 자세히 보기"; nm.addEventListener("click", function () { dtOpen(k, FAMTOP.map(function (f0) { return f0.k; }), "sum"); });
       tr.appendChild(tp); t.appendChild(tr); FAMTOP.push({ k: k, cv: cv }); });
     c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
   }
@@ -2013,7 +2015,7 @@
     var H0 = 0, W0 = 0, old = $(".fr", bd); if (old) { var or0 = old.getBoundingClientRect(); H0 = or0.height; W0 = or0.width; } bd.textContent = ""; var wait = el("div", "wait", "그리는 중…"); if (H0) { wait.style.height = H0 + "px"; wait.style.width = W0 + "px"; } bd.appendChild(wait);
     RK.dash.xl.load([i]).then(function () {
       if (!DT || DT.seq !== seq) return;
-      var z0 = Math.min(DT_ZMAX, (window.innerWidth * .9 - 40) / (DT_W + 24), (window.innerHeight - 190) / 520), z = Math.max(.8, z0), dpr = window.devicePixelRatio || 1, S = Math.min(4, Math.max(2, Math.ceil(z * dpr)));
+      var nw = window.innerWidth < 700, z0 = Math.min(DT_ZMAX, (window.innerWidth * .96 - (nw ? 24 : 52)) / DT_W, (window.innerHeight - 190) / 520), z = Math.max(nw ? .5 : .8, z0), dpr = window.devicePixelRatio || 1, S = Math.min(4, Math.max(2, Math.ceil(Math.max(z, nw ? 1 : 0) * dpr)));   // 좁은 화면(휴대폰): 폭에 맞춰 줄임(손가락으로 확대해도 선명하게 배율은 유지)
       var cv = RK.dash.xl.card(i, DT_W, S, "boxed"); if (!cv) { wait.textContent = "그리지 못했습니다"; return; }
       cv.style.width = Math.round(cv.width / S * z) + "px"; cv.style.height = "auto"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", KEYS[i] + " — Map · 차이 Map · 반응 · M - Item · Dist.");
       var pad = Math.max(0, (cv.width / S - DT_W) / 2), fr = el("div", "fr");   // 복사 그림용 흰 액자는 잘라 냄(다크에서 흰 띠가 됨) — 카드만 보이게

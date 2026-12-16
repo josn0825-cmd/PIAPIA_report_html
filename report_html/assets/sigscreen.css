@@ -1063,3 +1063,15 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-page .sg-go-to.dt i { display: none; }
 .rk-navbtn .sg-navsub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--muted); opacity: .85; }
 .wcard .sgv .sg-cells i.xw { width: auto; padding: 0 2px; }   /* 고침(2026-12-17): 카드 판정 줄 칩이 13px 고정 폭이라 글자 · 띠가 칸 밖으로 넘쳤음 */
+
+/* 계열별 반응: 계열 이름 = 버튼(2026-12-17) · 좁은 화면 배치 고침(가장 큰 ITEM 이름 칸이 0 폭이 되고 배수가 밖으로 밀리던 것) */
+.sg-sfaml button.f { border: 0; background: none; padding: 0; margin: 0; text-align: left; cursor: pointer; min-width: 0; }
+.sg-sfaml button.f:hover, .sg-sfaml button.f:focus-visible { color: var(--accent); }
+@media (max-width: 900px) { .sg-sfaml .tp { grid-template-columns: 34px minmax(0, 1fr) 44px; } .sg-sfaml .mt { display: none; } }
+@media (max-width: 600px) {
+  .sg-sfaml .r, .sg-sfaml .r.hd { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .sg-sfaml .r .tp { grid-column: 1 / -1; }
+  .sg-sfaml .r.hd .tt { display: none; }
+  .sg-dt { padding: 6px; } .sg-dt .bd { padding: 10px; min-width: 0; } .sg-dt .bd .wait { min-width: 0; width: 80vw; }
+  .sg-dt .hd { padding: 8px 8px 8px 12px; gap: 6px; } .sg-dt .ft { padding: 8px 12px 10px; gap: 8px; } .sg-dt .lk { margin-left: 0; }
+}
