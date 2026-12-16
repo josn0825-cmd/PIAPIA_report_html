@@ -920,3 +920,7 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 #sg-sum .sg-sfam .sg-sh { flex-wrap: wrap; row-gap: 2px; } #sg-sum .sg-sfam .sg-sh > span { white-space: normal; }
 @media (max-width: 900px) { .sg-srow4 { grid-template-columns: minmax(0, 1fr); } .sg-sfaml .r { grid-template-columns: minmax(60px, 90px) auto minmax(0, 1fr); gap: 8px; } }
 .sg-ssl .r[hidden] { display: none; }
+.sg-sfaml .tp { grid-template-columns: 34px minmax(0, 250px) minmax(50px, 1fr) 44px; }
+.sg-sfaml .mt { display: block; min-width: 0; } .sg-sfaml .x { text-align: right; }
+.sg-sfaml .r.hd { grid-template-columns: minmax(70px, 110px) auto minmax(0, 1fr); }
+@media (max-width: 900px) { .sg-sfaml .tp { grid-template-columns: 34px minmax(0, 1fr) 44px; } .sg-sfaml .mt { display: none; } }

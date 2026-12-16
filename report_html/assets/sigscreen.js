@@ -661,7 +661,7 @@
       tr.appendChild(cs);
       var tp = el("button", "tp"), cv = el("canvas", "mp"), tx = el("span", "tx"), k = top.k; tp.type = "button"; cv.width = cv.height = 1; cv.setAttribute("aria-hidden", "true");
       tx.appendChild(el("b", null, KEYS[k].indexOf(r.nm) === 0 ? KEYS[k].slice(r.nm.length).replace(/^_/, "") || KEYS[k] : KEYS[k])); tx.appendChild(el("em", null, say(tc, k)));
-      tp.appendChild(cv); tp.appendChild(tx); tp.appendChild(el("span", "x", "×" + fl(top.x, 1))); tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 근거 보기"; tp.addEventListener("click", function () { sumGo(k); });
+      tp.appendChild(cv); tp.appendChild(tx); var mw = el("span", "mt"); mw.appendChild(meter(top.x, Math.abs(num(S.e[tc][k])) / J0.T[tc], cstate(k, tc, J0))); tp.appendChild(mw); tp.appendChild(el("span", "x", "×" + fl(top.x, 1)));   // 막대 = 제안 목록과 같은 기준 대비 배수(눈금 = 기준 · 강함) tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 근거 보기"; tp.addEventListener("click", function () { sumGo(k); });
       tr.appendChild(tp); t.appendChild(tr); FAMTOP.push({ k: k, cv: cv }); });
     c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
   }
