@@ -1487,7 +1487,7 @@
         if (bg && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(bg)) { rrect(g, q5.left - R.left, q5.top - R.top, q5.width, q5.height, rr5); g.fillStyle = bg; g.fill(); }
         if (bw5 > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(c5.borderTopColor)) { rrect(g, q5.left - R.left + bw5 / 2, q5.top - R.top + bw5 / 2, q5.width - bw5, q5.height - bw5, rr5); g.strokeStyle = c5.borderTopColor; g.lineWidth = bw5; g.stroke(); } });
       $$("svg", x).forEach(paintSvg);
-      $$(".hd b, .hd .x, .hd .sh, .nt, svg text", x).forEach(function (t5) { var q6 = t5.getBoundingClientRect(), c6 = getComputedStyle(t5); if (!q6.width) return; g.font = c6.fontWeight + " " + c6.fontSize + " " + c6.fontFamily; g.fillStyle = t5.tagName === "text" ? c6.fill : c6.color; g.textBaseline = "middle"; g.textAlign = "left"; g.fillText(t5.textContent, q6.left - R.left, q6.top - R.top + q6.height / 2); });
+      $$(".hd b, .hd .x, .hd .sh, .nt, .lg span, svg text", x).forEach(function (t5) { var q6 = t5.getBoundingClientRect(), c6 = getComputedStyle(t5); if (!q6.width) return; g.font = c6.fontWeight + " " + c6.fontSize + " " + c6.fontFamily; g.fillStyle = t5.tagName === "text" ? c6.fill : c6.color; g.textBaseline = "middle"; g.textAlign = "left"; g.fillText(t5.textContent, q6.left - R.left, q6.top - R.top + q6.height / 2); });
     });
     g.restore(); rrect(g, .5, .5, R.width - 1, R.height - 1, RAD); g.strokeStyle = theme.css("--line"); g.lineWidth = 1; g.stroke();   // 테두리는 내용 위에
     cvs.forEach(function (c) { c._dpr = 0; draw(c); });   // 원래 배율로(캐시 복사)

@@ -1567,12 +1567,22 @@
     if (!mini) h.appendChild(el("span", "sh", cs >= 3 ? xyShape(c, i) : cs === 2 ? "경계" : "반응 없음"));
     return h;
   }
-  function xyNote() { return "점 = 다른 조건이 센터 줄(±" + XY_BAND + "칸)인 타일의 " + GA + " − " + GB + " · 선 = 판정에 쓴 반응 곡선"; }
+  /* 그래프 아래 범례(2026-12-17, 설명 줄 대신): [원판 그림 — 점에 쓴 타일 줄을 색 띠로] ● 다른 조건은 센터 고정 · 이 조건만 바꾼 타일 ─ 추세. 긴 설명은 도움말(title) */
+  function xyTip(c) { var me = c === "H" ? TERM_E : TERM_F, ot = c === "H" ? TERM_F : TERM_E;
+    return "점 = " + ot + " 가 센터 줄(센터와 그 양옆 " + XY_BAND + "줄)인 타일만 골라, " + me + " 단계마다 " + GA + " − " + GB + " 를 모은 값(튀는 값은 잘라 낸 평균)\n선 = 판정에 쓴 반응 곡선(추세)\n세로 점선 = 센터 조건 · 두 그래프의 세로축 범위는 같음"; }
+  function xyLegend(i, c, L) {
+    var NS = "http://www.w3.org/2000/svg", me = c === "H" ? TERM_E : TERM_F, ot = c === "H" ? TERM_F : TERM_E, cs = L.vd[i] ? cstate(i, c, L) : 0, col = cs >= 3 ? "var(" + VI[cs].v + ")" : "var(--muted)", d = el("div", "lg");
+    function sv(vb, cls, kids) { var g = document.createElementNS(NS, "svg"); g.setAttribute("viewBox", vb); g.setAttribute("class", cls); g.setAttribute("aria-hidden", "true"); kids.forEach(function (q) { var e = document.createElementNS(NS, q[0]); for (var k in q[1]) e.setAttribute(k, q[1][k]); if (q[2]) e.style[q[2]] = col; g.appendChild(e); }); return g; }
+    d.appendChild(sv("0 0 22 22", "ic", [["circle", { cx: 11, cy: 11, r: 10, class: "wf" }], ["rect", c === "H" ? { x: 1.6, y: 8, width: 18.8, height: 6, rx: 1, class: "bd" } : { x: 8, y: 1.6, width: 6, height: 18.8, rx: 1, class: "bd" }, "fill"]]));
+    d.appendChild(sv("0 0 10 10", "dt2", [["circle", { cx: 5, cy: 5, r: 3.2 }, "fill"]])); d.appendChild(el("span", null, ot + " 센터 고정 · " + me + "만 바꾼 타일"));
+    d.appendChild(sv("0 0 18 10", "ln2", [["line", { x1: 1, y1: 5, x2: 17, y2: 5, class: "l" }, "stroke"]])); d.appendChild(el("span", null, "추세"));
+    d.title = xyTip(c); return d;
+  }
   function xyPanel(i) {
     var xc = $("#sg-xyc"); if (!xc) { xc = el("div", "sg-xyc"); xc.id = "sg-xyc"; var ml = $("#sg-d-meters"); ml.parentNode.insertBefore(xc, ml); }
     xc.hidden = false; xc.textContent = ""; var g = el("div", "g"), tipf = meterTip(i, J);
-    ["H", "V"].forEach(function (c) { var p = el("div", "p"); p.dataset.c = c; var hd = xyHead(i, c, J); tipf(hd, c); p.appendChild(hd); var pl = el("div", "pl wait"); pl.textContent = "값을 불러오는 중…"; p.appendChild(pl); g.appendChild(p); });
-    xc.appendChild(g); xc.appendChild(el("div", "nt", xyNote()));
+    ["H", "V"].forEach(function (c) { var p = el("div", "p"); p.dataset.c = c; var hd = xyHead(i, c, J); tipf(hd, c); p.appendChild(hd); var pl = el("div", "pl wait"); pl.textContent = "값을 불러오는 중…"; p.appendChild(pl); p.appendChild(xyLegend(i, c, J)); g.appendChild(p); });
+    xc.appendChild(g);
     if (CI.X != null) { var r = el("div", "p x"), hx = xyHead(i, "X", J); tipf(hx, "X"); r.appendChild(hx); xc.appendChild(r); }
     if (A1 && A1.i === i && A1._R) xyCurves(i, A1._R, A1);
   }
@@ -1623,15 +1633,14 @@
       if (D.has) { var d = ""; for (t = 0; t <= 40; t++) { var xv = x0 + (x1 - x0) * t / 40; d += (t ? "L" : "M") + X(xv).toFixed(1) + " " + Y(D.gf(xv) + D.c0).toFixed(1); } var ln = sv("path", { d: d, class: "ln" }); ln.style.stroke = col; if (mini) ln.setAttribute("vector-effect", "non-scaling-stroke"); g.appendChild(ln); }
       if (mini) { var dd = ""; pts.forEach(function (q) { dd += "M" + X(q[0]).toFixed(1) + " " + Y(q[1]).toFixed(1) + "h0"; }); var dp = sv("path", { d: dd, class: "dp", "vector-effect": "non-scaling-stroke" }); dp.style.stroke = col; g.appendChild(dp); }   // 늘어나도 둥근 점(선 끝 모양)
       else pts.forEach(function (q) { var dot = sv("circle", { cx: X(q[0]).toFixed(1), cy: Y(q[1]).toFixed(1), r: 2.6, class: "dt" }); dot.style.fill = col; dot.appendChild(sv("title", {}, CN[c] + " " + (q[0] > 0 ? "+" : "") + q[0] + "칸 · " + GA + " − " + GB + " " + fmt(q[1], 3) + " · 타일 " + q[3] + "개(슬롯 " + q[2] + "개)")); g.appendChild(dot); });
-      pl.appendChild(g); pl.title = (mini ? CN[c] + " 반응 — " : "") + "점 = " + (c === "H" ? TERM_F : TERM_E) + " 가 센터 줄(±" + XY_BAND + "칸)인 타일만 — 그 단계 타일들의 " + GA + " − " + GB + " 대표값(절사 평균) · 선 = 판정에 쓴 반응 곡선 · 세로 점선 = 센터 조건 · 두 칸의 세로축 범위는 같음" + (mini ? " (" + fmt(lo + pad, 3) + " ~ " + fmt(hi - pad, 3) + ")" : "");
+      pl.appendChild(g); pl.title = (mini ? CN[c] + " 반응\n" : "") + xyTip(c) + (mini ? "\n세로축 " + fmt(lo + pad, 3) + " ~ " + fmt(hi - pad, 3) : "");
     });
   }
   /* 분석 시트 카드용(2026-12-17): X - Item 자리에 TERM_E · TERM_F 반응 한 쌍. mini = A 서머리 카드(작게 · 눈금 글자 없음) */
   function xyEl(i, L, mini) {
     var w = el("div", "sg-xyd" + (mini ? " mini" : "")), pls = {};
     ["H", "V"].forEach(function (c) { var p = el("div", "p"), hd = xyHead(i, c, L, mini), pl = el("div", "pl wait"); if (!mini) { var mi = meterInfo(i, c, L); hd.title = mi[0] + "\n" + mi[1].map(function (r) { return r[0] + " " + r[1]; }).join("\n"); }
-      p.appendChild(hd); p.appendChild(pl); pls[c] = pl; w.appendChild(p); });
-    if (!mini) w.appendChild(el("div", "nt", xyNote()));
+      p.appendChild(hd); p.appendChild(pl); if (!mini) p.appendChild(xyLegend(i, c, L)); pls[c] = pl; w.appendChild(p); });
     a1Rows(i).then(function (R) { xyDraw(i, R, pls, L, mini); }).catch(function (e) { pls.H.classList.remove("wait"); pls.V.classList.remove("wait"); pls.H.textContent = "그리지 못했습니다"; if (window.console) console.warn("[xy] " + KEYS[i], e); });
     return w;
   }
