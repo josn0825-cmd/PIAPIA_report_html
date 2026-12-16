@@ -31,7 +31,7 @@ ITEM_NUM = ("sw", "medA", "medB", "sA", "sB", "dL", "psup", "cA", "cB")   # ITEM
 ITEM_INT = ("nA", "nB", "nP", "ptype", "psign")                    # ITEM 별 정수
 REQUIRED = frozenset(("schema", "created", "n", "keys_sha", "comp", "rule", "levels", "level0", "state", "e", "lo", "hi")
                      + ITEM_NUM + ITEM_INT)
-OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope"))   # frank = 상관 랭크로 고른 인자(선택)
+OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope", "logic", "gq"))   # logic · gq = 판정 로직 판 · 판정 품질 진단(2026-12-16)   # frank = 상관 랭크로 고른 인자(선택)
 LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -250,6 +250,11 @@ class SigAnalyzer:
                     and all(_int(j) and -1 <= j < len(t) for j, t in zip(fr["sel"], fr["top"]))
             if not ok:
                 bad("frank 은 {factors: [인자 이름…], top: ITEM 별 [[인자 번호, 순위, 점수, 기울기 차] …], sel: ITEM 별 고른 후보 번호} 이어야 함(ITEM 수 n 과 길이가 같게)")
+        gq = d.get("gq")                              # 판정 품질 진단(선택): {iso, tdn, sfl, few, rho, kap} — 각각 ITEM 수 길이의 수(null 가능) 배열
+        if gq is not None and not (isinstance(gq, dict) and _int(d["n"]) and all(isinstance(v, list) and len(v) == d["n"] for v in gq.values())):
+            bad("gq 는 {이름: ITEM 수 길이의 배열} 이어야 함")
+        if d.get("logic") is not None and not isinstance(d["logic"], str):
+            bad("logic 은 문자열이어야 함")
         fam = d.get("fam")
         if fam is not None and not (isinstance(fam, dict) and isinstance(fam.get("names"), list) and isinstance(fam.get("idx"), list)):
             bad("fam 은 {names: [계열 이름…], idx: [ITEM 별 계열 번호…]} 이어야 함")

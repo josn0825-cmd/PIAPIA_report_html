@@ -13,12 +13,21 @@
     이 도구가 쓴 키는 status0_auto 에 적어 두었다가 다시 돌릴 때 바꿔 쓴다. --clear-default-check = 이 도구가 쓴 것만 지움.
 
 방법(지표 5개, 전부 단위 없는 값):
-    L 수준   같은 슬롯끼리 뺀 차이(gA − gB)의 10% 절사평균 ÷ σ
-    S 산포   그룹별 강건 척도(Huber M-척도) 비의 로그
-    T 꼬리   짝과 크게 어긋난 슬롯(차이 > 4σd)을 어느 그룹 값이 튄 것인지로 나눠 센 비율의 차
-    P 패턴   차이 지도를 h×h 평균으로 평활한 성분의 진폭(잡음 몫 제거) ÷ σ
-    F 인자   구분인자에 대한 그룹별 기울기 차 × 인자 범위 ÷ σ — 볼 인자 = 상관 랭크(--frank)가 고른 상위 3개 중 가장 큰 것, 없으면 1번
+    L 수준   같은 슬롯끼리 뺀 차이(gA − gB)의 가중 10% 절사평균 ÷ σ
+    S 산포   그룹별 강건 척도(가중 Huber M-척도, σ 하한) 비의 로그
+    T 꼬리   짝과 크게 어긋난 슬롯(차이 > 4σd)을 어느 그룹 값이 튄 것인지로 나눠 센 비율의 차 — 슬롯은 공간 지지 가중치만큼 센다
+    P 패턴   차이 지도를 가중 h×h 평균으로 평활한 성분의 진폭(잡음 몫 제거) ÷ σ × 타일 연속성 배수
+    F 인자   구분인자에 대한 그룹별 기울기 차 × 인자 범위 ÷ σ — 타일(shot) 중앙값끼리 회귀(구분인자는 타일 단위 값),
+             볼 인자 = 상관 랭크(--frank)가 고른 상위 3개 중 가장 큰 것, 없으면 1번
     σ = 두 그룹 강건 척도의 제곱평균(그룹 안 산포). 값의 단위가 달라도 같은 눈금으로 비교된다.
+가비지성 유의차 억제(2026-12-16 — 0/1 형 극값 · 공간 비연속 차이가 유의로 잡히던 것):
+    σ_eff    연속값 = max(M-척도, ½ × (P99.5 − P0.5)/5.15, 분해능 × 2) · 값 수준 4개 이하 = max(M-척도, 표준편차) — 척도 붕괴 방지
+    w_s      슬롯 지지: 극값(연속값 |값 − 중앙| > 3σ · 수준이 적은 ITEM 은 다수 수준이 아닌 값)은 3×3 반쪽 이웃 넷 중 하나가
+             이어 줘야 1, 모두 끊기면 0(고립). 수준이 적은 ITEM 의 소수 수준 배치가 두 그룹 모두 공간 무작위(Moran's I < 0.1)면 소수 수준 슬롯 = 0
+    W_t      타일 지지: 타일을 60% 이상 덮는 shot 단위 차이가 튀면(타일 간 3σ) shot 격자 인접 타일 또는 구분인자 순서의
+             아래 · 위 타일 중 하나가 이어 줘야 1, 모두 끊기면 0 — 급변은 한쪽만 이어지면 인정. 타일 9개 미만이면 건너뜀
+    가중치   w = w_s × W_t 를 L · S · T · P 에 · 유효 표본 수 = 가중치(Kish) × (1 − ρ)/(1 + ρ), ρ = 차이 지도 Moran's I
+    패턴     타일 차이 지도의 Geary C 가 1 을 넘으면(이웃 타일끼리 엇갈림) 2 − C 배(0~1)
 판정(지표마다):
     최소 크기 lo = |크기| − 3·표준오차,  최대 크기 hi = |크기| + 2·표준오차
     기준 T = max(실무 기준 × 민감도, 이번 비교의 평소 변동 상한)      평소 변동 상한 = 전체 ITEM 분포의 중앙 + 3 × 강건σ
@@ -53,6 +62,12 @@ STRONG, K, K_EQ, KB, MIN_N, K_TAIL = 2.5, 3.0, 2.0, 3.0, 30, 4.0
 FR_K = 3                                                                       # 상관 랭크에서 ITEM 마다 볼 인자 수
 REC_FAM = 3                                                                    # 제안 = 강함 + 유의 중 갈래(family)마다 유의차 큰 순 상위 몇 개(리포트 sigscreen.js REC_FAM 과 같게)
 C_HUB = 2.0
+# 2026-12-16 가비지성 유의차 억제(σ 붕괴 · 공간 비연속) — 근거: docs 의 문헌 조사(분해능 하한 · 한쪽 이웃 지지 · 타일 단위 인자)
+RES_K, TAIL_HALF = 2.0, 0.5        # σ_eff = max(M-척도, TAIL_HALF × 꼬리 척도, RES_K × 분해능)
+K_EXT, K_EXT_T = 3.0, 3.0          # 공간 지지를 따질 극값: 슬롯 |값 − 중앙| > K_EXT·σ · 타일 |d_t − 중앙| > K_EXT_T·타일 간 σ
+TILE_MIN = 9                       # 타일 단계(타일 지지 · 타일 Geary · 타일 회귀)를 쓰는 최소 타일 수
+T_COVER = 0.6                      # 타일 지지를 따지는 shot 단위 차이 = 타일 슬롯의 60% 이상이 같은 방향으로 벗어남
+KLEV, I_MIN = 4, 0.1               # 값 수준이 KLEV 개 이하 = 0/1 · 눈금형 · 그 소수 수준 지시 지도의 Moran's I 가 두 그룹 모두 I_MIN 미만 = 공간 무작위
 _Phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
 _phi = lambda x: math.exp(-x * x / 2) / math.sqrt(2 * math.pi)
 BETA = (2 * _Phi(C_HUB) - 1) - 2 * C_HUB * _phi(C_HUB) + 2 * C_HUB ** 2 * (1 - _Phi(C_HUB))
@@ -122,15 +137,152 @@ def trimmean(S, n, frac=0.1):
     return np.where(hi > lo, (cs[r, hi] - cs[r, lo]) / np.maximum(hi - lo, 1), np.nan)
 
 
-def mscale(X, center, S, n, it=12):
-    """Huber M-척도: 이상치에 강하고, 값 종류가 적은 이산 데이터에서도 매끄럽다. 0 으로 수렴하면 거의 상수."""
+def mscale(X, center, S, n, it=12, W=None):
+    """Huber M-척도: 이상치에 강하고, 값 종류가 적은 이산 데이터에서도 매끄럽다. 0 으로 수렴하면 거의 상수.
+    W = 슬롯 가중치(공간 지지, 0~1) — 주면 반복식의 평균을 가중 평균으로(고립 극값이 척도를 키우지 않게)."""
     s = (rowq(S, n, .8413) - rowq(S, n, .1587)) / 2
     alt = (rowq(S, n, .975) - rowq(S, n, .025)) / 3.92
     s = np.where(s > 0, s, np.where(alt > 0, alt, np.nanstd(X, 1)))
-    R2 = (X - center[:, None]) ** 2
+    R2 = (X - center[:, None]) ** 2; ok = ~np.isnan(X)
+    Wt = (np.ones_like(X) if W is None else W) * ok; sw_ = np.maximum(Wt.sum(1), 1e-12)
     for _ in range(it):
-        s = s * np.sqrt(np.nanmean(np.minimum(R2 / (s * s)[:, None], C_HUB ** 2), 1) / BETA)
+        t = np.where(ok, np.minimum(R2 / np.maximum(s * s, 1e-300)[:, None], C_HUB ** 2), 0)
+        s = s * np.sqrt((t * Wt).sum(1) / sw_ / BETA)
     return np.nan_to_num(s)
+
+
+def resolution(S, n):
+    """정렬된 행 → 분해능(0 이 아닌 가장 작은 값 간격, 부동소수 잡음 간격은 무시). 값이 하나뿐이면 0."""
+    d = np.diff(S, axis=1); big = np.nanmax(np.abs(S), 1); span = rowq(S, n, 1.0) - rowq(S, n, 0.0)
+    tol = np.maximum(big, span) * 1e-9
+    d = np.where(d > tol[:, None], d, np.inf); r = np.min(d, 1)
+    return np.where(np.isfinite(r), r, 0.0)
+
+
+def sig_eff(sM, S, n, res, few, sdp):
+    """σ_eff — 값이 한쪽에 몰려 M-척도가 무너질 때(0/1 형 · 눈금 데이터)의 하한.
+    연속값 ITEM = max(M-척도, ½·꼬리 척도, 분해능 × RES_K), 꼬리 척도 = (P99.5 − P0.5) / 5.15 (정규분포면 σ — 정규형은 바뀌지 않는다).
+    값 수준이 KLEV 개 이하인 ITEM(few) = max(M-척도, 두 그룹을 합친 표준편차 sdp) — 0/1 형의 실제 산포(√(p(1−p)) × 간격)."""
+    tail = (rowq(S, n, .995) - rowq(S, n, .005)) / 5.15
+    cont = np.maximum(np.maximum(sM, TAIL_HALF * np.nan_to_num(tail)), RES_K * res)
+    return np.where(few, np.maximum(sM, np.nan_to_num(sdp)), cont)
+
+
+def halves(G, need):
+    """(NM, H, W) 지도 → 4 반쪽 이웃(위 · 아래 · 왼 · 오른, 각 3칸)의 중앙값 (4, NM, H, W). 있는 칸이 need 개 미만이면 NaN."""
+    Hh, Ww = G.shape[1], G.shape[2]; P = np.pad(G, ((0, 0), (1, 1), (1, 1)), constant_values=np.nan)
+    sh = lambda dy, dx: P[:, 1 + dy:1 + dy + Hh, 1 + dx:1 + dx + Ww]
+    out = []
+    for cells in (((-1, -1), (-1, 0), (-1, 1)), ((1, -1), (1, 0), (1, 1)), ((-1, -1), (0, -1), (1, -1)), ((-1, 1), (0, 1), (1, 1))):
+        st = np.stack([sh(dy, dx) for dy, dx in cells]); c = (~np.isnan(st)).sum(0)
+        m = np.nanmedian(st, 0); out.append(np.where(c >= need, m, np.nan))
+    return np.stack(out)
+
+
+def support(dev, nb):
+    """극값의 이웃 지지(0~1). dev = 중심에서 벗어난 양, nb = 이웃 집합들의 대표값(dev 와 같은 기준, 마지막 축 앞 = 집합).
+    한 집합이라도 그 값을 이어 주면(|이웃 − 값| ≤ ½|dev|) 1, 모든 집합이 끊기면 0 — 한쪽 이웃만 맞아도 되므로 급변 경계는 산다.
+    판단할 이웃이 없으면 1(지우지 않음)."""
+    a = 1 - np.abs(nb - dev[None]) / np.maximum(np.abs(dev), 1e-300)[None]
+    best = np.nanmax(np.where(np.isnan(nb), -np.inf, a), 0)
+    return np.where(np.isfinite(best), np.clip(2 * best, 0, 1), 1.0)
+
+
+def slot_weight(G, cen, thr):
+    """슬롯 지지 가중치 w_s(2026-12-16): |값 − 중앙| > thr 인 극값만 보고(연속값 = K_EXT·σ, 수준이 적은 ITEM = 다수 수준이 아닌 값),
+    3×3 의 반쪽 이웃 넷 중 하나라도 이어 주면 지지. 고립 극값(0/1 산발 · 외딴 스파이크) = 0, 군집 · 경계의 극값 = 1, 극값이 아닌 슬롯 = 1."""
+    dev = G - cen[:, None, None]; ext = np.abs(dev) > thr[:, None, None]
+    with np.errstate(all="ignore"):
+        nb = halves(G, 2) - cen[None, :, None, None]
+        w = support(dev, nb)
+    return np.where(ext, w, 1.0)
+
+
+def moran(Z, ok):
+    """격자 지도(NM, H, W)의 Moran's I(상하좌우 이웃). 값이 없거나 상수면 0."""
+    z = np.where(ok, Z - (np.where(ok, Z, 0).sum((1, 2)) / np.maximum(ok.sum((1, 2)), 1))[:, None, None], 0.0)
+    num = (z[:, 1:, :] * z[:, :-1, :]).sum((1, 2)) + (z[:, :, 1:] * z[:, :, :-1]).sum((1, 2))
+    wsum = (ok[:, 1:, :] & ok[:, :-1, :]).sum((1, 2)) + (ok[:, :, 1:] & ok[:, :, :-1]).sum((1, 2))
+    den = (z ** 2).sum((1, 2)); n = ok.sum((1, 2))
+    return np.where((wsum > 0) & (den > 0), n / np.maximum(wsum, 1) * num / np.maximum(den, 1e-300), 0.0)
+
+
+def geary(Z, ok):
+    """격자 지도(NM, H, W)의 Geary's C(상하좌우 이웃). 1 = 무작위 · 1 미만 = 이웃끼리 닮음(연속). 판단 불가면 1."""
+    mu = np.where(ok, Z, 0).sum((1, 2)) / np.maximum(ok.sum((1, 2)), 1); n = ok.sum((1, 2))
+    dz = lambda a, b, m: np.where(m, (a - b) ** 2, 0).sum((1, 2))
+    m1 = ok[:, 1:, :] & ok[:, :-1, :]; m2 = ok[:, :, 1:] & ok[:, :, :-1]
+    num = dz(Z[:, 1:, :], Z[:, :-1, :], m1) + dz(Z[:, :, 1:], Z[:, :, :-1], m2); wsum = m1.sum((1, 2)) + m2.sum((1, 2))
+    den = np.where(ok, (Z - mu[:, None, None]) ** 2, 0).sum((1, 2))
+    return np.where((wsum > 0) & (den > 0), (n - 1) * num / np.maximum(2 * wsum * den, 1e-300), 1.0)
+
+
+def wtrim(X, Wt, frac=0.1):
+    """가중 절사평균: 값 순으로 놓고 누적 가중치 양끝 frac 씩을 버린 가중 평균. 가중치 합이 0 이면 NaN."""
+    Xn = np.where(np.isnan(X), np.inf, X); o = np.argsort(Xn, 1); r = np.arange(X.shape[0])[:, None]
+    Xs = X[r, o]; Ws = np.where(np.isnan(Xs), 0, Wt[r, o]); cw = Ws.cumsum(1); tot = cw[:, -1:]; mid = cw - Ws / 2
+    keep = (mid >= frac * tot) & (mid <= (1 - frac) * tot); kw = Ws * keep
+    return np.where(kw.sum(1) > 0, np.where(keep, np.nan_to_num(Xs) * kw, 0).sum(1) / np.maximum(kw.sum(1), 1e-300), np.nan)
+
+
+class Tiles:
+    """타일(shot) 구조: 행 → 타일 번호, 타일 → shot 격자 칸(gx, gy). 타일 정보가 없거나 TILE_MIN 개 미만이면 ok = False."""
+
+    def __init__(self, t, sx, sy):
+        self.ok = False
+        if t is None:
+            return
+        t = t.astype(int); have = t != 65535
+        if not have.any():
+            return
+        ids = np.unique(t[have]); self.ids = ids; NT = len(ids); idx = np.full(int(ids.max()) + 1, -1); idx[ids] = np.arange(NT)
+        self.of = np.where(have, idx[np.where(have, t, 0)], -1)                  # 행 → 0..NT-1, 없음 −1
+        cx = np.array([sx[self.of == i].mean() for i in range(NT)]); cy = np.array([sy[self.of == i].mean() for i in range(NT)])
+        wx = np.array([np.ptp(sx[self.of == i]) + 1 for i in range(NT)]); wy = np.array([np.ptp(sy[self.of == i]) + 1 for i in range(NT)])
+        px, py = int(np.max(wx)), int(np.max(wy))                               # shot 피치 = 가장 큰 타일 폭(가장자리 타일은 잘림)
+        fx = [i for i in range(NT) if wx[i] == px]; fy = [i for i in range(NT) if wy[i] == py]
+        ox = int(sx[self.of == fx[0]].min()) % px if fx else 0; oy = int(sy[self.of == fy[0]].min()) % py if fy else 0
+        self.gx = np.floor((cx - ox) / px).astype(int); self.gy = np.floor((cy - oy) / py).astype(int)
+        self.gx -= self.gx.min(); self.gy -= self.gy.min(); self.NT = NT
+        self.ok = NT >= TILE_MIN
+
+    def grid(self, X):
+        """(NM, NT) → shot 격자 지도 (NM, GH, GW), 없는 칸 NaN."""
+        G = np.full((X.shape[0], self.gy.max() + 1, self.gx.max() + 1), np.nan); G[:, self.gy, self.gx] = X
+        return G
+
+    def med(self, X, rows, Wt=None, cnt=False):
+        """(NM, n) 값(행 번호 rows) → 타일별 중앙값 (NM, NT) — 가중치 ½ 미만 슬롯은 빼고, 타일 슬롯의 절반 이상이 남은 타일만.
+        cnt = True 면 (중앙값, 쓴 슬롯 수)."""
+        of = self.of[rows]; out = np.full((X.shape[0], self.NT), np.nan); nn = np.zeros((X.shape[0], self.NT))
+        for i in range(self.NT):
+            c = np.flatnonzero(of == i)
+            if len(c) == 0:
+                continue
+            x = X[:, c] if Wt is None else np.where(Wt[:, c] >= .5, X[:, c], np.nan)
+            k = (~np.isnan(x)).sum(1); out[:, i] = np.where(k >= max(2, (len(c) + 1) // 2), np.nanmedian(x, 1), np.nan); nn[:, i] = k
+        return (out, nn) if cnt else out
+
+
+def tile_weight(TL, Dt, ft, frac, se):
+    """타일 지지 W_t(2026-12-16, 0~1). Dt = 타일 차이(NM, NT), ft = ITEM 마다 볼 구분인자의 타일 값(NM, NT),
+    frac = 타일 슬롯 중 그 타일 차이의 절반 이상 같은 방향으로 벗어난 비율(덮음 정도).
+    튀는 타일(|d_t − 중앙| > K_EXT_T · max(타일 간 강건 σ, 그 타일 중앙값의 표준오차 se)) 중 타일을 거의 덮는(frac ≥ T_COVER) shot 단위 차이만 본다 —
+    ① shot 격자 반쪽 이웃 ② 구분인자 순서의 아래 · 위 이웃(각 3타일, 같은 값 포함) 중 하나라도 이어 주면 지지, 모두 끊기면 0.
+    수준 사이 급변은 한쪽만 맞으면 된다. 타일 일부만 덮는 국소 군집은 슬롯 지지로만 판단한다(W_t = 1)."""
+    NM, NT = Dt.shape
+    with np.errstate(all="ignore"):
+        cen = np.nanmedian(Dt, 1); q = np.nanpercentile(Dt, [25, 75], axis=1); sd = (q[1] - q[0]) / 1.349
+        dev = Dt - cen[:, None]; ext = np.abs(dev) > K_EXT_T * np.maximum(sd[:, None], se)   # 가장자리의 잘린 타일은 슬롯이 적어 중앙값이 더 흔들림
+        G = TL.grid(dev); nbg = halves(G, 1)[:, :, TL.gy, TL.gx]                      # (4, NM, NT)
+        o = np.argsort(np.where(np.isnan(ft), np.inf, ft), 1); r = np.arange(NM)[:, None]
+        ds = dev[r, o]; P = np.pad(ds, ((0, 0), (3, 3)), constant_values=np.nan)
+        lo_ = np.nanmedian(np.stack([P[:, 3 - k:3 - k + NT] for k in (1, 2, 3)]), 0)
+        hi_ = np.nanmedian(np.stack([P[:, 3 + k:3 + k + NT] for k in (1, 2, 3)]), 0)
+        inv = np.empty_like(o); inv[r, o] = np.arange(NT)[None, :]
+        nbf = np.stack([lo_[r, inv], hi_[r, inv]])
+        w = support(dev, np.concatenate([nbg, nbf]))
+    return np.where(ext & np.isfinite(dev) & (np.nan_to_num(frac) >= T_COVER), w, 1.0), sd
 
 
 def box(G, h):
@@ -147,43 +299,97 @@ def fr_scale(k):
     return NormalDist().inv_cdf(1 - (1 - NormalDist().cdf(K)) / k) / K
 
 
-def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7, fac=None, cand=None):
-    """V(ITEM × 행) → 지표별 크기 e_* 와 표준오차 u_* (패턴은 분산 vP · u_vP)."""
+def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7, fac=None, cand=None, TL=None, fsel0=None):
+    """V(ITEM × 행) → 지표별 크기 e_* 와 표준오차 u_* (패턴은 분산 vP · u_vP).
+    2026-12-16 판정 로직 개편: ① σ_eff(척도 붕괴 하한) ② 슬롯 지지 w_s × 타일 지지 W_t 로 가중한 L · S · T · P
+    ③ 공간 상관을 뺀 유효 표본 수 ④ 패턴에 타일 지도 연속성(Geary) ⑤ 인자 = 타일 단위 회귀. TL = Tiles, fsel0 = ITEM 마다 타일 순서에 쓸 인자 번호."""
     NM, R = V.shape[0], {}
     with np.errstate(all="ignore"):
         A, B = V[:, :gs], V[:, gs:]
         SA, nA = srt(A); SB, nB = srt(B)
         medA, medB = rowq(SA, nA, .5), rowq(SB, nB, .5)
-        sA, sB = mscale(A, medA, SA, nA), mscale(B, medB, SB, nB)
-        sw = np.sqrt((sA ** 2 + sB ** 2) / 2)
-        R.update(nA=nA, nB=nB, medA=medA, medB=medB, sA=sA, sB=sB, sw=sw)
+        resA, resB = resolution(SA, nA), resolution(SB, nB); res = np.where((resA > 0) & (resB > 0), np.minimum(resA, resB), np.maximum(resA, resB))
+        # 값 수준 수(두 그룹 합침): KLEV 개 이하 = 0/1 · 눈금형(few) — σ 는 표준편차, 극값 = 다수 수준이 아닌 값
+        SV, nV = srt(V); dv = np.diff(SV, axis=1); tolv = np.maximum(np.nanmax(np.abs(SV), 1), 1e-300) * 1e-9
+        lev = 1 + (dv > tolv[:, None]).sum(1); few = (lev <= KLEV) & (nV > 0); sdp = np.nanstd(V, 1)
+        s0A = sig_eff(mscale(A, medA, SA, nA), SA, nA, res, few, sdp); s0B = sig_eff(mscale(B, medB, SB, nB), SB, nB, res, few, sdp)
+        thrA, thrB = np.where(few, .5 * res, K_EXT * s0A), np.where(few, .5 * res, K_EXT * s0B)
+        # ---- 슬롯 지지(그룹 지도마다)
+        W = int(max(sx.max(), sy.max())) + 1; ax, ay, bx, by = sx[:gs], sy[:gs], sx[gs:], sy[gs:]
+        GA = np.full((NM, W, W), np.nan); GA[:, ay, ax] = A; GB = np.full((NM, W, W), np.nan); GB[:, by, bx] = B
+        wA = slot_weight(GA, medA, thrA)[:, ay, ax]; wB = slot_weight(GB, medB, thrB)[:, by, bx]
+        # 수준이 적은 ITEM: 소수 수준 슬롯의 배치가 공간 무작위(두 그룹 모두 지시 지도 Moran's I < I_MIN)면 소수 수준 슬롯은 전부 0 — 0/1 산발 가비지
+        mA, mB = np.abs(GA - medA[:, None, None]) > (.5 * res)[:, None, None], np.abs(GB - medB[:, None, None]) > (.5 * res)[:, None, None]
+        IA, IB = moran(mA.astype(float), ~np.isnan(GA)), moran(mB.astype(float), ~np.isnan(GB)); rnd = few & (np.maximum(IA, IB) < I_MIN)
+        wA = np.where(rnd[:, None] & mA[:, ay, ax], 0.0, wA); wB = np.where(rnd[:, None] & mB[:, by, bx], 0.0, wB); del GA, GB, mA, mB
+        R["few"] = few.astype(int); R["jc"] = np.maximum(IA, IB)
+        PA, PB = V[:, ia], V[:, ib]; D = PA - PB; wp = wA[:, ia] * wB[:, ib - gs]
+        # ---- 타일 지지
+        nT = 0; Wt = np.ones((NM, 1)); tA = tB = tP = None
+        if TL is not None and TL.ok:
+            Dt, nDt = TL.med(D, ia, wp, cnt=True); nT = TL.NT
+            seT = 1.2533 * np.sqrt(s0A ** 2 + s0B ** 2)[:, None] / np.sqrt(np.maximum(nDt, 1))      # 타일 중앙값 차이의 표준오차
+            cD = np.nanmedian(np.where(wp >= .5, D, np.nan), 1); dtv = Dt - np.nanmedian(Dt, 1)[:, None]
+            frac = np.full((NM, nT), np.nan); of = TL.of[ia]
+            for i in range(nT):
+                c = np.flatnonzero(of == i)
+                if len(c):
+                    ok_ = (wp[:, c] >= .5) & ~np.isnan(D[:, c])
+                    same = ((D[:, c] - cD[:, None]) * np.sign(dtv[:, i])[:, None] > .5 * np.abs(dtv[:, i])[:, None]) & ok_
+                    frac[:, i] = same.sum(1) / np.maximum(ok_.sum(1), 1)
+            ft = np.full((NM, nT), np.nan)
+            for fi in np.unique(fsel0):
+                rows_ = np.flatnonzero(fsel0 == fi); fv = fac(int(fi)) if fac is not None else f0
+                if fv is not None:
+                    ft[rows_] = TL.med(fv[None, :gs], np.arange(gs))[0][None, :]
+            Wt, _ = tile_weight(TL, Dt, ft, frac, seT)
+            wtA = np.where(TL.of[:gs] >= 0, Wt[:, np.maximum(TL.of[:gs], 0)], 1.0); wtB = np.where(TL.of[gs:] >= 0, Wt[:, np.maximum(TL.of[gs:], 0)], 1.0)
+            wA, wB = wA * wtA, wB * wtB; wp = wA[:, ia] * wB[:, ib - gs]
+            tA, tB, tP = TL.med(A, np.arange(gs), wA), TL.med(B, np.arange(gs, gs + B.shape[1]), wB), Dt
+        R["iso"] = ((wp < .5) & ~np.isnan(D)).sum(1); R["tdn"] = (Wt < .5).sum(1) if nT else np.zeros(NM, int)
+        # ---- 척도(가중) · σ
+        sMA, sMB = mscale(A, medA, SA, nA, W=wA), mscale(B, medB, SB, nB, W=wB)
+        sA, sB = sig_eff(sMA, SA, nA, res, few, sdp), sig_eff(sMB, SB, nB, res, few, sdp)
+        sw = np.sqrt((sA ** 2 + sB ** 2) / 2); R["sfl"] = (sw > 1.01 * np.sqrt((sMA ** 2 + sMB ** 2) / 2)).astype(int)
+        R.update(nA=nA, nB=nB, medA=medA, medB=medB, sA=sA, sB=sB, sw=sw, res=res)
+        # ---- 유효 표본 수: 가중치(Kish) × 공간 상관(차이 지도 Moran's I, 0~0.9)
+        nW = wp.sum(1) ** 2 / np.maximum((wp ** 2).sum(1), 1e-300)
+        GD = np.full((NM, W, W), np.nan); GD[:, ay[ia], ax[ia]] = np.where(wp >= .5, D, np.nan); okD = ~np.isnan(GD)
+        rho = np.clip(moran(GD, okD), 0, .9); neff = np.maximum(nW * (1 - rho) / (1 + rho), 1); R["rho"] = rho
         # ---- L 수준
-        PA, PB = V[:, ia], V[:, ib]; D = PA - PB
-        SD_, nP = srt(D); medD = rowq(SD_, nP, .5); sD = mscale(D, medD, SD_, nP); tr = trimmean(SD_, nP)
-        eL, uL, dL = tr / sw, 1.03 * sD / np.sqrt(np.maximum(nP, 1)) / sw, tr
+        SD_, nP = srt(D); medD = rowq(SD_, nP, .5); okp = ~np.isnan(D); wq = np.where(okp, wp, 0)
+        mD = (wq * np.nan_to_num(D)).sum(1) / np.maximum(wq.sum(1), 1e-12); sdD = np.sqrt((wq * np.where(okp, D - mD[:, None], 0) ** 2).sum(1) / np.maximum(wq.sum(1), 1e-12))
+        flD = np.where(few, sdD, RES_K * res)                    # 차이 척도 하한: 연속값 = 분해능 × RES_K · 수준이 적은 ITEM = 가중 표준편차
+        sD = np.maximum(mscale(D, medD, SD_, nP, W=wp), flD); tr = wtrim(D, wp)
+        eL, uL, dL = tr / sw, 1.03 * sD / np.sqrt(neff) / sw, tr
         unp = nP < 0.5 * np.minimum(nA, nB)                       # 짝이 절반도 안 되면 그룹별 절사평균의 차
-        trA, trB = trimmean(SA, nA), trimmean(SB, nB)
+        trA, trB = wtrim(A, wA), wtrim(B, wB)
         R["e_L"] = np.where(unp, (trA - trB) / sw, eL); R["dL"] = np.where(unp, trA - trB, dL)
         R["u_L"] = np.where(unp, 1.03 * np.sqrt(sA ** 2 / np.maximum(nA, 1) + sB ** 2 / np.maximum(nB, 1)) / sw, uL)
         R["nP"] = nP; R["psup"] = ((D > 0).sum(1) + .5 * (D == 0).sum(1)) / np.maximum(nP, 1)
         # ---- S 산포
         R["e_S"] = np.log(sA / sB); R["u_S"] = 0.80 * np.sqrt(1 / np.maximum(nA, 1) + 1 / np.maximum(nB, 1))
-        # ---- T 꼬리(짝 기준). 울타리는 차이 분포의 사분위 σ — 두 그룹이 같은 울타리를 쓴다
-        sDq = (rowq(SD_, nP, .75) - rowq(SD_, nP, .25)) / 1.349; sDq = np.where(sDq > 0, sDq, sD)
+        # ---- T 꼬리(짝 기준). 울타리 = 차이 분포의 사분위 σ(분해능 하한), 튄 슬롯은 공간 지지 가중치만큼만 센다
+        sDq = (rowq(SD_, nP, .75) - rowq(SD_, nP, .25)) / 1.349; sDq = np.maximum(np.where(sDq > 0, sDq, sD), flD)
         ext = np.abs(D - medD[:, None]) > (K_TAIL * sDq)[:, None]
         dA_, dB_ = np.abs(PA - medA[:, None]), np.abs(PB - medB[:, None]); tie = ext & (dA_ == dB_)
-        cA = (ext & (dA_ > dB_)).sum(1) + .5 * tie.sum(1); cB = (ext & (dA_ < dB_)).sum(1) + .5 * tie.sum(1)
+        cA = (wp * (ext & (dA_ > dB_))).sum(1) + .5 * (wp * tie).sum(1); cB = (wp * (ext & (dA_ < dB_))).sum(1) + .5 * (wp * tie).sum(1)
+        cA, cB = np.round(cA * 2) / 2, np.round(cB * 2) / 2
         R["e_T"] = (cA - cB) / np.maximum(nP, 1); R["u_T"] = np.sqrt(cA + cB + 1.0) / np.maximum(nP, 1); R["cA"], R["cB"] = cA, cB
-        # ---- P 패턴: 차이 지도(절사평균 제거, ±4σD 로 자름) → h×h 평균 → 분산 − 잡음 몫
+        # ---- P 패턴: 차이 지도(절사평균 제거, ±4σD 로 자름) → 가중 h×h 평균 → 분산 − 잡음 몫 · 타일 지도가 무작위면 줄임
         Dz = (np.clip(D, (tr - 4 * sD)[:, None], (tr + 4 * sD)[:, None]) - tr[:, None]) / sw[:, None]
-        ok = ~np.isnan(Dz); D0 = np.where(ok, Dz, 0.0)
-        px, py = sx[ia], sy[ia]; W = int(max(sx.max(), sy.max())) + 1
-        G = np.zeros((NM, W, W)); Mk = np.zeros((NM, W, W)); G[:, py, px] = D0; Mk[:, py, px] = ok
-        cn = box(Mk, h)[:, py, px]; s = np.where(cn > 0, box(G, h)[:, py, px] / np.maximum(cn, 1), 0.0)
-        w = ok & (cn >= max(3, h * h // 4)); nw = np.maximum(w.sum(1), 1)
+        ok = ~np.isnan(Dz); wz = np.where(ok, wp, 0.0); D0 = np.where(ok, Dz, 0.0)
+        px, py = sx[ia], sy[ia]
+        G = np.zeros((NM, W, W)); Mk = np.zeros((NM, W, W)); G[:, py, px] = D0 * wz; Mk[:, py, px] = wz
+        cn = box(Mk, h)[:, py, px]; s = np.where(cn > 0, box(G, h)[:, py, px] / np.maximum(cn, 1e-12), 0.0)
+        w = (wz >= .5) & (cn >= max(3, h * h // 4)); nw = np.maximum(w.sum(1), 1)
         mu = (s * w).sum(1) / nw; sc = (s - mu[:, None]) * w; var = (sc ** 2).sum(1) / nw
-        nz = (w / np.maximum(cn, 1)).sum(1) / nw * ((D0 ** 2).sum(1) / np.maximum(nP, 1))
-        R["vP"] = var - nz; R["u_vP"] = 0.66 * nz * np.sqrt(2.0 * h * h / nw); R["e_P"] = np.sqrt(np.maximum(R["vP"], 0))
+        nz = (w / np.maximum(cn, 1)).sum(1) / nw * ((D0 ** 2 * wz).sum(1) / np.maximum(wz.sum(1), 1e-12))
+        kap = np.ones(NM)
+        if tP is not None:                                     # 타일 지도의 이웃 연속성: Geary C ≤ 1 = 1(무작위 · 연속) · C ≥ 2 = 0 — 이웃 타일끼리 엇갈리는(체커보드) 패턴만 줄임
+            Gt = TL.grid(tP / sw[:, None]); okT = ~np.isnan(Gt); kap = np.clip(2 - geary(Gt, okT), 0, 1)
+        R["kap"] = kap
+        R["vP"] = (var - nz) * kap ** 2; R["u_vP"] = 0.66 * nz * np.sqrt(2.0 * h * h / nw) * kap ** 2; R["e_P"] = np.sqrt(np.maximum(R["vP"], 0))
         # 패턴 모양: 평활 지도와 x · y · 반지름² 의 상관이 가장 큰 쪽(0.6 이상일 때만)
         cx, cy = (px.max() + px.min()) / 2, (py.max() + py.min()) / 2
         basis = np.stack([px - cx, py - cy, (px - cx) ** 2 + (py - cy) ** 2]).astype(float)
@@ -193,19 +399,23 @@ def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7, fac=None, cand=None):
             cor[j] = (bc * sc).sum(1) / np.sqrt(np.maximum((bc ** 2).sum(1) * (sc ** 2).sum(1), 1e-300))
         best = np.abs(cor).argmax(0); cb = cor[best, np.arange(NM)]
         R["ptype"] = np.where(np.abs(cb) >= 0.6, best + 1, 4); R["psign"] = np.sign(cb)
-        # ---- F 인자
-        def slope(X, fx, med, s):
+        # ---- F 인자: 구분인자는 타일 단위 값 → 타일 중앙값끼리 회귀(n = 타일 수, 슬롯을 독립 표본으로 세지 않음). 타일이 없으면 슬롯 회귀
+        def slope(X, fx, med, s, Wr=None):
             Xc = np.clip(X, (med - 4 * s)[:, None], (med + 4 * s)[:, None])
-            m = ~np.isnan(Xc) & ~np.isnan(fx)[None, :]; n = m.sum(1); fx0 = np.where(np.isnan(fx), 0, fx)
-            fm = (m * fx0).sum(1) / np.maximum(n, 1); xm = np.where(m, Xc, 0).sum(1) / np.maximum(n, 1)
-            dx = (fx0[None, :] - fm[:, None]) * m; sxx = (dx ** 2).sum(1)
-            b = (dx * np.where(m, Xc - xm[:, None], 0)).sum(1) / np.maximum(sxx, 1e-300)
-            res = np.where(m, Xc - xm[:, None] - b[:, None] * dx, 0)
-            return b, np.sqrt((res ** 2).sum(1) / np.maximum(n - 2, 1) / np.maximum(sxx, 1e-300))
+            m = ~np.isnan(Xc) & ~np.isnan(fx)[None, :]; ww = m * (1.0 if Wr is None else np.nan_to_num(Wr)); n = ww.sum(1)
+            fx0 = np.where(np.isnan(fx), 0, fx); fm = (ww * fx0).sum(1) / np.maximum(n, 1e-12); xm = (ww * np.where(m, Xc, 0)).sum(1) / np.maximum(n, 1e-12)
+            dx = (fx0[None, :] - fm[:, None]) * m; sxx = (ww * dx ** 2).sum(1)
+            b = (ww * dx * np.where(m, Xc - xm[:, None], 0)).sum(1) / np.maximum(sxx, 1e-300)
+            res_ = np.where(m, Xc - xm[:, None] - b[:, None] * dx, 0); k = m.sum(1)
+            return b, np.sqrt((ww * res_ ** 2).sum(1) / np.maximum(n, 1e-12) * k / np.maximum(k - 2, 1) / np.maximum(sxx / np.maximum(n, 1e-12) * k, 1e-300))
 
         def fslope(rows, fx):                     # 고른 ITEM 들(rows)의 인자 fx 에 대한 (기울기 차 × 범위 ÷ σ, 표준오차)
             lo_, hi_ = np.nanpercentile(fx, [2.5, 97.5]); span = hi_ - lo_; s = sw[rows]
-            bA, seA = slope(A[rows], fx[:gs], medA[rows], s); bB, seB = slope(B[rows], fx[gs:], medB[rows], s)
+            if tA is not None:
+                fT = TL.med(fx[None, :gs], np.arange(gs))[0]; Wr = Wt[rows] if Wt.shape[1] == len(fT) else None
+                bA, seA = slope(tA[rows], fT, medA[rows], sA[rows], Wr); bB, seB = slope(tB[rows], fT, medB[rows], sB[rows], Wr)
+            else:
+                bA, seA = slope(A[rows], fx[:gs], medA[rows], s); bB, seB = slope(B[rows], fx[gs:], medB[rows], s)
             return (bA - bB) * span / sw[rows], np.sqrt(seA ** 2 + seB ** 2) * span / sw[rows]
         if cand is None:                              # 상관 랭크 없음 = 구분인자 1번(이전 그대로)
             if f0 is not None:
@@ -219,8 +429,8 @@ def analyze(V, gs, ia, ib, sx, sy, f0=None, h=7, fac=None, cand=None):
                     if fi < 0:
                         continue
                     rows = np.flatnonzero(cand[:, j] == fi); E[rows, j], U[rows, j] = fslope(rows, fac(int(fi)))
-            nk = (cand >= 0).sum(1); sc = np.array([fr_scale(int(k)) for k in nk])
-            Ua = U * sc[:, None]; score = np.where(np.isfinite(E) & np.isfinite(Ua), np.abs(E) - K * Ua, -np.inf)
+            nk = (cand >= 0).sum(1); scl = np.array([fr_scale(int(k)) for k in nk])
+            Ua = U * scl[:, None]; score = np.where(np.isfinite(E) & np.isfinite(Ua), np.abs(E) - K * Ua, -np.inf)
             sel = np.where(nk > 0, score.argmax(1), -1); r_ = np.arange(NM); s0 = np.maximum(sel, 0)
             R["e_F"] = np.where(sel >= 0, E[r_, s0], 0.0); R["u_F"] = np.where(sel >= 0, Ua[r_, s0], 0.0)
             R["e_F"] = np.nan_to_num(R["e_F"]); R["u_F"] = np.nan_to_num(R["u_F"])
@@ -305,7 +515,9 @@ def sig1(M, R, keys, levels, factor, pairs, window, fr=None):
                keys_sha=hashlib.sha256("\n".join(keys).encode("utf-8")).hexdigest()[:16],
                made=time.strftime("%Y-%m-%dT%H:%M:%S"), by="tools/sig_screen.py",
                factor=factor, pairs=pairs, window=window, comp=list(COMP), name=NAME,
-               rule=dict(K=K, K_EQ=K_EQ, KB=KB, STRONG=STRONG, MIN_N=MIN_N, K_TAIL=K_TAIL),
+               rule=dict(K=K, K_EQ=K_EQ, KB=KB, STRONG=STRONG, MIN_N=MIN_N, K_TAIL=K_TAIL, RES_K=RES_K, TAIL_HALF=TAIL_HALF, K_EXT=K_EXT,
+                         K_EXT_T=K_EXT_T, TILE_MIN=TILE_MIN, T_COVER=T_COVER, KLEV=KLEV, I_MIN=I_MIN),
+               logic="2026-12-16",
                T0=T0, bg={c: sig(J0["bg"][c]) for c in COMP}, level0=LEVEL0, levels=[], state={})
     for lid, label, x, J in levels:
         S = states(J); v = S.max(1)
@@ -319,6 +531,10 @@ def sig1(M, R, keys, levels, factor, pairs, window, fr=None):
                sw=col(R["sw"], 5), medA=col(R["medA"], 5), medB=col(R["medB"], 5), sA=col(R["sA"], 5), sB=col(R["sB"], 5),
                dL=col(R["dL"], 5), psup=col(R["psup"], 3), cA=whole(R["cA"]), cB=whole(R["cB"]),
                ptype=R["ptype"].astype(int).tolist(), psign=np.nan_to_num(R["psign"]).astype(int).tolist())
+    # 판정 품질 진단(2026-12-16): iso = 공간 지지를 못 받아 뺀 슬롯 짝 수 · tdn = 인접 타일 · 인자 순서 지지를 못 받은 shot 단위 타일 수 ·
+    # sfl = σ 하한 적용(1) · few = 값 수준이 KLEV 개 이하(1) · rho = 차이 지도 Moran's I(유효 표본 보정) · kap = 패턴의 타일 연속성 배수
+    out["gq"] = dict(iso=R["iso"].astype(int).tolist(), tdn=R["tdn"].astype(int).tolist(), sfl=R["sfl"].astype(int).tolist(),
+                     few=R["few"].astype(int).tolist(), rho=col(R["rho"], 3), kap=col(R["kap"], 3))
     if fr is not None:                                # 상관 랭크(--frank): ITEM 마다 후보 [인자 번호, 순위, 점수, 기울기 차(σ)] · 고른 후보 번호
         top = []
         for i in range(len(keys)):
@@ -524,12 +740,16 @@ def main():
         if i not in fcache:
             fcache[i] = F.factor(i)
         return fcache[i]
+    TL = Tiles(F.F.get("t"), sx[:rows], sy[:rows])               # 2026-12-16: 타일(shot) 구조 — 타일 지지 · 타일 Geary · 타일 단위 인자 회귀
+    print(f"타일 {TL.NT}개 — 타일 단계 사용" if TL.ok else f"타일 {getattr(TL, 'NT', 0)}개 — 타일 단계 건너뜀(최소 {TILE_MIN}개)")
     parts = []
     for cid, ks in F.bundles():
         V = F.values(cid, ks)
         if len(dropB):
             V[:, dropB] = np.nan
-        r = analyze(V, gs, ia, ib, sx, sy, f0, h, fac, cand[ks] if cand is not None else None); r["k"] = np.array(ks); parts.append(r)
+        cc = cand[ks] if cand is not None else None
+        fsel0 = np.where(cc[:, 0] >= 0, cc[:, 0], 0) if cc is not None else np.zeros(len(ks), int)
+        r = analyze(V, gs, ia, ib, sx, sy, f0, h, fac, cc, TL, fsel0); r["k"] = np.array(ks); parts.append(r)
         print(f"\r  {cid} ({sum(len(p['k']) for p in parts)}/{len(M['metrics'])})", end="", flush=True)
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
     R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
@@ -543,6 +763,8 @@ def main():
         print(f"판정 범위: must.js 필수 ITEM {int(scope.sum())}/{len(keys)}개만 판정(나머지는 '판정 안 함') · 기준은 전체 ITEM 에서 · 전부 판정하려면 --must-only 를 빼고")
     J = next(Jl for lid, _, _, Jl in levels if lid == LEVEL0); v = J["verdict"]
     print(f"\rITEM {len(keys)}개 · 그룹당 {gs}/{rows - gs}행 · 같은 슬롯 짝 {len(ia)}개 · 평활 창 {h}×{h} · {time.time() - t0:.1f}s")
+    print(f"가비지 억제: σ 하한 {int(R['sfl'].sum())}개 · 수준 {KLEV}개 이하 {int(R['few'].sum())}개 · 고립 극값을 뺀 ITEM {int((R['iso'] > 0).sum())}개"
+          f"(슬롯 짝 {int(R['iso'].sum())}개) · 지지 없는 shot 단위 타일을 뺀 ITEM {int((R['tdn'] > 0).sum())}개")
     print("평소 변동 상한: " + " · ".join(f"{NAME[c]} {J['bg'][c]:.3g}" for c in COMP) + f"   적용 기준({LEVEL0}): " + " · ".join(f"{NAME[c]} {J['T'][c]:.3g}" for c in COMP))
     for lid, label, x, Jl in levels:
         inn = scope if scope is not None else np.ones(len(keys), bool)
