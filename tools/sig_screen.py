@@ -212,8 +212,9 @@ class Tiles:
     """타일 구조: 행 → 타일 번호, 타일 → 타일 격자 칸, 가로 · 세로 단계(h 오른쪽 + · v 위쪽 +, 센터 타일 = 0).
     타일 정보가 없거나 TILE_MIN 개 미만, 가로 · 세로 단계가 LEV_MIN 개 미만이면 ok = False."""
 
-    def __init__(self, t, sx, sy, gs):
-        self.ok = False; self.NT = 0; self.why = "frame 에 타일(t) 정보가 없음"
+    def __init__(self, t, sx, sy, gs, keep=None):
+        """keep(행 → 쓸지, 없으면 전부) = 사용자 선택 영역(frame us): 타일 격자 · 센터 타일은 전체 행으로 정하고, 타일 구성원 · 슬롯 수 · 설계 범위는 선택된 행만."""
+        self.ok = False; self.NT = 0; self.used = 0; self.why = "frame 에 타일(t) 정보가 없음"
         if t is None:
             return
         t = t.astype(int); have = t != 65535
@@ -231,13 +232,20 @@ class Tiles:
         c = min(range(NT), key=lambda i: (round(float(d2[i]), 6), gy[i], -gx[i]))
         self.h, self.v = gx - gx[c], gy[c] - gy; self.center = int(ids[c])
         self.gx, self.gy = gx - gx.min(), gy - gy.min(); self.NT, self.px, self.py = NT, px, py
-        self.n = np.array([(self.of[:gs] == i).sum() for i in range(NT)])        # 타일 슬롯 수(gA)
-        self.hlo, self.hhi = (int(round(q)) for q in np.percentile(self.h, [2.5, 97.5]))   # 설계 범위(끝의 드문 타일 한두 개는 범위에서 뺌)
-        self.vlo, self.vhi = (int(round(q)) for q in np.percentile(self.v, [2.5, 97.5]))
-        hv = self.h * self.v; self.xlo, self.xhi = (float(q) for q in np.percentile(hv, [2.5, 97.5]))
-        nH, nV = len(np.unique(self.h)), len(np.unique(self.v))
-        self.ok = NT >= TILE_MIN and nH >= LEV_MIN and nV >= LEV_MIN
-        self.why = "" if self.ok else f"타일 {NT}개 · 가로 단계 {nH}개 · 세로 단계 {nV}개 (최소 타일 {TILE_MIN}개 · 단계 {LEV_MIN}개)"
+        if keep is not None:
+            self.of = np.where(keep[:len(self.of)], self.of, -1)                  # 선택 밖 행은 어느 타일에도 속하지 않음
+        self.n = np.array([(self.of[:gs] == i).sum() for i in range(NT)])        # 타일 슬롯 수(gA, 선택된 것만)
+        u = self.n > 0; self.used = int(u.sum()); self.NT, self.px, self.py = NT, px, py   # 쓰는 타일 = 선택된 슬롯이 하나라도 있는 타일
+        if not u.any():
+            self.why = "선택된 슬롯이 있는 타일이 없음"; self.hlo = self.hhi = self.vlo = self.vhi = 0; self.xlo = self.xhi = 0.0
+            return
+        hu, vu = self.h[u], self.v[u]
+        self.hlo, self.hhi = (int(round(q)) for q in np.percentile(hu, [2.5, 97.5]))   # 설계 범위(끝의 드문 타일 한두 개는 범위에서 뺌) — 선택 영역이 있으면 그 안에서만
+        self.vlo, self.vhi = (int(round(q)) for q in np.percentile(vu, [2.5, 97.5]))
+        hv = hu * vu; self.xlo, self.xhi = (float(q) for q in np.percentile(hv, [2.5, 97.5]))
+        nH, nV = len(np.unique(hu)), len(np.unique(vu))
+        self.ok = self.used >= TILE_MIN and nH >= LEV_MIN and nV >= LEV_MIN
+        self.why = "" if self.ok else f"타일 {self.used}개 · 가로 단계 {nH}개 · 세로 단계 {nV}개 (최소 타일 {TILE_MIN}개 · 단계 {LEV_MIN}개)" + (" — 선택 영역(us) 안에서" if keep is not None else "")
 
     def grid(self, X):
         """(NM, NT) → 타일 격자 지도 (NM, GH, GW), 없는 칸 NaN."""
@@ -618,10 +626,20 @@ def main():
     keys = [m["key"] for m in M["metrics"]]
     if a.frank:
         print("--frank 는 쓰지 않음: 가로 · 세로 인자 반응 판정은 구분인자 랭크를 보지 않는다")
-    TL = Tiles(F.F.get("t"), sx[:rows], sy[:rows], gs)           # 타일 구조 · 가로 · 세로 단계
+    # 사용자 선택 영역(2026-12-17, frame 버퍼 us: 1 = 선택 · 0 = 선택 밖, 없으면 전부). 판정은 선택된 슬롯만 — 같은 슬롯 짝은 두 그룹 모두 선택된 것만
+    us = F.F.get("us"); keep = None; sel = None
+    if us is not None:
+        k0 = np.asarray(us[:rows]) != 0; keep = k0.copy()
+        if len(ia):
+            keep[ia] &= k0[ib]; keep[ib] &= k0[ia]
+        if len(dropB):
+            keep[dropB] = False
+        sel = dict(n=int(keep[ia].sum()) if len(ia) else int(keep[:gs].sum()), of=int(len(ia)) if len(ia) else int(gs))
+        print(f"선택 영역(us): 같은 슬롯 짝 {sel['n']}/{sel['of']}개({sel['n'] / max(sel['of'], 1) * 100:.0f}%)만 판정에 씀")
+    TL = Tiles(F.F.get("t"), sx[:rows], sy[:rows], gs, keep)     # 타일 구조 · 가로 · 세로 단계
     tiles = M.get("tiles") or []
     if TL.ok:
-        print(f"타일 {TL.NT}개 · 센터 타일 {tiles[TL.center] if TL.center < len(tiles) else TL.center} · 가로 단계 {TL.hlo:+d} ~ {TL.hhi:+d}(오른쪽 +) · 세로 단계 {TL.vlo:+d} ~ {TL.vhi:+d}(위쪽 +)")
+        print(f"타일 {TL.used if keep is not None else TL.NT}개{f'(전체 {TL.NT}개 중)' if keep is not None else ''} · 센터 타일 {tiles[TL.center] if TL.center < len(tiles) else TL.center} · 가로 단계 {TL.hlo:+d} ~ {TL.hhi:+d}(오른쪽 +) · 세로 단계 {TL.vlo:+d} ~ {TL.vhi:+d}(위쪽 +)")
     else:
         print(f"경고: 가로 · 세로 인자 반응을 잴 수 없음 — {TL.why} → 모든 ITEM 이 '판정 불가'")
     parts = []
@@ -629,6 +647,8 @@ def main():
         V = F.values(cid, ks)
         if len(dropB):
             V[:, dropB] = np.nan
+        if keep is not None:
+            V[:, ~keep] = np.nan
         r = analyze(V, gs, ia, ib, sx, sy, TL); r["k"] = np.array(ks); parts.append(r)
         print(f"\r  {cid} ({sum(len(p['k']) for p in parts)}/{len(M['metrics'])})", end="", flush=True)
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
@@ -656,6 +676,8 @@ def main():
     if a.truth:
         T = {r["key"]: r for r in csv.DictReader(open(a.truth, encoding="utf-8"))}
     out = sig1(M, R, keys, levels, factor, int(len(ia)), h, TL)
+    if sel is not None:                                         # 리포트: '선택 영역으로 판정' 표시 · 선택 밖 흐리게
+        sel.update(tiles=int(TL.used), tilesOf=int(TL.NT)); out["sel"] = sel
     if scope is not None:                                       # 판정 범위 = 필수 ITEM(리포트: 범위 밖 = '판정 안 함', SenPIA 제안 시트에서 빠짐)
         out["scope"] = dict(kind="must", n=int(scope.sum()), inn="".join("1" if b else "0" for b in scope))   # levels[].cnt 는 state 그대로(범위 밖 = 0 에 셈) — 리포트가 범위 안만 다시 셈
     rec_i = pick_rec(out, keys, must)
