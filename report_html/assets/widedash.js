@@ -1229,7 +1229,8 @@
     V.codes = codes; V.A.setCodes(codes, keep); V.B.setCodes(codes, keep);
     var nm = 0, seen = {}; for (var i = 0; i < codes.length; i++) { var kk = (codes[i] / NP) | 0; if (!seen[kk]) { seen[kk] = 1; nm++; } }
     V.el("a-count").title = ONEP ? "" : "metric " + nm.toLocaleString() + " × partition " + (dstate.part ? 1 : NP);
-    V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "") + V.hiddenNote();
+    V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "");
+    var hn = V.hiddenNote().replace(/^ · /, ""); V.el("a-count").title = hn;   // 2026-12-16: "… 제외" 안내는 글자로 붙이지 않고 마우스 도움말로만 — 길어지면 같은 줄의 묶음 · 카드 · 목록 버튼이 다음 줄로 밀려 눌리지 않음
     if (V.T) { V.T.renderCrumb(); V.T.render(); }
     if (V.L) V.L.render();
     if (V.OD) V.OD.sync();
