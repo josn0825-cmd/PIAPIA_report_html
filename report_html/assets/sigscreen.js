@@ -652,7 +652,7 @@
     var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
     var kp = el("div", "sg-skpi"); kp.id = "sg-skpi"; box.insertBefore(kp, box.firstChild);   // 맨 위: 한눈 결과 줄(2026-12-16)
     var r4 = el("div", "sg-srow sg-srow4"), fc = famCard(); if (fc) r4.appendChild(fc);     // Sweet Tile 아래: 계열별 반응 + 조건에 가장 민감한 ITEM(2026-12-16)
-    var sc = sumCard("sg-ssens", "조건에 가장 민감한 ITEM", "★ 제안 위치에서 한 타일 벗어날 때 가장 크게 변하는 ITEM"); sc.id = "sg-ssens"; sc.hidden = true; r4.appendChild(sc);
+    var sc = sumCard("sg-ssens", TERM_E + "/" + TERM_F + " 조건에 가장 민감한 ITEM", "★ 제안 위치에서 한 타일 벗어날 때 가장 크게 변하는 ITEM"); sc.id = "sg-ssens"; sc.hidden = true; r4.appendChild(sc);
     box.insertBefore(r4, r2);                                   // r2 가 없으면 맨 끝
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
     var nx = $("#sg-next", host); host.insertBefore(box, nx || null); sumKpi();
