@@ -1321,20 +1321,29 @@
   /* 차이 맵 — SenPIA 판정 카드(A1)와 분석 시트 B DIFF 맵이 함께 쓰는 한 곳의 계산:
      같은 슬롯 짝 d = gA − gB(gA 행 기준) → 중앙값 ± K_TAIL × σq(사분위 σ) 밖은 잘라서 → 주변 h×h(sig.js window) 평균(창 안 유효 칸 max(3, ⌊h²/4⌋) 이상) ÷ sw(σ).
      색 = −1σ ~ +1σ 7단계(dbin → 색 변수 --sg-d0…6). y = 행 값(결측 NaN), g · sx · sy = frame, pair = 같은 슬롯 짝 행(없음 −1) */
+  /* 분해능 하한(2026-12-16, Map 표시만 — SenPIA 판정 · sig.js 는 그대로): 값이 측정 눈금(분해능) 단위로만 찍히는 ITEM 은
+     산포 σ 가 0 에 가까우면 눈금 하나 차이도 극단 색이 됨 → Map 의 σ · 튀는 슬롯 울타리 척도를 '분해능 × RES_K' 아래로 내리지 않음.
+     분해능 = 그 ITEM 값들을 정렬했을 때 0 이 아닌 가장 작은 간격(아주 작은 부동소수 잡음 간격은 무시). 연속값 ITEM 은 간격이 작아 사실상 영향 없음 */
+  var RES_K = 2, RES = {};
+  function resOf(i, y) { if (RES[i] !== undefined) return RES[i];
+    var a = []; for (var r = 0; r < y.length; r++) if (isFinite(y[r])) a.push(y[r]); if (a.length < 3) return (RES[i] = 0);
+    var v = Float64Array.from(a).sort(), span = v[v.length - 1] - v[0], tol = Math.max(Math.abs(v[0]), Math.abs(v[v.length - 1]), span) * 1e-9, m = Infinity;
+    for (r = 1; r < v.length; r++) { var d = v[r] - v[r - 1]; if (d > tol && d < m) m = d; }
+    return (RES[i] = m < Infinity ? m : 0); }
   function dsmooth(i, y, g, sx, sy, pair) {
     var P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1, N = W * H, D = new Float64Array(N).fill(NaN), cells = [], ds = [], r, n;
     for (r = 0; r < y.length; r++) if (g[r] === 0 && pair[r] >= 0 && isFinite(y[r]) && isFinite(y[pair[r]])) { var cc = (sy[r] - P.y0) * W + (sx[r] - P.x0); D[cc] = y[r] - y[pair[r]]; cells.push(cc); ds.push(D[cc]); }
-    var sd = Float64Array.from(ds).sort(), med = qs(sd, .5), sq = (qs(sd, .75) - qs(sd, .25)) / 1.349;
-    if (!(sq > 0)) sq = 0;
+    var sd = Float64Array.from(ds).sort(), med = qs(sd, .5), sq = (qs(sd, .75) - qs(sd, .25)) / 1.349, res = resOf(i, y), flo = RES_K * res;
+    if (!(sq > 0)) sq = 0; if (flo > 0 && sq < flo) sq = flo;   // 울타리 척도도 분해능 하한
     var K = S.rule && +S.rule.K_TAIL > 0 ? +S.rule.K_TAIL : 4, fence = K * sq;
-    var h = DWIN, hr = h >> 1, need = Math.max(3, Math.floor(h * h / 4)), sw = num(S.sw[i]), Z = new Float64Array(N).fill(NaN), Dc = new Float64Array(N).fill(NaN);
+    var h = DWIN, hr = h >> 1, need = Math.max(3, Math.floor(h * h / 4)), sw0 = num(S.sw[i]), sw = flo > 0 && !(sw0 >= flo) ? flo : sw0, Z = new Float64Array(N).fill(NaN), Dc = new Float64Array(N).fill(NaN);
     for (n = 0; n < cells.length; n++) { var x = D[cells[n]]; Dc[cells[n]] = sq > 0 ? Math.max(med - fence, Math.min(med + fence, x)) : x; }   // 울타리 밖은 잘라서 평균
     if (sw > 0) for (n = 0; n < cells.length; n++) {
       var c0 = cells[n], cx = c0 % W, cy = (c0 / W) | 0, s = 0, k = 0;
       for (var yy = Math.max(0, cy - hr); yy <= Math.min(H - 1, cy + hr); yy++) for (var xx = Math.max(0, cx - hr); xx <= Math.min(W - 1, cx + hr); xx++) { var q = Dc[yy * W + xx]; if (q === q) { s += q; k++; } }
       if (k >= need) Z[c0] = s / k / sw;
     }
-    return { W: W, H: H, x0: P.x0, y0: P.y0, D: D, Z: Z, cells: cells, med: med, sq: sq, K: K, fence: fence, h: h, sw: sw };
+    return { W: W, H: H, x0: P.x0, y0: P.y0, D: D, Z: Z, cells: cells, med: med, sq: sq, K: K, fence: fence, h: h, sw: sw, sw0: sw0, res: res, floored: sw !== sw0 };
   }
   function dbin(z) { return Math.max(0, Math.min(6, Math.floor((z + 1) / 2 * 7))); }   // 차이(σ) → 7단계 칸(−1σ ~ +1σ, 밖은 끝 칸)
   function dcols() { var o = []; for (var n = 0; n < 7; n++) o.push(css("--sg-d" + n)); return o; }   // 지금 테마의 차이 7색
@@ -1345,7 +1354,7 @@
       var v = y[r]; if (!isFinite(v)) continue; var c = (sy[r] - P.y0) * W + (sx[r] - P.x0);
       if (g[r] === 0) { A[c] = v; vA.push(v); } else if (g[r] === 1) { B[c] = v; vB.push(v); }
     }
-    var Q = dsmooth(i, y, g, sx, sy, pair), D = Q.D, cells = Q.cells, med = Q.med, sq = Q.sq, K = Q.K, fence = Q.fence, h = Q.h, sw = Q.sw, Z = Q.Z;
+    var Q = dsmooth(i, y, g, sx, sy, pair), D = Q.D, cells = Q.cells, med = Q.med, sq = Q.sq, K = Q.K, fence = Q.fence, h = Q.h, sw = Q.sw, Z = Q.Z, swInfo = { sw0: Q.sw0, res: Q.res, floored: Q.floored };
     var mA = num(S.medA[i]), mB = num(S.medB[i]);
     var mark = new Uint8Array(N), cntA = 0, cntB = 0, n;      // mark: 1 = gA 점, 2 = gB 점, 3 = 둘 다
     if (sq > 0) for (n = 0; n < cells.length; n++) {
@@ -1364,7 +1373,7 @@
       return { cnt: c, out: out, n: vals.length };
     }
     var hA = hist(vA), hB = hist(vB);
-    return { i: i, W: W, H: H, x0: P.x0, y0: P.y0, A: A, B: B, D: D, Z: Z, mark: mark, cntA: cntA, cntB: cntB, med: med, sq: sq, fence: fence, K: K, h: h, sw: sw,
+    return { i: i, W: W, H: H, x0: P.x0, y0: P.y0, A: A, B: B, D: D, Z: Z, mark: mark, cntA: cntA, cntB: cntB, med: med, sq: sq, fence: fence, K: K, h: h, sw: sw, sw0: swInfo.sw0, res: swInfo.res, floored: swInfo.floored,
       lo: lo, hi: hi, hA: hA, hB: hB, nA: vA.length, nB: vB.length, inA: vA.length - hA.out, inB: vB.length - hB.out, outA: hA.out, outB: hB.out, dlo: num(M.metrics[i].dlo), dhi: num(M.metrics[i].dhi) };
   }
   function a1Rows(i) {
@@ -1432,7 +1441,8 @@
     $("#sg-a1-ca").textContent = GA + " 원값"; $("#sg-a1-cb").textContent = GB + " 원값"; $("#sg-a1-cd").textContent = GA + " − " + GB + " (" + o.h + "×" + o.h + ")"; $("#sg-a1-cd").title = "같은 슬롯 짝 차이, 튀는 값을 자른 뒤 주변 " + o.h + "×" + o.h + " 평균 ÷ σ";
     a1Grid($("#sg-a1-a"), "a"); a1Grid($("#sg-a1-b"), "b"); a1Grid($("#sg-a1-d"), "d");
     a1Scale($("#sg-a1-sv"), A1SEQ, fmt(o.dlo), fmt(o.dhi), GA + " · " + GB + " 공통 범위 (원값 p1–p99)"); $("#sg-a1-sv").title = GA + " · " + GB + " 원값 Map이 함께 쓰는 색 범위 — 두 그룹 값의 p1–p99";
-    a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "차이÷σ"); $("#sg-a1-sd").title = "diff Map 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ";
+    a1Scale($("#sg-a1-sd"), dcols(), "−1σ " + GB + "↑", GA + "↑ +1σ", "1σ " + (o.sw > 0 ? fmt(o.sw) : "–") + (o.floored ? "*" : ""));   // * = 분해능 하한(설명은 title)
+    $("#sg-a1-sd").title = "diff Map 색 범위: 왼쪽 " + GB + " 높음(−1σ) · 가운데 0 · 오른쪽 " + GA + " 높음(+1σ), 차이 ÷ σ · 1σ = " + (o.sw > 0 ? fmt(o.sw) : "–") + (o.floored ? " — 실제 σ " + fmt(o.sw0) + " 가 분해능 " + fmt(o.res) + " × " + RES_K + " 보다 작아 하한을 씀(Map 표시만, 판정은 그대로)" : "");
     $("#sg-a1-note").textContent = o.sq > 0 ? "● 튀는 슬롯 " + GA + " " + Math.round(o.cntA) + " · " + GB + " " + Math.round(o.cntB) : "튀는 슬롯 표시 없음 (사분위 폭 0)";
     $("#sg-a1-note").title = o.sq > 0 ? "짝 차이가 중앙값에서 사분위 σ × " + o.K + " 넘게 벗어난 슬롯 — 자기 그룹 중앙값에서 더 먼 쪽 Map에 점" : "";
     a1Dist();
@@ -1498,6 +1508,7 @@
     if (cx < 0 || cy < 0 || cx >= o.W || cy >= o.H) return tipHide();
     var n = cy * o.W + cx, d = o.D[n], rows = [[GA, fmt(o.A[n])], [GB, fmt(o.B[n])], ["차이", d === d ? fmt(d) + (o.sw > 0 ? " (" + sgn(d / o.sw) + "σ)" : "") : "–"]];
     if (kind === "d") rows.push(["주변 평균 차이", o.Z[n] === o.Z[n] ? sgn(o.Z[n]) + "σ" : "–"]);
+    if (o.sw > 0) rows.push(["1σ", fmt(o.sw) + (o.floored ? " — 분해능 " + fmt(o.res) + " × " + RES_K + " 하한(실제 σ " + fmt(o.sw0) + ")" : "")]);   // 2026-12-16
     if (o.mark[n]) rows.push(["튀는 슬롯", o.mark[n] === 3 ? GA + " · " + GB : o.mark[n] === 1 ? GA : GB]);
     tipShow("슬롯 " + (o.x0 + cx) + " · " + (o.y0 + cy), rows, ev);
   }

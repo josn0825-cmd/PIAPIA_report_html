@@ -457,6 +457,7 @@
     var y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = deq(v[r], k);
     var Q = SIG.dsmooth(k, y, F.g, F.sx, F.sy, PAIR), o = new Float64Array(v.length).fill(NaN);
     for (r = 0; r < v.length; r++) if (F.g[r] === 0 && PAIR[r] >= 0) o[r] = Q.Z[(F.sy[r] - Q.y0) * Q.W + (F.sx[r] - Q.x0)];
+    o._sw = Q.sw; o._sw0 = Q.sw0; o._res = Q.res; o._fl = !!Q.floored;   // 호버에 1σ · 분해능 하한 표시(2026-12-16)
     o.sw = Q.sw; return this.c.set(key, o);   // sw ≤ 0 · 없음 = σ 없음(판정 불가) → 맵 전체 결측
   };
   ValueModel.prototype.sigDiffColor = function (k, v) { var theme = this.deps.theme; var z = this.sigZ(k, v), C = [];
@@ -1520,7 +1521,7 @@
     var L = [pLab(F.p[r], " · ") + GR[g] + " · (" + F.sx[r] + ", " + F.sy[r] + ")",
       m.key + " = " + fmt(raw[r]) + "  ·  " + GR[1 - g] + (b >= 0 ? " = " + fmt(raw[b]) : " 짝 없음")];
     if (b >= 0) { var a0 = g === 0 ? r : b, b0 = g === 0 ? b : r; L.push(GR[0] + " − " + GR[1] + " = " + fmt(raw[a0] - raw[b0])); }
-    if (SIG && cv.dataset.g === "2" && b >= 0) { var Zk = values.sigZ(k, v), z = Zk[g === 0 ? r : b]; L.push("주변 " + SIG.dwin + "×" + SIG.dwin + " 평균 차이 = " + (z === z ? (z > 0 ? "+" : z < 0 ? "−" : "") + Math.abs(z).toFixed(2) + "σ" : Zk.sw > 0 ? "– (주변 값 부족)" : "– (σ 없음 · 판정 불가)")); }   // 선별 결과: DIFF 맵 칸 값
+    if (SIG && cv.dataset.g === "2" && b >= 0) { var Zk = values.sigZ(k, v), z = Zk[g === 0 ? r : b]; L.push("주변 " + SIG.dwin + "×" + SIG.dwin + " 평균 차이 = " + (z === z ? (z > 0 ? "+" : z < 0 ? "−" : "") + Math.abs(z).toFixed(2) + "σ" : Zk._sw > 0 ? "– (주변 값 부족)" : "– (σ 없음 · 판정 불가)")); if (Zk._sw > 0) L.push("1σ = " + fmt(Zk._sw) + (Zk._fl ? " — 분해능 " + fmt(Zk._res) + " × 2 하한(실제 σ " + fmt(Zk._sw0) + ")" : "")); }   // 선별 결과: DIFF 맵 칸 값
     if (HAS_T && F.t[r] !== NULL16) L.push("타일 " + M.tiles[F.t[r]] + (dstate.mode === "tile" ? " (" + values.tileN(r) + "슬롯) 중앙값 = " + fmt(values.tile(k, v)[r]) : ""));
     if (ex[r] || (cv.dataset.g === "2" && b >= 0 && ex[b])) L.push("✕ 제외됨 — 화면에서만 숨김");
     var afm = values.afMask(k, v); if (afm && (afm[r] || (cv.dataset.g === "2" && b >= 0 && afm[b]))) L.push("FILTERED — auto-filter 범위 밖(빗금)");
