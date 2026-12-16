@@ -542,7 +542,14 @@
      위험 = SenPIA 제안 ITEM 의 튀는 슬롯(분석 시트 맵의 점과 같은 정의, a1Calc mark) + 지도 가장자리 바깥.
      타일 점수 = 그 타일 슬롯 중 가장 가까운 위험까지 거리(슬롯 단위)의 최솟값(= 마진) 큰 순 → 같으면 타일 안 σ 합 평균(gA − gB 평활 차, |Z|) 낮은 순.
      EEE = EEE + (오른쪽으로 타일 칸 수) × EEE_diff · FFF = FFF + (위쪽으로 타일 칸 수) × FFF_diff. 타일 칸 = shot 격자(피치 = 가장 큰 타일 폭) */
-  var SWT = null, SWQ = null, SWKEY = null, SW_MAPW = 280, SW_SUB = 5, SW_TIE = .15;   // 지도 최대 폭(px) · 최적점 칸 나눔 수 · 같은 높이로 볼 거리 차(슬롯)
+  var SWT = null, SWQ = null, SWKEY = null, SW_MAPW = 280, SW_SUB = 5, SW_TIE = .15;
+  /* 센터 예외(2026-12-16): 원판 중심 원(지름 = 원판 지름 × SW_CTR_D) 안의 튀는 슬롯은 제안 ITEM 의 SW_CTR_Q 이상(최소 2개)이 함께 튈 때만 위험.
+     센터는 보통 안정 — 특이 사유로 한두 ITEM 이 센터에서 튀어도 ★ 이 엉뚱하게 밀리지 않게. ITEM 은 빼지 않음(그 ITEM 의 엣지 타점은 그대로 위험) */
+  var SW_CTR_D = .2, SW_CTR_Q = .25;
+  function swCtr(L, c) { var ci = L.circ || (L.circ = swCirc(L)), dx = (c % L.W + .5 - ci.cx) / ci.ax, dy = (((c / L.W) | 0) + .5 - ci.cy) / ci.ay; return Math.sqrt(dx * dx + dy * dy) <= SW_CTR_D * ci.ru; }
+  function swHotMin(L) { return Math.max(2, Math.ceil(SW_CTR_Q * Math.max(1, L.tot || 0))); }
+  RK.sweetState = function () { return { L: SWT, score: swScore, ctr: function (c) { return swCtr(SWT, c); } }; };   // 점검용(콘솔 · 자동 시험) — 화면 동작과 무관
+  function swRisky(L, c) { return L.hot[c] > 0 && (!swCtr(L, c) || L.hot[c] >= swHotMin(L)); }   // 위험으로 보는 튀는 슬롯   // 지도 최대 폭(px) · 최적점 칸 나눔 수 · 같은 높이로 볼 거리 차(슬롯)
   function swLoad() { try { return JSON.parse(localStorage.getItem(SWKEY) || "{}") || {}; } catch (e) { return {}; } }
   function swSave() { try { localStorage.setItem(SWKEY, JSON.stringify(SWQ)); } catch (e) { } }
   function swLayout(R) {                                       // gA 슬롯 · 타일 → 격자
@@ -563,7 +570,8 @@
   function swScore() {                                         // 마진(위험까지 최소 거리) → 연속 최적점(2026-12-11: 타일 칸이 아니라 기하 위치) + 타일 마진(눈금자 색)
     var L = SWT, W = L.W, H = L.H, risk = [], c, x, y, k;
     for (y = -1; y <= H; y++) for (x = -1; x <= W; x++) { var inn = x >= 0 && y >= 0 && x < W && y < H; c = y * W + x;
-      if (!inn || !L.has[c] || L.hot[c] > 0) risk.push(x + .5, y + .5); }   // 엣지(지도 밖 · 슬롯 없음) + 이상 타점, 칸 중심(셀 단위)
+      if (!inn || !L.has[c] || swRisky(L, c)) risk.push(x + .5, y + .5); }   // 엣지(지도 밖 · 슬롯 없음) + 이상 타점(센터는 여럿이 함께 튈 때만), 칸 중심(셀 단위)
+    L.ctrIgn = 0; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c] > 0 && !swRisky(L, c)) L.ctrIgn++;
     function near(px, py) { var m = Infinity; for (var q = 0; q < risk.length; q += 2) { var dx = risk[q] - px, dy = risk[q + 1] - py, d = dx * dx + dy * dy; if (d < m) m = d; } return Math.sqrt(m); }
     var dist = new Float64Array(L.N), mx = 0;
     for (c = 0; c < L.N; c++) { if (!L.has[c]) continue; dist[c] = near(c % W + .5, ((c / W) | 0) + .5); if (dist[c] > mx) mx = dist[c]; }
@@ -637,7 +645,9 @@
       if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
       g.fillRect(x + .5, y + .5, cw - 1, ch - 1); }
     g.globalAlpha = 1;
-    if (L.ready) { g.fillStyle = fg; g.globalAlpha = .35; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { g.beginPath(); g.arc((c % L.W + .5) * cw, (((c / L.W) | 0) + .5) * ch, Math.max(1.2, mn * .16), 0, 6.2832); g.fill(); } g.globalAlpha = 1; }   // 튀는 타점(옅은 점)
+    if (L.ready) { g.fillStyle = fg; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { var rk = swRisky(L, c), hx = (c % L.W + .5) * cw, hy = (((c / L.W) | 0) + .5) * ch, hr = Math.max(1.2, mn * .16); g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832);
+      if (rk) { g.globalAlpha = .35; g.fill(); } else { g.globalAlpha = .45; g.strokeStyle = fg; g.lineWidth = .8; g.stroke(); } } g.globalAlpha = 1; }   // 튀는 타점: 위험 = 옅은 점 · 센터 예외로 무시 = 빈 원
+    g.save(); g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .9; g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2 * SW_CTR_D, 0, 6.2832); g.stroke(); g.restore();   // 센터 예외 영역(점선)
     g.strokeStyle = fg; g.globalAlpha = .6; g.lineWidth = Math.max(1, cs * .12); g.beginPath();   // 타일 구분선: 이웃 슬롯의 타일이 다르거나 슬롯이 없으면 그 변
     for (c = 0; c < L.N; c++) { if (!L.has[c]) continue; var cx = c % L.W, cy = (c / L.W) | 0, tt = L.tile[c];
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { var nx = cx + d[0], ny = cy + d[1], nc = ny * L.W + nx, out = nx < 0 || ny < 0 || nx >= L.W || ny >= L.H || !L.has[nc];
