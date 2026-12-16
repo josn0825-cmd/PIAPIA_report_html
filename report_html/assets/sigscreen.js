@@ -771,6 +771,8 @@
      고른 값은 localStorage(SKEY + ":xl") 에 기억 */
   var XL_G = [{ id: "rec", lab: "SenPIA 제안", tip: "SenPIA 제안 시트의 ITEM" }, { id: "must", lab: "T 분석 대상", tip: "T 분석 단계의 ITEM(제안 · 판정 불가 제외 — 분석 시트와 같음)" },
     { id: "check", lab: "Check +", tip: "CHECK 판정 ITEM" }, { id: "pass", lab: "Pass +", tip: "PASS 판정 ITEM" }];
+  /* 저장 위치: 브라우저는 보안상 폴더 창을 열거나 저장 경로를 알 수 없음 → 크롬 기본 다운로드 폴더 · 여는 법 안내 */
+  var XL_WHERE = "저장 위치 = 크롬 다운로드 폴더(보통 내 PC › 다운로드) · 폴더 열기: Ctrl+J → 파일 아래 '폴더에 표시'";
   function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
   function xlLoad() { try { var v = JSON.parse(localStorage.getItem(SKEY + ":xl") || "null"); if (Array.isArray(v)) return v; } catch (e) { } return ["rec"]; }
   function xlSave(v) { try { localStorage.setItem(SKEY + ":xl", JSON.stringify(v)); } catch (e) { } }
@@ -790,8 +792,11 @@
     f.appendChild(sec);
     var tot = el("p", "sg-xl-tot"); f.appendChild(tot);
     f.appendChild(el("p", "sg-xl-note", "같은 ITEM 이 여러 그룹에 있으면 그룹 시트마다 넣습니다"));
-    var act = el("div", "sg-xl-act"), cancel = el("button", "sg-xl-btn", "취소"), go = el("button", "sg-xl-btn pri", "추출");
-    cancel.type = "button"; go.type = "button"; act.appendChild(cancel); act.appendChild(go); f.appendChild(act);
+    var act = el("div", "sg-xl-act"), cancel = el("button", "sg-xl-btn", "취소"), go = el("button", "sg-xl-btn pri", "추출"), where = el("button", "sg-xl-btn sg-xl-where");
+    where.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';   // 저장 위치 안내(2026-12-16)
+    where.title = XL_WHERE; where.setAttribute("aria-label", "저장 위치 안내"); where.type = "button";
+    cancel.type = "button"; go.type = "button"; act.appendChild(where); act.appendChild(cancel); act.appendChild(go); f.appendChild(act);
+    where.addEventListener("click", function () { tot.textContent = XL_WHERE; tot.classList.add("wip"); });
     function upd() { var on = boxes.filter(function (c) { return c.checked; }), n = 0; on.forEach(function (c) { n += N[c.value]; });
       d.querySelectorAll(".sg-xl-row:not(.fixed)").forEach(function (r) { r.classList.toggle("on", r.querySelector("input").checked); });
       tot.textContent = "시트 " + (2 + on.length) + "개 · ITEM " + fmtN(n) + "개(중복 포함)"; }
@@ -803,7 +808,7 @@
       var t0 = Date.now(), prog = function (t) { tot.textContent = t + " · " + Math.round((Date.now() - t0) / 1000) + "초"; };
       xlRun(v, prog).then(function (o) {
         var a = document.createElement("a"); a.href = URL.createObjectURL(o.blob); a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
-        tot.textContent = "완료 · " + o.name + " (" + (o.blob.size / 1048576).toFixed(1) + "MB · 그림 " + o.n + "개 · " + Math.round((Date.now() - t0) / 1000) + "초)"; RK.lastXl = o;
+        tot.textContent = "완료 · " + o.name + " (" + (o.blob.size / 1048576).toFixed(1) + "MB · 그림 " + o.n + "개 · " + Math.round((Date.now() - t0) / 1000) + "초) — 다운로드 폴더에 저장 · Ctrl+J → '폴더에 표시'"; RK.lastXl = o;
       }, function (e) { tot.textContent = "만들지 못했습니다: " + (e && e.message || e); if (window.console) console.error(e); })
         .then(function () { busy = false; cancel.disabled = false; cancel.textContent = "닫기"; go.hidden = true; });
     });
@@ -937,12 +942,24 @@
       img.onload = function () { var cv = document.createElement("canvas"); cv.width = Math.round(W * S); cv.height = Math.round(H * S); var g = cv.getContext("2d"); g.fillStyle = css("--card") || "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.scale(S, S); g.drawImage(img, 0, 0); res(cv); };
       img.onerror = function () { res(null); }; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
   }
-  var XLIMG = null;
+  var XLIMG = null, XLIMG_AT = "", XLIMG_TRY = [];
   function xlSide() {                                           // 곁파일(데이터 폴더 xlimg.js) — Excel 추출을 누를 때만 읽음
-    if (XLIMG) return Promise.resolve(XLIMG); if (window.RK_XLIMG) return Promise.resolve(XLIMG = window.RK_XLIMG);
-    var m = document.querySelector('script[src$="manifest.js"]'); if (!m) return Promise.resolve(XLIMG = {});
-    return new Promise(function (res) { var s = document.createElement("script"); s.src = m.getAttribute("src").replace(/manifest\.js$/, "xlimg.js");
-      s.onload = function () { s.remove(); res(XLIMG = window.RK_XLIMG || {}); }; s.onerror = function () { s.remove(); res(XLIMG = {}); }; document.head.appendChild(s); });
+    if (XLIMG && XLIMG_AT) return Promise.resolve(XLIMG); if (window.RK_XLIMG) { XLIMG_AT = "(이미 읽음)"; return Promise.resolve(XLIMG = window.RK_XLIMG); }
+    /* 2026-12-16: 데이터 폴더를 여러 단서로 찾음 — manifest · sig.js · summary.js · pages.js 의 <script> 경로(물음표 · # 뒤는 버림), 마지막에 data/ */
+    var dirs = [];
+    $$("script[src]").forEach(function (sc) { var u = (sc.getAttribute("src") || "").split(/[?#]/)[0].replace(/\\/g, "/"), m = /^(.*\/)?(manifest|sig|must|summary|tables)\.js$/.exec(u); if (m) { var d = m[1] || ""; if (dirs.indexOf(d) < 0) dirs.push(d); } });
+    if (window.PG_SRC) { var d0 = (String(window.PG_SRC).split(/[?#]/)[0].replace(/\\/g, "/").match(/^(.*\/)?/) || [""])[0]; if (dirs.indexOf(d0) < 0) dirs.push(d0); }
+    if (dirs.indexOf("data/") < 0) dirs.push("data/");
+    XLIMG_TRY = dirs.map(function (d) { return d + "xlimg.js"; });
+    return XLIMG_TRY.reduce(function (pr, url) { return pr.then(function (ok) { if (ok) return ok;
+      return new Promise(function (res) { var s = document.createElement("script"); s.src = url;
+        s.onload = function () { s.remove(); if (window.RK_XLIMG) { XLIMG_AT = url; res(window.RK_XLIMG); } else res(null); }; s.onerror = function () { s.remove(); res(null); }; document.head.appendChild(s); }); }); }, Promise.resolve(null))
+      .then(function (o) { XLIMG = o || {}; if (!o && window.console) console.warn("[Excel] xlimg.js 를 읽지 못함 — 찾은 위치:", XLIMG_TRY); return XLIMG; });
+  }
+  function xlNoPic(src) {                                       // 그림을 못 넣은 까닭(엑셀 칸 · 콘솔에 남김)
+    var why = !XLIMG_AT ? "xlimg.js 를 읽지 못함(찾은 위치: " + XLIMG_TRY.join(", ") + ")" : !(src in XLIMG) ? "xlimg.js 에 이 경로가 없음(빌드 때 파일을 못 찾았거나 형식 · 용량 제외 — 빌드 경고 확인)" : "그림을 열지 못함";
+    if (window.console) console.warn("[Excel] 이미지를 넣지 못함:", src, "—", why);
+    return "이미지를 넣지 못함: " + src + " — " + why;
   }
   function xlSrcPic(B, src, cache) {                            // 이미지 파일(html 기준 경로) → 그림. 곁파일 data URL 이 먼저 · 없으면 <img> 를 캔버스로(http 에서만 됨) · 안 되면 null
     if (cache[src] !== undefined) return Promise.resolve(cache[src]);
@@ -977,7 +994,7 @@
       var side = D.side_img && D.side_img.src, cv = $("#sg-sum .sg-swmap");
       return Promise.all([side ? xlSrcPic(B, side, cache) : null, xlCanvasPic(B, cv)]).then(function (P) {
         var h0 = 0, f;
-        if (P[0]) { f = xlFit(P[0], 330, 330); h0 = Math.max(h0, s.pic(r, 4, P[0], f[0], f[1], D.side_img.title || "원판 대표 이미지")); } else if (side) s.put(r, 0, "이미지를 넣지 못함: " + side, B.S.note);
+        if (P[0]) { f = xlFit(P[0], 330, 330); h0 = Math.max(h0, s.pic(r, 4, P[0], f[0], f[1], D.side_img.title || "원판 대표 이미지")); } else if (side) s.put(r, 0, xlNoPic(side), B.S.note);
         if (P[1]) { f = xlFit(P[1], 330, 330); h0 = Math.max(h0, s.pic(r, P[0] || side ? s.x(4) : 4, P[1], f[0], f[1], "Sweet Tile Map")); }   // 대표 이미지가 없으면 왼쪽부터
         var rows = [], ref = SWT && SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null;
         if (SWT && SWT.ready && SWT.best && vals) { var fb = swBlk(SWT, SWT.best.x, SWT.best.y), bv = swVals(fb), dE = Math.min(6, swDec(SWQ.E, SWQ.dE) + 1), dF = Math.min(6, swDec(SWQ.F, SWQ.dF) + 1);
@@ -991,7 +1008,7 @@
         if (!maps.length) return;
         r = xlSec(B, s, r, "■ " + maps.map(function (m) { return m.title || "Map"; }).join(" · "));
         return Promise.all(maps.map(function (m) { return xlSrcPic(B, m.src, cache); })).then(function (Q) { var h = 0;
-          Q.forEach(function (p, n) { var x = n * 6 * 91; if (p) { var f2 = xlFit(p, 6 * 91 - 12, 420); h = Math.max(h, s.pic(r, x, p, f2[0], f2[1], maps[n].title || "Map")); } else s.put(r, n * 6, "이미지를 넣지 못함: " + maps[n].src, B.S.note); });
+          Q.forEach(function (p, n) { var x = n * 6 * 91; if (p) { var f2 = xlFit(p, 6 * 91 - 12, 420); h = Math.max(h, s.pic(r, x, p, f2[0], f2[1], maps[n].title || "Map")); } else s.put(r, n * 6, xlNoPic(maps[n].src), B.S.note); });
           r += Math.max(1, h); maps.forEach(function (m, n) { if (m.caption) s.put(r, n * 6, m.caption, B.S.note); }); r += 2; });
       });
     }).then(function () {
@@ -1029,7 +1046,7 @@
         var c = n % x.cols; if (c === 0 && n) { r += rowH + 2; rowH = 0; }
         var col = s.anchor(c * cw)[0], nm = f.title || f.id || ""; s.put(r, col, nm, B.S.name);
         if (p) { var ff = xlFit(p, cw - 12, x.cols === 1 ? 520 : 0); rowH = Math.max(rowH, s.pic(r + 1, c * cw, p, ff[0], ff[1], nm)); }
-        else { s.put(r + 1, col, "이미지를 넣지 못함: " + f.src, B.S.note); rowH = Math.max(rowH, 1); }
+        else { s.put(r + 1, col, xlNoPic(f.src), B.S.note); rowH = Math.max(rowH, 1); }
         if (f.caption) s.put(r + 1 + rowH, col, f.caption, B.S.note); }); }, Promise.resolve()).then(function () { r += rowH + 3; });
     }); }, Promise.resolve());
   }
