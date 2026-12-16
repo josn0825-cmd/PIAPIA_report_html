@@ -1034,7 +1034,7 @@
   function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
   function xlLoad() { try { var v = JSON.parse(localStorage.getItem(SKEY + ":xl") || "null"); if (Array.isArray(v)) return v; } catch (e) { } return ["rec"]; }
   function xlSave(v) { try { localStorage.setItem(SKEY + ":xl", JSON.stringify(v)); } catch (e) { } }
-  function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); }
+  function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); var t0 = document.getElementById("sg-tbx"); if (t0) t0.hidden = false; }
   function xlOpen() {
     var d = document.getElementById("sg-xl"); if (d) d.remove();
     d = el("dialog", "sg-xl"); d.id = "sg-xl"; d.setAttribute("aria-labelledby", "sg-xl-h");
@@ -1968,6 +1968,46 @@
   }
   function openInDash() { if (st.sel >= 0) dtOpen(st.sel, SHOWN, "sig"); }   // 2026-12-17: [… 에서 보기] → [자세히 보기](시트를 옮기지 않고 이 자리에서 크게)
 
+  /* ================= 화면 정리(2026-12-17) =================
+     조작부를 쓰이는 곳 옆으로: ① 위 = 얇은 바 하나(단계 · ITEM 검색 · Excel 추출) ② 목록 머리 = 제목 · 정렬 · [⋮](가끔 쓰는 초기화 · 더 거르기), 바로 아래 = 보기 탭(제안 · 유의차 · 전체)
+     ③ 근거 패널 머리띠. 기존 요소는 그대로 두고 자리만 옮김(id · 동작 그대로) — CUI = false 면 이전 배치 */
+  var CUI = true, CMENU = null;
+  function cuiMenu(open) {
+    var mb = $("#sg-lmore"), mn = $("#sg-lmenu"); if (!mb || !mn) return;
+    if (open === undefined) open = mn.hidden;
+    if (!open) { mn.hidden = true; mb.setAttribute("aria-expanded", "false"); if (CMENU) { document.removeEventListener("mousedown", CMENU.out, true); document.removeEventListener("keydown", CMENU.key, true); CMENU = null; } return; }
+    var km = $("#sg-lkm"), k0 = $(".sg-kmore"), ex = !!k0 && k0.getAttribute("aria-expanded") === "true";
+    if (km) { km.textContent = ex ? "판정별 · 사유 거르기 접기" : "판정별 · 사유로 거르기"; km.hidden = !k0; }
+    mn.hidden = false; mb.setAttribute("aria-expanded", "true");
+    CMENU = { out: function (e) { if (!mn.contains(e.target) && !mb.contains(e.target)) cuiMenu(false); }, key: function (e) { if (e.key === "Escape") { e.stopPropagation(); cuiMenu(false); mb.focus(); } } };
+    document.addEventListener("mousedown", CMENU.out, true); document.addEventListener("keydown", CMENU.key, true);
+  }
+  function cuiInit() {
+    if (!CUI) return;
+    var sec = $("#sec-sig"), flow = $("#sg-flow"), fr = $(".sg-filters"), q0 = $(".sg-fq"), lp = $(".sg-listpane"), lh = $(".sg-lhead"), card = $("#sg-card"), rst = $("#sg-rst"), fold = $("#sg-fold");
+    if (!sec || !flow || !fr || !q0 || !lp || !lh || !card || !rst || !fold) return;
+    sec.classList.add("sg-cui");
+    var bar = el("div", "sg-topbar"); bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "단계 · 찾기 · 내보내기");
+    flow.parentNode.insertBefore(bar, flow); bar.appendChild(flow); bar.appendChild(el("span", "sp")); bar.appendChild(q0);
+    var x0 = document.getElementById("rk-xl");
+    if (x0) { var xb = el("button", "sg-tbtn sg-tbx"); xb.type = "button"; xb.id = "sg-tbx"; var xi = $("svg", x0); if (xi) xb.appendChild(xi.cloneNode(true)); xb.appendChild(document.createTextNode("Excel 추출")); xb.title = x0.title; xb.hidden = x0.hidden;
+      xb.addEventListener("click", function () { x0.click(); }); bar.appendChild(xb);
+      var root = document.documentElement, on = function () { root.classList.toggle("sg-on-sig", !sec.hidden && !xb.hidden); };   // 이 시트에선 위 바의 버튼을 쓰고 왼쪽 메뉴의 같은 버튼은 숨김
+      if ("MutationObserver" in window) new MutationObserver(on).observe(sec, { attributes: true, attributeFilter: ["hidden"] }); on(); }
+    var mb = el("button", "sg-lmore", "⋮"); mb.type = "button"; mb.id = "sg-lmore"; mb.title = "목록 옵션 — 초기화 · 더 거르기"; mb.setAttribute("aria-label", "목록 옵션"); mb.setAttribute("aria-haspopup", "menu"); mb.setAttribute("aria-expanded", "false");
+    var mn = el("div", "sg-lmenu"); mn.id = "sg-lmenu"; mn.setAttribute("role", "menu"); mn.hidden = true;
+    mn.appendChild(el("div", "h", "목록")); mn.appendChild(rst); mn.appendChild(fold); mn.appendChild(el("div", "h", "더 거르기"));
+    var km = el("button", "sg-lmi", "판정별 · 사유로 거르기"); km.type = "button"; km.id = "sg-lkm"; km.title = "판정별 개수 탭 · 사유 메뉴를 보기 탭 줄에 펼침";
+    km.addEventListener("click", function () { var k = $(".sg-kmore"); cuiMenu(false); if (k) k.click(); }); mn.appendChild(km);
+    mb.addEventListener("click", function () { cuiMenu(); });
+    fold.addEventListener("click", function () { cuiMenu(false); });
+    rst.addEventListener("click", function () { setTimeout(function () { if (!rst.classList.contains("arm")) cuiMenu(false); }, 0); });   // 첫 누름(확인 대기)엔 열어 둠
+    lh.appendChild(mb); lh.appendChild(mn);
+    var tabs = el("div", "sg-ltabs"); tabs.appendChild(fr); lp.insertBefore(tabs, lh.nextSibling);
+    var b0 = $("#sg-blocks > .sg-blk"); if (b0 && !$(".sg-filters", b0)) b0.classList.add("sg-cui-empty");
+    var ch = el("div", "sg-chead"); ch.appendChild(el("b", null, "근거")); ch.appendChild(el("span", null, "고른 ITEM 의 판정 근거")); card.insertBefore(ch, card.firstChild);
+  }
+
   /* ================= 자세히 보기(2026-12-17) =================
      다른 시트로 옮기지 않고, 분석 시트 서머리 카드와 같은 그림(RK.dash.xl.card — Map · 차이 Map · 두 조건 반응 · M - Item · Dist.)을 화면 위에 크게 띄움(보기 전용 그림).
      안에서 판정(버튼 · 1 2 3 키, 키 판정 = 다음 ITEM) · 이전 / 다음(← → · ↑ ↓) · 닫기(Esc · 바깥 누름). SenPIA 제안에서 열면 뒤의 목록 선택도 같이 따라감.
@@ -2080,6 +2120,7 @@
     });
     $("#sg-go").addEventListener("click", openInDash);
     $("#sg-fold").addEventListener("click", foldReset); $("#sg-rst").addEventListener("click", rstClick);
+    try { cuiInit(); } catch (e) { if (window.console) console.error(e); }
     $$("#sg-judge [data-sgpick]").forEach(function (b) { b.addEventListener("click", function () { judge(st.sel, b.dataset.sgpick); }); });
     $("#sec-sig").addEventListener("keydown", onKey);
     [["#sg-a1-a", "a"], ["#sg-a1-b", "b"], ["#sg-a1-d", "d"]].forEach(function (a) {
