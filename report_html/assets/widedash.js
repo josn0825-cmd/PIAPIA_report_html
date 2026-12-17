@@ -72,11 +72,12 @@
      set 은 같은 판정이면 저장 · 알림 없이 false, 바뀌면 true */
   function StatusStore(store, bus) { this.s = store; this.bus = bus; this.S0 = StatusStore.defaults(); this.ver = 0; }
   /* 빌드 초기 판정(2026-12-16): manifest status0 + SenPIA 제안(기본 기준) ITEM 은 기본 CHECK — 선별 도구를 --default-check 없이 돌려도
-     제안 목록 · Check + 가 비지 않게. status0 에 이미 있는 판정(데이터 쪽 초기 판정)이 우선, 엔지니어가 저장한 판정이 늘 우선 */
+     제안 목록 · Check + 가 비지 않게. status0 에 이미 있는 check · pass(데이터 쪽 초기 판정)가 우선(status0 의 pending 은 덮음), 엔지니어가 저장한 판정이 늘 우선 */
   StatusStore.defaults = function () {
     var o = {}, s0 = M.status0 && typeof M.status0 === "object" ? M.status0 : {}, k;
     for (k in s0) if (s0.hasOwnProperty(k)) o[k] = s0[k];
-    if (SL && SL.rec) for (k = 0; k < NM; k++) if (SL.rec[k] && !o.hasOwnProperty(M.metrics[k].key)) o[M.metrics[k].key] = "check";
+    /* 2026-12-17: status0 이 모든 ITEM 을 "pending" 으로 채워 오는 데이터에서도 제안 ITEM 이 CHECK 로 시작하게 — status0 의 pending 은 덮고, check · pass 만 그대로 둠 */
+    var key; if (SL && SL.rec) for (k = 0; k < NM; k++) { key = M.metrics[k].key; if (SL.rec[k] && (!o.hasOwnProperty(key) || o[key] === "pending")) o[key] = "check"; }
     return o;
   };
   StatusStore.LABEL = { pending: "PENDING", check: "CHECK", pass: "PASS" };

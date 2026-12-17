@@ -681,3 +681,5 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
   A · B 머리 높이는 줄마다 버팀목(26px · 30px)으로 같게 — 탭이 바뀌어도 그대로. 화면이 처음 볼 때 만들어지므로 생긴 뒤 한 번 옮김(MutationObserver, 끝나면 해제).
   ③ B 도구 줄: [선택 해제] · [제외 초기화] 를 [⋮] 메뉴(`.sb-more`, 기존 `.exwrap` · `.sbmenu` 틀)로 — 되돌릴 것이 있으면 [⋮] 에 점(`.has`). `PlotToolbar.MORE = false` 면 이전처럼 줄에 나란히. 버튼 class(`selreset` · `exreset` · `af`) · 동작 그대로.
   ④ 요약 카드 제목 줄 · A / B 머리 = 같은 머리띠 바탕.
+- **기본 CHECK — status0 의 pending 도 덮음 (2026-12-17)** — `StatusStore.defaults`: 데이터 쪽 초기 판정(`manifest.status0`)이 모든 ITEM 을 "pending" 으로 채워 오면 제안 ITEM 의 기본 CHECK 가 걸리지 않던 것.
+  이제 status0 의 "pending" 은 제안 ITEM 에서 CHECK 로 덮고, status0 의 "check" · "pass" 는 그대로 둠. 엔지니어가 저장한 판정이 늘 우선인 것은 같음.
