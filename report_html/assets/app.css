@@ -752,3 +752,18 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 .trow .tfp.j { border-radius: 6px 0 0 6px; font-weight: 400; background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 13%, transparent); }
 .trow .tfr { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; border-radius: 0 6px 6px 0; line-height: 1.6; white-space: nowrap; box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 26%, transparent); }
 :root[data-theme="dark"] .trow .tfp { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); }
+
+/* 2026-12-17 누르는 것 · 상태 표식 구분
+   - 아이콘만 있던 단추에 글자(카드: 근거 · 복사 / B 도구: 선택) — 좁은 카드에서는 글자 숨김
+   - 상태 표식(.ftag = 숨긴 타점 있음)은 회색으로 낮춤(경고가 아님) · 켜고 끄는 단추(.af)는 스위치 모양 */
+.wcard { container-type: inline-size; }
+.wcard .nm .sgj, .wcard .nm .dl { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 22px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); background: var(--card); }
+.wcard .nm .sgj::after { content: "근거"; font-size: 11px; font-weight: 500; }
+.wcard .nm .dl::after { content: "복사"; font-size: 11px; font-weight: 500; }
+@container (max-width: 400px) { .wcard .nm .sgj::after, .wcard .nm .dl::after { content: none; } .wcard .nm .sgj, .wcard .nm .dl { padding: 0 4px; border-color: transparent; background: transparent; } }
+.bh2 .pctl .dmode > button.nonebtn { width: auto; padding: 0 8px 0 6px; display: inline-flex; align-items: center; gap: 3px; }
+.bh2 .pctl .dmode > button.nonebtn::after { content: "선택"; font-size: 11px; font-weight: 600; }
+.ftag { color: var(--muted); background: color-mix(in srgb, var(--fg) 8%, transparent); font-weight: 600; letter-spacing: 0; }
+.pctl button.af, .pctl button.af[aria-pressed="true"] { display: inline-flex; align-items: center; gap: 7px; padding: 0 5px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); font-weight: 600; }
+.pctl button.af::after { content: ""; flex: none; width: 24px; height: 12px; border-radius: 999px; background: radial-gradient(circle at 6px 6px, #fff 4px, transparent 4.6px), color-mix(in srgb, var(--fg) 28%, transparent); transition: background .12s; }
+.pctl button.af[aria-pressed="true"]::after { background: radial-gradient(circle at 18px 6px, #fff 4px, transparent 4.6px), var(--accent); }

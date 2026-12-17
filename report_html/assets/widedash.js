@@ -1109,7 +1109,7 @@
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
     if (!F || !data.bun[bundleOf(k)]) return "";
     var h = "", t = dstate.tab;
-    if (dstate.af && (isA || t === "grids" || t === "sc1" || t === "sc2" || t === "ec3")) { var a = autoFilter.info(k, data.metric(k), p); if (a.removed) h += '<span class="ftag" title="' + CardTemplate.AF_TIP + " · 숨긴 타점 " + a.removed + '개">FILTERED</span>'; }   // 배지는 표시만, 숨긴 수는 도움말에   // A = 미니 S01~S03 에 항상 적용(탭 무관)
+    if (dstate.af && (isA || t === "grids" || t === "sc1" || t === "sc2" || t === "ec3")) { var a = autoFilter.info(k, data.metric(k), p); if (a.removed) h += '<span class="ftag" title="' + CardTemplate.AF_TIP + " · 숨긴 타점 " + a.removed + '개">' + CardTemplate.FTAG + "</span>"; }   // 배지는 표시만, 숨긴 수는 도움말에   // A = 미니 S01~S03 에 항상 적용(탭 무관)
     var n = excl.count(k, p); if (n) h += '<span class="xtag" title="이 partition 에서 제외된 행 (화면 표시만)">제외 ' + n + (excl.hasSingle(k) ? '<button type="button" class="xone" data-mk="' + k + '" aria-label="이 metric 단일 제외 초기화">×</button>' : "") + "</span>";
     return h; };
   CardTemplate.prototype.bodyA = function (k, p) { var self = this; // 왼쪽 열 = 맵 gA·gB, 오른쪽 열 = B 의 통합 차트 미니(S01 · S02 · S03). 산점 탭은 고정(B 탭과 무관)
@@ -1371,6 +1371,8 @@
   if (XYR) TabBar.TABS.forEach(function (t) { if (t.id === "sc1") { t.label = SIG.xyLabel; t.tip = "조건 단계에 따른 " + GR[0] + " − " + GR[1] + " 변화(반응 곡선)"; } });   // 반응 판정: X - Item 탭 = 반응 곡선
   PlotToolbar.PLOT_TABS = { sc1: 1, sc2: 1, ec3: 1 };   // 제외 · 박스 도구가 모두 있는 탭(S01~S03)
   PlotToolbar.AF_TIP = "auto-filter: 카드별 중앙값 ± " + AutoFilter.K + "σ 밖 타점 숨김(σ = P5~P95 점들의 표준편차), 축 · 추세선 자동 맞춤 · A 서머리 미니와 B 의 Map(범위 밖 = 빗금, 색 범위에서 뺌) · X - Item · M - Item · Dist. 에 함께 적용";
+  /* 2026-12-17 표시 글자: 상태 표식(숨긴 타점 있음) · 켜고 끄는 단추 이름 — 이전 = "FILTERED" · "auto-filter" (기능 · 도움말은 그대로) */
+  CardTemplate.FTAG = "이상치 숨김"; PlotToolbar.AF_LAB = "이상치 자동 숨김";
   PlotToolbar.prototype.iconBtn = function (key, attrs, dm, cls) {
     var ic = PlotToolbar.ICON[key], grp = dm === "ex" || dm === "hlm", tip = grp && key !== dm ? PlotToolbar.ICON[dm].tip + " (현재: " + ic.tip.split(" — ")[0] + ")" : ic.tip;
     return '<button type="button" class="ic' + (cls ? " " + cls : "") + '" ' + attrs + ' data-dm="' + (dm || key) + '" data-tip="' + tip + '" aria-label="' + tip + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ic.svg + "</svg></button>";
@@ -1408,7 +1410,7 @@
       '<span class="tsep" aria-hidden="true"></span>';
     var rs = '<button type="button" class="selreset"' + (nSel && !dis ? "" : " disabled") + ' title="강조 모두 해제' + (selection.hasGlobal() ? " (모든 ITEM 강조 포함)" : "") + '">선택 해제</button>' +
       '<button type="button" class="exreset"' + (nEx && plot ? "" : " disabled") + ' title="' + (plot ? "제외 모두 되돌리기" : "산점 · ecdf 탭에서 씀") + '">제외 초기화<span class="n">' + (nEx ? nEx : "") + "</span></button>",
-      af = '<button type="button" class="af" aria-pressed="' + dstate.af + '"' + (dis ? " disabled" : "") + ' title="' + PlotToolbar.AF_TIP + '">auto-filter</button>', mo = this.openGrp === "more";
+      af = '<button type="button" class="af" aria-pressed="' + dstate.af + '"' + (dis ? " disabled" : "") + ' title="' + PlotToolbar.AF_TIP + '">' + PlotToolbar.AF_LAB + "</button>", mo = this.openGrp === "more";
     /* 2026-12-17: 가끔 쓰는 [선택 해제] · [제외 초기화] 는 [⋮] 메뉴 안으로(되돌릴 것이 있으면 [⋮] 에 점). PlotToolbar.MORE = false 면 이전처럼 줄에 나란히 */
     box.innerHTML += PlotToolbar.MORE ? af + '<span class="exwrap sbtn sb-more' + (mo ? " open" : "") + '"><button type="button" class="ic morebtn' + (nSel || nEx ? " has" : "") + '" data-dm="more" aria-haspopup="menu" aria-expanded="' + mo + '" aria-label="선택 해제 · 제외 초기화" title="선택 해제 · 제외 초기화' + (nSel || nEx ? " — 되돌릴 것이 있습니다" : "") + '">⋮</button>' +
       '<span class="sbmenu" role="menu"' + (mo ? "" : " hidden") + ">" + rs + "</span></span>" : rs + af;

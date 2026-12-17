@@ -1177,3 +1177,14 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 
 /* 2026-12-17 Excel 추출 고르기 창: 앞 그룹과 겹쳐 빠지는 개수 표시 */
 .sg-xl-row .ct.cut { color: var(--accent, #c2410c); }
+
+/* 2026-12-17 제안 목록 열 머리(펼친 목록에서도) · 위 바가 없는 시트의 [Excel 추출] */
+.sg-page .sg-flat .sg-lcols.sg-lhd { display: grid; }
+.sg-page .sg-lcols.sg-lhd { font-weight: 600; color: var(--fg); }
+.sg-page .sg-lcols.sg-lhd small { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.sg-page .sg-lcols.sg-lhd .sg-lci.sg-lhd-t { display: block; white-space: nowrap; text-align: center; overflow: visible; letter-spacing: 0; }
+.sg-page .sg-lcols.sg-lhd .sg-lci.sg-lhd-t i { display: none; }
+.sg-page .sg-lcols.sg-lhd .sg-lci b { font-weight: 600; }
+.wcard .nm .sgj { width: auto; padding: 0 7px; gap: 4px; height: 22px; line-height: 20px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); background: var(--card); }
+@container (max-width: 400px) { .wcard .nm .sgj { width: 22px; padding: 0; border-color: transparent; background: transparent; } }
+.rk-page > .ph.sg-phx > .sg-tbx { margin-left: auto; }
