@@ -1165,3 +1165,9 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.check::before { content: "⚑"; color: var(--warn); }
 .sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.pass::before { content: "✓"; color: var(--ok); }
 .sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.none::before { content: "○"; color: var(--muted); font-weight: 400; }
+
+/* 계열 표식 = 이어진 칩(2026-12-17): 알약(계열, 색 채움) + 이름(테두리만)이 한 상자 — 알약과 이름이 따로 놀던 것 */
+.sg-page .sg-flat .sg-row.sg-hasf .nm { gap: 0; }
+.sg-page .sg-flat .sg-row.sg-hasf .sg-fp { border-radius: 6px 0 0 6px; font-size: .92em; line-height: 1.6; }
+.sg-page .sg-flat .sg-row.sg-hasf .sg-fr { flex: 0 1 auto; font-size: .92em; line-height: 1.6; padding: 1px 8px; border-radius: 0 6px 6px 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 26%, transparent); }
+.sg-page .sg-flat .sg-row.sg-hasf .sg-fr + * { margin-left: 8px; }
