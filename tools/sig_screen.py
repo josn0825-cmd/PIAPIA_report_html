@@ -422,6 +422,7 @@ def sig(x, n=5):
 
 # ---------------------------------------------------------------- 리포트용 결과(data/sig.js, schema sig-1)
 LEVELS = (("strict", "엄격", 1.6), ("std", "표준", 1.0), ("loose", "민감", 0.6))   # 민감도 단계: id · 이름 · 실무 기준 배수
+LOGIC = "2026-12-17 xy cf"   # 결과 판(형식 · 계산이 바뀌면 올림). 리포트 빌드가 이 값이 다른 sig.js 를 보면 이 도구를 다시 돌림(report_html/sigrefresh.py)
 LEVEL0 = "std"                                                                    # 기본 단계(= 화면 · 기본 CHECK 기준, --level0 로 바꿈)
 CODE = {"불가": 0, "없음": 1, "경계": 2, "유의": 3, "강함": 4}                     # 판정 숫자(클수록 강함)
 CNT_KEYS = ("na", "none", "border", "sig", "strong")                             # 숫자 0–4 의 개수 이름
@@ -459,7 +460,7 @@ def sig1(M, R, keys, levels, factor, pairs, window, TL):
                factor=factor, pairs=pairs, window=window, comp=list(COMP), name=NAME,
                rule=dict(K=K, K_EQ=K_EQ, STRONG=STRONG, MIN_N=MIN_N, K_TAIL=K_TAIL, RES_K=RES_K, TAIL_HALF=TAIL_HALF, K_EXT=K_EXT, KLEV=KLEV,
                          TILE_MIN=TILE_MIN, LEV_MIN=LEV_MIN, HUB_T=HUB_T, REP_LO=REP_LO, REP_HI=REP_HI, PB_K=PB_K),
-               logic="2026-12-16 xy", design="xy", T0=T0, level0=LEVEL0, levels=[], state={})
+               logic=LOGIC, design="xy", T0=T0, level0=LEVEL0, levels=[], state={})
     for lid, label, x, J in levels:
         S = states(J); v = S.max(1)
         out["levels"].append(dict(id=lid, label=label, x=x, T={c: sig(J["T"][c]) for c in COMP},
@@ -591,6 +592,19 @@ def default_check(data_dir, keys):
     return len(added), len(keys) - len(added)
 
 
+KEEP_FLAGS = {"--window": 1, "--level0": 1, "--must-only": 0}   # 결과를 바꾸는 선택만(값 개수). manifest 를 고치는 --default-check 류 · --truth 는 빼고 남김
+
+def keep_argv(argv, data):
+    """명령줄에서 결과를 바꾸는 선택만 남김(데이터 경로 · 한 번만 쓰는 선택은 뺌)."""
+    out, i = [], 0
+    while i < len(argv):
+        t = argv[i]; k = t.split("=", 1)[0]
+        if k in KEEP_FLAGS:
+            n = 0 if "=" in t else KEEP_FLAGS[k]; out.extend(argv[i:i + 1 + n]); i += 1 + n; continue
+        i += 1
+    return out
+
+
 def main():
     global LEVEL0
     ap = argparse.ArgumentParser(description="유의차 선별: data 폴더 → data/sig.js (리포트의 'SenPIA 제안' 시트용)")
@@ -692,6 +706,7 @@ def main():
                   + " · html 은 다시 만들 필요 없음 · 브라우저에 저장된 판정이 우선")
         else:
             print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
+    out["argv"] = keep_argv(sys.argv[1:], a.data)               # 다시 만들 때(리포트 빌드의 자동 갱신) 같은 선택으로
     p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", out)
     print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 'SenPIA 제안' 시트가 들어감")
     if T:

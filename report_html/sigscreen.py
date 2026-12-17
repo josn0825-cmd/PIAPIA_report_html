@@ -33,7 +33,7 @@ ITEM_NUM = ("sw", "medA", "medB", "sA", "sB", "dL", "psup", "cA", "cB")   # ITEM
 ITEM_INT = ("nA", "nB", "nP", "ptype", "psign")                    # ITEM 별 정수
 REQUIRED = frozenset(("schema", "created", "n", "keys_sha", "comp", "rule", "levels", "level0", "state", "e", "lo", "hi")
                      + ITEM_NUM + ITEM_INT)
-OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope", "logic", "gq", "design", "xy", "sel"))   # logic · gq = 판정 로직 판 · 판정 품질 진단(2026-12-16)   # frank = 상관 랭크로 고른 인자(선택)
+OPTIONAL = frozenset(("made", "by", "factor", "pairs", "window", "name", "T0", "bg", "fam", "frank", "scope", "logic", "gq", "design", "xy", "sel", "argv"))   # logic · gq = 판정 로직 판 · 판정 품질 진단(2026-12-16)   # frank = 상관 랭크로 고른 인자(선택)
 LEVEL_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 STATE_RE = re.compile(r"^[0-4]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{16}$")

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from .sigrefresh import refresh as refresh_sig
 from .assets import AssetBundle, AssetSource, PackageAssetSource
 from .datafolder import DataFolder
 from .document import DocumentDecorator, HtmlComposer
@@ -42,7 +43,8 @@ class ReportHtmlBuilder:
         self.composer, self.writer, self.headers, self.reader = composer, writer, headers, reader
         self.pages, self.reserved, self.sig = pages or PagesAnalyzer(), reserved, sig or SigAnalyzer()
 
-    def build(self, data_dir, out=None, overwrite: bool = True) -> BuildResult:
+    def build(self, data_dir, out=None, overwrite: bool = True, sig_refresh: bool = True) -> BuildResult:
+        notes = refresh_sig(Path(data_dir).resolve()) if sig_refresh else []   # 2026-12-17: 옛 판 sig.js 면 선별 도구를 다시 돌림(sigrefresh.py)
         folder = DataFolder(Path(data_dir).resolve(), self.reader)
         out = Path(out).resolve() if out is not None else folder.root.parent / self.OUT_NAME
         stage, sig_stage = PagesStage(self.pages, self.reserved), SigStage(self.sig)
@@ -53,7 +55,7 @@ class ReportHtmlBuilder:
         self.writer.write(out, self.composer.compose(meta, plan, pages.model, sig.model), overwrite)
         xl = self._xlimg(folder.root, out.parent) if sig.model is not None else []   # Excel 추출용 이미지 곁파일(2026-12-15)
         return BuildResult(out, meta.report_id, len(plan.chunk_ids),
-                           tuple(meta.warnings) + tuple(pages.warnings) + tuple(sig.warnings) + tuple(xl))
+                           tuple(notes) + tuple(meta.warnings) + tuple(pages.warnings) + tuple(sig.warnings) + tuple(xl))
 
     def _xlimg(self, data_root: Path, out_dir: Path) -> list:
         try:
@@ -82,9 +84,9 @@ def default_builder(*, source: AssetSource = None, loader: LoaderStrategy = None
                              sig or SigAnalyzer())
 
 
-def build_html(data_dir, out=None, *, overwrite: bool = True) -> BuildResult:
+def build_html(data_dir, out=None, *, overwrite: bool = True, sig_refresh: bool = True) -> BuildResult:
     """`.js` 데이터 폴더 → 연동 html 1개. 기본 출력 = data_dir 의 상위 폴더/index.html.
     데이터 폴더에 pages.js 가 있으면 그 순서로 페이지를 놓고 동적 페이지(figure · gallery · table)를 넣는다.
     데이터 폴더에 sig.js(유의차 선별 결과)가 있으면 분석 시트 바로 앞에 시트 "SenPIA 제안"를 넣는다.
     오류는 ReportHtmlError 하위 예외(DataFolderError · AssetError · OutputLocationError · OutputExistsError)."""
-    return default_builder().build(data_dir, out, overwrite)
+    return default_builder().build(data_dir, out, overwrite, sig_refresh)

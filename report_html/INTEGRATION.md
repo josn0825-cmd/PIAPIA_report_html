@@ -683,3 +683,8 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
   ④ 요약 카드 제목 줄 · A / B 머리 = 같은 머리띠 바탕.
 - **기본 CHECK — status0 의 pending 도 덮음 (2026-12-17)** — `StatusStore.defaults`: 데이터 쪽 초기 판정(`manifest.status0`)이 모든 ITEM 을 "pending" 으로 채워 오면 제안 ITEM 의 기본 CHECK 가 걸리지 않던 것.
   이제 status0 의 "pending" 은 제안 ITEM 에서 CHECK 로 덮고, status0 의 "check" · "pass" 는 그대로 둠. 엔지니어가 저장한 판정이 늘 우선인 것은 같음.
+- **sig.js 자동 갱신 — 받은 뒤 리포트만 다시 만들면 끝 (2026-12-17)** — `report_html/sigrefresh.py`, 빌드(`build_html` · `python -m report_html`)가 시작할 때 부름.
+  데이터 폴더에 sig.js 가 있고 ① sig.js 의 `logic` 이 선별 도구의 `LOGIC`(tools/sig_screen.py 맨 위 상수)과 다르거나 ② 데이터(manifest.js · frame.js · must.js · b*.js)가 sig.js 보다 새것이면
+  선별 도구를 다시 돌린 뒤 리포트를 만듦(경고 줄 `[sig-refresh] …` 로 알림). sig.js 가 없으면 아무것도 안 함. 도구 · numpy 가 없거나 실패하면 있던 sig.js 그대로 + 경고(빌드는 계속).
+  같은 선택으로 다시 만들도록 sig.js 에 `argv`(결과를 바꾸는 선택만: --window · --level0 · --must-only)를 적음 — 적기 전 판은 `scope.kind == "must"` 면 --must-only.
+  끄기: `--no-sig-refresh` / `build_html(..., sig_refresh=False)`. 선별 도구의 결과 형식 · 계산을 바꾸면 `LOGIC` 을 올릴 것(그래야 받는 쪽에서 자동으로 다시 만듦).
