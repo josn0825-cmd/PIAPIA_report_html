@@ -19,7 +19,7 @@
   /* 두 조건의 화면 이름(2026-12-17 용어 통일) — 여기 두 줄만 바꾸면 판정 칩 · 문장 · Sweet Tile · 요약 · 도움말이 모두 바뀜. TERM_E = 좌우 타일마다 바뀌는 조건 · TERM_F = 상하 */
   var TERM_E = "EEE", TERM_F = "FFF";
   var TERM_X = TERM_E + "×" + TERM_F, TERM_SORT = "유의차 큰 순";
-  var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 계열 머리 · 사이드바 칩
+  var ICO = {                                                   // 선 아이콘(24 상자) — 흐름 줄 · 묶음 머리 · 사이드바 칩
     folder: "M3 7h6l2 2h10v10H3z", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", db: "M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
     star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
     cL: "M4 19h16M12 15V5M8 9l4-4 4 4", cS: "M3 12h18M3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4", cT: "M3 18h10M19 6v.01M19 11v.01",
@@ -76,7 +76,7 @@
   var VF = ["rec", "sig", "4", "3", "2", "1", "0", "all"], KMORE = false;   // sig = 유의차(강한 차이 + 차이 있음, 2026-12-17) · KMORE = 판정별 타일 · 사유 펼침             // 판정 필터 값(rec = 강함 + 유의)
   var YMAX = 6, LIST_LIM = 300, FAM_LIM = 3;
   var DIST_SPIKES = 3, DIST_JUMP = 2;                            // 값의 분포: 튄 칸 최대 수 · '튐' 기준(앞 칸 / 다음 칸 비율)
-  var REC_FAM = 3;                                              // 2026-12-10 제안 = 강한 차이 + 차이 있음 중 갈래(앞 3토큰)마다 상위 3개(2026-12-11: 필수 ITEM 먼저, 그다음 유의차 큰 순) — tools/sig_screen.py REC_FAM 과 같게
+  var REC_FAM = 3;                                              // 2026-12-10 제안 = 강한 차이 + 차이 있음 중 묶음(앞 3토큰)마다 상위 3개(2026-12-11: 필수 ITEM 먼저, 그다음 유의차 큰 순) — tools/sig_screen.py REC_FAM 과 같게
   var SKEY = "rk-sig:" + (($('meta[name="rk-report-id"]') || {}).content || "sample");
   /* A1 색: 원값 11단계(대시보드 SEQ 와 같은 쿨-웜) · 결측. 차이 7단계 = 색 변수 --sg-d0…6(sigscreen.css, 라이트 · 다크 — 분석 시트 DIFF 맵과 같음) */
   var A1SEQ = ["#3b4cc0", "#5977e3", "#7b9ff9", "#9ebeff", "#c0d4f5", "#dddcdc", "#f2cbb7", "#f7ac8e", "#ee8468", "#d65244", "#b40426"];
@@ -157,8 +157,8 @@
     o.sort(function (a, b) { return vd[b] - vd[a] || best[b] - best[a] || est[b] - est[a] || byKey(a, b); });
     var ord = Int32Array.from(o), pos = new Int32Array(NM), rank = new Int32Array(NM);
     for (i = 0; i < NM; i++) { pos[ord[i]] = i; rank[ord[i]] = vd[ord[i]] ? i + 1 : 0; }
-    var rec = new Uint8Array(NM), per = {}, nrec = 0;               // 제안 = 판정 ≥ 차이 있음 · 갈래마다 REC_FAM 개까지
-    for (var pass = MUST ? 0 : 1; pass < 2; pass++)                 // 2026-12-11: 필수 ITEM 먼저(갈래 안에서 유의차 순서와 무관, 필수끼리는 유의차 순) → 남은 자리를 나머지로
+    var rec = new Uint8Array(NM), per = {}, nrec = 0;               // 제안 = 판정 ≥ 차이 있음 · 묶음마다 REC_FAM 개까지
+    for (var pass = MUST ? 0 : 1; pass < 2; pass++)                 // 2026-12-11: 필수 ITEM 먼저(묶음 안에서 유의차 순서와 무관, 필수끼리는 유의차 순) → 남은 자리를 나머지로
       for (i = 0; i < NM; i++) { var k = ord[i]; if (vd[k] < 3) break; if (MUST && (pass === 0) !== !!MUST[k]) continue; var f = FAMI[k]; if ((per[f] || 0) < REC_FAM) { per[f] = (per[f] || 0) + 1; rec[k] = 1; nrec++; } }
     return (CACHE[id] = { id: id, T: T, s: s, vd: vd, best: best, est: est, why: why, cnt: cnt, ord: ord, pos: pos, rank: rank, rec: rec, nrec: nrec });
   }
@@ -326,7 +326,7 @@
 
   /* ================= 시트 상태 ================= */
   var J = null, SHOWN = [];
-  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, xp: {}, keep: false, sc: "must", rf: "todo", ctr: "" };   // xp = 계열 펼침(이름 → 참 · 거짓, 없음 = 기본)   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
+  var st = { lv: "", vf: "rec", cf: "", q: "", sort: "size", sel: -1, open: {}, xp: {}, keep: false, sc: "must", rf: "todo", ctr: "" };   // xp = 묶음 펼침(이름 → 참 · 거짓, 없음 = 기본)   // sc · rf = 분석 시트 보기 범위(필수 · 그 외) · 미검토만
   var ready = false, tip = null, pend = false;
   function isRec(i) { return !!J.rec[i]; }
   /* 센터형(2026-12-16): 튀는 슬롯(Map 의 ● 표시와 같은 기준) 2개 이상 중 절반 이상이 센터 원(지름 = 원판 지름 × SW_CTR_D) 안인 ITEM.
@@ -342,11 +342,11 @@
   function isCtr(i) { return !isXY() && !!(CTR[i] && CTR[i].on); }   // 센터형 = 튀는 슬롯 방식의 표시 — 반응 판정(xy)에서는 쓰지 않음(2026-12-17)
   function ctrTag(i) { if (!isCtr(i)) return null; var o = CTR[i], t = el("b", "sg-ctr", "센터");
     t.title = "센터형 — 튀는 슬롯 " + o.n + "개 중 " + o.c + "개가 센터 원(원판 지름의 " + Math.round(SW_CTR_D * 100) + "%) 안 · 판정은 그대로, Sweet Tile 은 센터 특이 타점을 덜 봄"; return t; }
-  function mustTag(i, L) {                                      // "T" = 필수 검토 ITEM 이라 갈래 안에서 먼저 뽑힌 제안(2026-12-11)
+  function mustTag(i, L) {                                      // "T" = 필수 검토 ITEM 이라 묶음 안에서 먼저 뽑힌 제안(2026-12-11)
     if (!MUST || !MUST[i] || !(L || level(L0)).rec[i]) return null;
-    var t = el("b", "sg-mt", "T"); t.title = "SenPIA 제안 · T ITEM — 갈래 안에서 유의차 순서보다 먼저 뽑음"; return t;
+    var t = el("b", "sg-mt", "T"); t.title = "SenPIA 제안 · T ITEM — 묶음 안에서 유의차 순서보다 먼저 뽑음"; return t;
   }
-  function star(i, L) {                                         // ★ = SenPIA 제안(강한 차이 + 차이 있음 중 갈래마다 상위 3개) — 분석 시트 카드 · 목록에서 같은 표시
+  function star(i, L) {                                         // ★ = SenPIA 제안(강한 차이 + 차이 있음 중 묶음마다 상위 3개) — 분석 시트 카드 · 목록에서 같은 표시
     if (!(L || J || level(L0)).rec[i]) return null;
     var k = el("span", "sg-star"); k.appendChild(ico("star")); k.title = "SenPIA 제안";
     var mt = mustTag(i, L || J || level(L0)); if (mt) { k.appendChild(mt); k.title = mt.title; }
@@ -364,7 +364,7 @@
     var b = el("button", "badge " + s + (s === "pending" ? " none" : "")); b.type = "button"; b.dataset.s = s; b.tabIndex = -1;
     b.appendChild(document.createTextNode(s === "pending" ? "—" : STLAB[s]));
     var cv = svg("svg", { viewBox: "0 0 24 24", class: "bc", "aria-hidden": "true" }); cv.appendChild(svg("path", { d: "M7 10l5 5 5-5" })); b.appendChild(cv);
-    b.title = "검토 판정: " + STLAB[s] + " — 눌러서 바꾸기(단축키 1 · 2 · 3)"; b.setAttribute("aria-label", KEYS[i] + " 판정 " + STLAB[s] + ", 바꾸기"); b.setAttribute("aria-haspopup", "menu");
+    b.title = "검토: " + STLAB[s] + " — 눌러서 바꾸기(단축키 1 · 2 · 3)"; b.setAttribute("aria-label", KEYS[i] + " 검토 " + STLAB[s] + ", 바꾸기"); b.setAttribute("aria-haspopup", "menu");
     b.addEventListener("click", function (e) { e.stopPropagation(); if (st.sel !== i) select(i); pickOpen(b, i); });
     return b;
   }
@@ -373,7 +373,7 @@
     if (back) { var L = $("#sg-list"); if (L) L.focus({ preventScroll: true }); }   /* 닫은 뒤에도 단축키(1 · 2 · 3)가 이 시트에 가게 */ document.removeEventListener("mousedown", p.out, true); document.removeEventListener("keydown", p.key, true); window.removeEventListener("scroll", p.close, true); }
   function pickOpen(btn, i) {
     if (PICK && PICK.i === i) { pickClose(); return; } pickClose();
-    var cur = stOf(i), m = el("div", "sg-pick"); m.setAttribute("role", "menu"); m.setAttribute("aria-label", KEYS[i] + " 판정");
+    var cur = stOf(i), m = el("div", "sg-pick"); m.setAttribute("role", "menu"); m.setAttribute("aria-label", KEYS[i] + " 검토");
     [["pending", "1"], ["check", "2"], ["pass", "3"]].forEach(function (q) {
       var b = el("button", "sg-pk " + q[0] + (q[0] === cur ? " cur" : "")); b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", String(q[0] === cur));
       b.appendChild(el("span", "dot")); b.appendChild(el("span", "lb", STLAB[q[0]])); b.appendChild(el("i", "kk", q[1])); b.title = STLAB[q[0]] + " (단축키 " + q[1] + ")";
@@ -390,7 +390,7 @@
     PICK = o; document.addEventListener("mousedown", o.out, true); document.addEventListener("keydown", o.key, true); window.addEventListener("scroll", o.close, true);
     var f = $(".sg-pk.cur", m) || $(".sg-pk", m); if (f) f.focus();
   }
-  function stChip(s) { var b = el("span", "badge " + s, STLAB[s]); b.dataset.s = s; b.title = "검토 판정: " + STLAB[s]; return b; }
+  function stChip(s) { var b = el("span", "badge " + s, STLAB[s]); b.dataset.s = s; b.title = "검토: " + STLAB[s]; return b; }
 
   /* ================= 필터 줄 ================= */
   function seg(host, opts, get, set) {
@@ -416,7 +416,7 @@
       var t = el("button", "sg-tile" + (hero ? " hero" : "")); t.type = "button"; t.setAttribute("aria-pressed", String(st.vf === fv && !st.q));
       var l = el("div", "lab"); if (v != null) l.appendChild(icon(v)); l.appendChild(document.createTextNode(lab)); t.appendChild(l);
       t.appendChild(el("div", "val", n.toLocaleString("en-US")));
-      t.appendChild(el("div", "pct", pct(n))); t.title = (hero ? "강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개 · " : lab + " · ") + n.toLocaleString("en-US") + "개 = 전체 " + NM.toLocaleString("en-US") + "개 중 " + pct(n);
+      t.appendChild(el("div", "pct", pct(n))); t.title = (hero ? "강한 차이 + 차이 있음 중 묶음마다 상위 " + REC_FAM + "개 · " : lab + " · ") + n.toLocaleString("en-US") + "개 = 전체 " + NM.toLocaleString("en-US") + "개 중 " + pct(n);
       t.addEventListener("click", function () { st.vf = fv; st.q = ""; $("#sg-f-q").value = ""; changed(); });
       host.appendChild(t);
     }
@@ -438,14 +438,14 @@
     if (id !== L0) return s;
     var s0 = M.status0 && typeof M.status0 === "object" ? M.status0 : {}, J0 = level(L0), nDef = 0, nRec = J0.nrec;
     for (var i = 0; i < NM; i++) if (J0.rec[i] && (HAS.call(s0, KEYS[i]) ? s0[KEYS[i]] : "check") === "check") nDef++;
-    return s + "\n기본 단계(대시보드 기준) · 리포트 기본 CHECK " + (nDef ? "= 제안 " + nRec.toLocaleString("en-US") + "개 중 " + nDef.toLocaleString("en-US") + "개 (엔지니어가 바꾼 판정이 우선)" : "없음");
+    return s + "\n기본 단계(대시보드 기준) · 리포트 기본 CHECK " + (nDef ? "= 제안 " + nRec.toLocaleString("en-US") + "개 중 " + nDef.toLocaleString("en-US") + "개 (엔지니어가 바꾼 검토가 우선)" : "없음");
   }
 
   /* ================= 단계 줄(두 시트 공통): 1 ★ 추천 검토(SenPIA 제안) → 2 필수 분석 → 3 그 외(분석) | 참고 Check + · Pass +
      같은 줄이 두 시트 머리에 같은 자리로 있고, 그 시트의 단계만 펼친다. 다음 단계 칸 = 그 자리에서 버튼(지금 단계를 끝내면 채워짐).
      필수 목록(must.js)이 없으면 2 = 분석(제안 외 ITEM 전체), 3 없음. 진행 = 그 단계 ITEM 중 CHECK · PASS 로 판정한 수(분석 시트 · 대시보드와 같은 기록) */
   function stages() {
-    var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "SenPIA 제안 = 강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개" },
+    var o = [{ id: "rec", lab: "제안", res: true, ico: "star", n: 0, ck: 0, ps: 0, tip: "SenPIA 제안 = 강한 차이 + 차이 있음 중 묶음마다 상위 " + REC_FAM + "개" },
       { id: MUST ? "must" : "all", lab: MUST ? "T 분석" : "분석", ico: MUST ? "pin" : "chart", n: 0, ck: 0, ps: 0, tip: MUST ? "T ITEM — 분석 시트의 기본 보기" : "제안 외 ITEM 전체 — 분석 시트" }];
     if (MUST && NREST) o.push({ id: "rest", lab: "그 외", ico: "sheet", n: 0, ck: 0, ps: 0, tip: "T 가 아닌 ITEM — 분석 시트에서 전환" });
     var tot = { check: 0, pass: 0 };
@@ -476,7 +476,7 @@
       b.dataset.stage = g.id;
       var nm = el("span", "num"); if (g.fin && !on && !isNx) nm.appendChild(ico("check")); else nm.textContent = String(g.num); b.appendChild(nm);
       var ic = ico(g.ico); ic.classList.add("si"); b.appendChild(ic);
-      var lab = hot ? g.lab + " 시작 · " + fmtN(g.left) + " 남음" : g.lab;
+      var lab = hot ? g.lab + " 시작 · 미검토 " + fmtN(g.left) : g.lab;
       b.appendChild(el("span", "sl", lab));
       if (g.res) {                                              // 결과만: ★ 23 · ■ CHECK 20 · ■ PASS 3 (· □ PENDING)
         var rs = el("span", "sres"); rs.appendChild(el("b", null, fmtN(g.n)));
@@ -489,15 +489,15 @@
         b.appendChild(bar);
       }
       if (isNx) { var ar = el("span", "sa", "→"); ar.setAttribute("aria-hidden", "true"); b.appendChild(ar); }
-      b.title = g.num + " " + g.lab + " — " + g.tip + (g.res ? "\n" + fmtN(g.n) + "개 · CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + (g.n - g.done ? " · PENDING " + fmtN(g.n - g.done) : "") + " (기본 = CHECK, 아니면 PASS 로 바꿈)" + (on ? "" : "\n누르면 이 단계로") : "\n판정 " + fmtN(g.done) + " / " + fmtN(g.n) + " (CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + ")" + (on ? "" : "\n누르면 이 단계로"));
+      b.title = g.num + " " + g.lab + " — " + g.tip + (g.res ? "\n" + fmtN(g.n) + "개 · CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + (g.n - g.done ? " · PENDING " + fmtN(g.n - g.done) : "") + " (기본 = CHECK, 아니면 PASS 로 바꿈)" + (on ? "" : "\n누르면 이 단계로") : "\n검토 " + fmtN(g.done) + " / " + fmtN(g.n) + " (CHECK " + fmtN(g.ck) + " · PASS " + fmtN(g.ps) + ")" + (on ? "" : "\n누르면 이 단계로"));
       if (!on) { b.type = "button"; b.setAttribute("aria-label", b.title); b.addEventListener("click", function () { goStage(g.id, where); }); }
       else b.setAttribute("aria-current", "step");
       host.appendChild(b);
     });
     if (where === "an") {                                       // 분석 시트: 미검토만 · 전체(PASS 는 원래대로 Pass + 시트에)
-      var sg = el("span", "sg-seg sg-rf"); sg.setAttribute("role", "group"); sg.setAttribute("aria-label", "판정 거르기");
+      var sg = el("span", "sg-seg sg-rf"); sg.setAttribute("role", "group"); sg.setAttribute("aria-label", "검토 거르기");
       var gc = G[cur];
-      [["todo", "미검토 " + fmtN(gc.left), "판정하지 않은 ITEM 만"], ["all", "전체", "CHECK 포함 (PASS 는 Pass + 시트)"]].forEach(function (o) {
+      [["todo", "미검토 " + fmtN(gc.left), "아직 검토하지 않은 ITEM 만"], ["all", "전체", "CHECK 포함 (PASS 는 Pass + 시트)"]].forEach(function (o) {
         var x = el("button", null, o[1]); x.type = "button"; x.title = o[2]; x.setAttribute("aria-pressed", String(st.rf === o[0]));
         x.addEventListener("click", function () { if (st.rf === o[0]) return; st.rf = o[0]; save(); rescope(); drawRails(); var ar = $("#sg-arrive"); if (ar) ar.hidden = true; });
         sg.appendChild(x);
@@ -527,7 +527,7 @@
   }
   document.addEventListener("click", function (ev) { if (BACK && ev.target.closest && ev.target.closest(".rk-navbtn")) { BACK = null; backDraw(); } }, true);   // 메뉴로 직접 옮김 = 돌아갈 곳 없음(우리가 부르는 click 도 여기서 지워지고, 그 뒤에 다시 정함)
   function drawFlow() { sumKpi(); drawRail($("#sg-rail-sum"), "sum"); drawRail($("#sg-flow"), "sig"); drawRail($("#sg-rail-an"), "an"); anPill(); nextCard(); }
-  function anPillVal() { var G = stages(), g = G[curStage("an")]; return [fmtN(g.left) + " 남음", "USER 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
+  function anPillVal() { var G = stages(), g = G[curStage("an")]; return ["미검토 " + fmtN(g.left), "USER 분석 — " + g.lab + " 미검토 " + fmtN(g.left) + " / " + fmtN(g.n), g.left > 0]; }
   function anPill() {                                           // 사이드바 USER 분석 알약 = 지금 단계 남은 일(2026-12-09)
     var t = $('.rk-navbtn[data-page="sec-analysis"] .rk-npill'); if (!t) return; var r = anPillVal();
     t.textContent = r[0]; t.title = r[1]; t.classList.toggle("todo", r[2]);
@@ -543,7 +543,7 @@
     var G = stages(), g = G[0], cnt = J.cnt;
     c.innerHTML = ""; var t = el("div", "t");
     t.appendChild(el("span", "k", "다음 단계")); var b = el("b"); b.appendChild(el("span", "num", "1")); b.appendChild(document.createTextNode(" SenPIA 제안")); t.appendChild(b);
-    t.appendChild(el("span", "d", g.n ? "제안 " + fmtN(g.n) + "개 — 차이 있음 이상 " + fmtN(cnt[4] + cnt[3]) + "개 중 갈래마다 상위 " + REC_FAM + "개 · 자동 선별 결과를 먼저 확인"
+    t.appendChild(el("span", "d", g.n ? "제안 " + fmtN(g.n) + "개 — 차이 있음 이상 " + fmtN(cnt[4] + cnt[3]) + "개 중 묶음마다 상위 " + REC_FAM + "개 · 자동 선별 결과를 먼저 확인"
       : "제안된 ITEM 이 없습니다 — 2단계부터 직접 봅니다"));
     c.appendChild(t);
     var go = el("button", "go", "SenPIA 제안 보기 →"); go.type = "button"; c.appendChild(go);
@@ -594,7 +594,7 @@
     if (c && P.ph.parentNode) P.ph.parentNode.insertBefore(c, P.ph);
     P.ph.remove(); P.host.remove(); P.cg.classList.remove("sg-peeking"); stick();
   }
-  var SUM_TOP = false;                                          // 요약 시트 '대표 유의차 ITEM' 표 + 분포 그림 줄을 그릴지(2026-12-17: 뺌 — 계열별 반응과 겹침. Excel 요약 시트에서도 빠짐)
+  var SUM_TOP = false;                                          // 요약 시트 '대표 유의차 ITEM' 표 + 분포 그림 줄을 그릴지(2026-12-17: 뺌 — 묶음별 반응과 겹침. Excel 요약 시트에서도 빠짐)
   var SUM_DATA = false;                                         // 요약 시트 데이터 칸(summary.js maps · cases = Map 2장 + 대표 분류케이스 표)을 그릴지(2026-12-16: 뺌 — 화면 · Excel 모두. summary.js 에 있어도 무시)
   function sumPanel() {
     var host = $("#sec-summary .rk-blocks"); if (!host || $("#sg-sum")) return;
@@ -651,7 +651,7 @@
     var recs = []; for (var q3 = 0; q3 < NM; q3++) if (J.rec[q3]) recs.push(q3);   // 3줄: Sweet Tile 제안(2026-12-11)
     var r3 = el("div", "sg-srow sg-srow3"); r3.appendChild(sideImg(D && D.schema === "summary-1" ? D.side_img : null)); r3.appendChild(sweetCard(recs)); box.insertBefore(r3, box.firstChild);   // 맨 위 블록(2026-12-11): 정사각 이미지 칸 + Sweet Tile
     var kp = el("div", "sg-skpi"); kp.id = "sg-skpi"; box.insertBefore(kp, box.firstChild);   // 맨 위: 한눈 결과 줄(2026-12-16)
-    var r4 = el("div", "sg-srow sg-srow4"), fc = famCard(); if (fc) r4.appendChild(fc);     // Sweet Tile 아래: 계열별 반응 + 조건에 가장 민감한 ITEM(2026-12-16)
+    var r4 = el("div", "sg-srow sg-srow4"), fc = famCard(); if (fc) r4.appendChild(fc);     // Sweet Tile 아래: 묶음별 반응 + 조건에 가장 민감한 ITEM(2026-12-16)
     var sc = sumCard("sg-ssens", TERM_E + "/" + TERM_F + " 조건에 가장 민감한 ITEM", "★ 제안 위치에서 한 타일 벗어날 때 가장 크게 변하는 ITEM"); sc.id = "sg-ssens"; sc.hidden = true; r4.appendChild(sc);
     box.insertBefore(r4, r2);                                   // r2 가 없으면 맨 끝
     var st0 = $("#stats"), sb = st0 && st0.closest(".rk-block"); if (sb) sb.classList.add("sg-off");   // 핵심 지표 = 화면에서만 숨김(#stats · 통계 갱신 그대로)
@@ -671,25 +671,25 @@
     for (i = 0; i < NM; i++) { if (J0.vd[i] >= 3) sig++; if (noVerdict(i)) continue; n++; var s = stOf(i); if (s === "check") ck++; else if (s === "pass") ps++; }
     var left = Math.max(0, n - ck - ps); h.textContent = "";
     var tl = el("div", "sg-skt");
-    [["전체 ITEM", NM, ""], ["유의차", sig, "강한 차이 + 차이 있음"], ["SenPIA 제안", J0.nrec, "유의차 중 계열마다 상위"], ["검토 남음", left, "아직 CHECK · PASS 를 정하지 않은 ITEM"]].forEach(function (q, k) {
+    [["전체 ITEM", NM, ""], ["유의차", sig, "강한 차이 + 차이 있음"], ["SenPIA 제안", J0.nrec, "유의차 중 묶음마다 상위"], ["미검토", left, "아직 CHECK · PASS 를 정하지 않은 ITEM"]].forEach(function (q, k) {
       var d = el("div", "sg-sk" + (k === 3 && left > 0 ? " hot" : "")); d.appendChild(el("span", null, q[0])); d.appendChild(el("b", null, fmtN(q[1]))); if (q[2]) d.title = q[2]; tl.appendChild(d); });
     h.appendChild(tl);
     var pr = el("div", "sg-skp"), pb = el("div", "pb"), a = el("i", "check"), b = el("i", "pass"); a.style.width = (n ? ck / n * 100 : 0) + "%"; b.style.width = (n ? ps / n * 100 : 0) + "%"; pb.appendChild(a); pb.appendChild(b);
-    pr.appendChild(el("span", "l", "검토 진행 " + (n ? Math.round((ck + ps) / n * 100) : 0) + "%")); pr.appendChild(pb); pr.appendChild(el("span", "r", "Check + " + fmtN(ck) + " · Pass + " + fmtN(ps) + " · 남음 " + fmtN(left))); h.appendChild(pr);
+    pr.appendChild(el("span", "l", "검토 진행 " + (n ? Math.round((ck + ps) / n * 100) : 0) + "%")); pr.appendChild(pb); pr.appendChild(el("span", "r", "Check + " + fmtN(ck) + " · Pass + " + fmtN(ps) + " · 미검토 " + fmtN(left))); h.appendChild(pr);
     var sn = selNote(); if (sn) { sn.classList.add("row"); h.appendChild(sn); }
   }
-  /* 계열별 반응(2026-12-16): 계열(sig.js fam) × 지표 — 칸 = 그 계열에서 기준을 확실히 넘은 ITEM 수, 진하기 = 가장 큰 배수(확실한 최소 ÷ 기준, STRONG 의 두 배에서 가장 진함).
-     유의차가 있는 계열만 · 큰 순 · 최대 SUM_FAM 줄. 칸을 누르면 그 계열 · 지표에서 가장 큰 ITEM 으로 */
+  /* 묶음별 반응(2026-12-16): 묶음(sig.js fam) × 지표 — 칸 = 그 묶음에서 기준을 확실히 넘은 ITEM 수, 진하기 = 가장 큰 배수(확실한 최소 ÷ 기준, STRONG 의 두 배에서 가장 진함).
+     유의차가 있는 묶음만 · 큰 순 · 최대 SUM_FAM 줄. 칸을 누르면 그 묶음 · 지표에서 가장 큰 ITEM 으로 */
   var SUM_FAM = 12;
   function famCard() {
     var F = S.fam; if (!F || !F.names || !F.idx) return null; var J0 = level(L0), R = F.names.map(function (nm) { return { nm: nm, c: {}, best: 0, n: 0 }; }), i;
     for (i = 0; i < NM; i++) { var r = R[F.idx[i]]; if (!r || !J0.vd[i]) continue; COMP.forEach(function (c) { if (cstate(i, c, J0) < 3) return; var x = num(S.lo[c][i]) / J0.T[c], q = r.c[c] || (r.c[c] = { n: 0, x: 0, k: i }); q.n++; if (x > q.x) { q.x = x; q.k = i; } if (x > r.best) r.best = x; r.n++; }); }
     R = R.filter(function (r) { return r.n; }).sort(function (a, b) { return b.best - a.best; }); if (!R.length) return null;
-    // 한 줄 = 계열 이름 · 지표 칸(작게: 유의차 ITEM 수, 진하기 = 가장 큰 배수) · 그 계열에서 가장 큰 ITEM 의 차이 Map(작게) + 이름 + 판정 문장 + 배수(2026-12-16)
-    var c = sumCard("sg-sfam", "계열별 반응", "유의차 있는 계열 " + R.length + "개 · 칸 숫자 = 유의차 ITEM 수 · 오른쪽 = 그 계열에서 가장 큰 ITEM"), t = el("div", "sg-sfaml"), hr = el("div", "r hd"); hr.appendChild(el("span"));
+    // 한 줄 = 묶음 이름 · 지표 칸(작게: 유의차 ITEM 수, 진하기 = 가장 큰 배수) · 그 묶음에서 가장 큰 ITEM 의 차이 Map(작게) + 이름 + 판정 문장 + 배수(2026-12-16)
+    var c = sumCard("sg-sfam", "묶음별 반응", "유의차 있는 묶음 " + R.length + "개 · 칸 숫자 = 유의차 ITEM 수 · 오른쪽 = 그 묶음에서 가장 큰 ITEM"), t = el("div", "sg-sfaml"), hr = el("div", "r hd"); hr.appendChild(el("span"));
     var hc = el("span", "cs"); COMP.forEach(function (cc) { var th = el("i", null, isXY() && xyC(cc) ? (XYL[cc] || XYL.H + "×" + XYL.V) : CN[cc]); th.title = CN[cc] + (CDESC[cc] ? " — " + CDESC[cc] : ""); hc.appendChild(th); }); hr.appendChild(hc); hr.appendChild(el("span", "tt", "가장 큰 ITEM")); t.appendChild(hr);
     FAMTOP = [];
-    /* 2026-12-17: 계열 이름도 누르면 그 계열의 가장 큰 ITEM 자세히 보기(좁은 화면에선 이름만 보여서 눌러도 반응이 없었음) */
+    /* 2026-12-17: 묶음 이름도 누르면 그 묶음의 가장 큰 ITEM 자세히 보기(좁은 화면에선 이름만 보여서 눌러도 반응이 없었음) */
     R.slice(0, SUM_FAM).forEach(function (r) { var tr = el("div", "r"), nm = el("button", "f", r.nm); nm.type = "button"; tr.appendChild(nm); var cs = el("span", "cs"), top = null, tc = null;
       COMP.forEach(function (cc) { var q = r.c[cc];
         if (q) { if (!top || q.x > top.x) { top = q; tc = cc; } var o = Math.min(1, q.x / (2 * STRONG)), bb = el("button", "h" + (o > .55 ? " d" : ""), String(q.n)); bb.type = "button"; bb.style.background = "color-mix(in srgb, var(--sg-v4) " + Math.round(18 + 82 * o) + "%, transparent)";
@@ -701,10 +701,10 @@
       tp.appendChild(cv); tp.appendChild(tx); var mw = el("span", "mt"); mw.appendChild(meter(top.x, Math.abs(num(S.e[tc][k])) / J0.T[tc], cstate(k, tc, J0))); tp.appendChild(mw); tp.appendChild(el("span", "x", "×" + fl(top.x, 1))); tp.title = KEYS[k] + " — " + say(tc, k, true) + " — 눌러서 자세히 보기"; tp.addEventListener("click", function () { dtOpen(k, FAMTOP.map(function (f0) { return f0.k; }), "sum"); });   // 막대 = 제안 목록과 같은 단계 칸
       nm.title = r.nm + " — 가장 큰 ITEM " + KEYS[k] + " 자세히 보기"; nm.addEventListener("click", function () { dtOpen(k, FAMTOP.map(function (f0) { return f0.k; }), "sum"); });
       tr.appendChild(tp); t.appendChild(tr); FAMTOP.push({ k: k, cv: cv }); });
-    c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 계열만 표시")); return c;
+    c.appendChild(t); if (R.length > SUM_FAM) c.appendChild(el("div", "sg-scap", "큰 순 " + SUM_FAM + "개 묶음만 표시")); return c;
   }
   var FAMTOP = [];
-  function famMaps() {                                          // 계열 줄의 작은 차이 Map(gA − gB, 오른쪽 패널 차이 Map 과 같은 값 · 같은 7색) — Sweet Tile 모으기가 끝난 뒤 차례로
+  function famMaps() {                                          // 묶음 줄의 작은 차이 Map(gA − gB, 오른쪽 패널 차이 Map 과 같은 값 · 같은 7색) — Sweet Tile 모으기가 끝난 뒤 차례로
     var q = FAMTOP.slice(), P = M.partitions[0], W = P.x1 - P.x0 + 1, H = P.y1 - P.y0 + 1;
     (function next() { var o = q.shift(); if (!o) return;
       a1Rows(o.k).then(function (R) { var Q = a1Calc(o.k, R), DV = dcols(), g = o.cv.getContext("2d"); o.cv.width = W; o.cv.height = H; g.clearRect(0, 0, W, H);
@@ -722,7 +722,7 @@
       var bar = el("span", "b"), f = el("i"); f.style.width = Math.max(4, r.m / mx * 100) + "%"; bar.appendChild(f);
       li.appendChild(b); li.appendChild(bar); li.appendChild(el("span", "v", (r.e ? SW_E : SW_F) + " 한 타일 = 기준의 " + Math.round(r.m / L.xyT * 100) + "%")); li.title = "★ 제안 위치에서 " + (r.e ? SW_E : SW_F) + " 를 한 타일 바꾸면 값이 약 " + r.m.toFixed(2) + "σ 변함(선별 기준 " + swF(L.xyT, 2) + "σ)"; ul.appendChild(li); });
     c.appendChild(ul);
-    // 줄 수 = 옆 칸(계열별 반응) 높이를 채우는 만큼(최소 SUM_SENS 개) — 넘치는 줄은 숨김. 옆 칸 높이가 바뀌면 다시 맞춤
+    // 줄 수 = 옆 칸(묶음별 반응) 높이를 채우는 만큼(최소 SUM_SENS 개) — 넘치는 줄은 숨김. 옆 칸 높이가 바뀌면 다시 맞춤
     var fam = $(".sg-sfam", c.parentNode), fit = function () { var li = $$(".r", ul), n = SUM_SENS; li.forEach(function (x) { x.hidden = false; });
       if (fam && li.length && getComputedStyle(c.parentNode).gridTemplateColumns.split(" ").length > 1) { var h = li[0].getBoundingClientRect().height || 32, av = fam.getBoundingClientRect().bottom - ul.getBoundingClientRect().top - 12; n = Math.max(SUM_SENS, Math.floor(av / h)); }
       li.forEach(function (x, k) { x.hidden = k >= n; }); };
@@ -1028,7 +1028,7 @@
      기본 시트 = 요약 · 지도. 추가 = ITEM 그룹 4개(SenPIA 제안 · T 분석 대상 · Check + · Pass +) — 그룹마다 시트 1개, 겹치는 ITEM 은 시트마다 넣음.
      고른 값은 localStorage(SKEY + ":xl") 에 기억 */
   var XL_G = [{ id: "rec", lab: "SenPIA 제안", tip: "SenPIA 제안 시트의 ITEM" }, { id: "must", lab: "T 분석 대상", tip: "T 분석 단계의 ITEM(제안 · 판정 불가 제외 — 분석 시트와 같음)" },
-    { id: "check", lab: "Check +", tip: "CHECK 판정 ITEM" }, { id: "pass", lab: "Pass +", tip: "PASS 판정 ITEM" }];
+    { id: "check", lab: "Check +", tip: "CHECK ITEM" }, { id: "pass", lab: "Pass +", tip: "PASS ITEM" }];
   /* 저장 위치: 브라우저는 보안상 폴더 창을 열거나 저장 경로를 알 수 없음 → 크롬 기본 다운로드 폴더 · 여는 법 안내 */
   var XL_WHERE = "저장 위치 = 크롬 다운로드 폴더(보통 내 PC › 다운로드) · 폴더 열기: Ctrl+J → 파일 아래 '폴더에 표시'";
   function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
@@ -1317,7 +1317,7 @@
     var bySize = function (a, b) { return J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); }, ord = [];
     Object.keys(fam).map(Number).sort(function (a, b) { return FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0; }).forEach(function (f) { fam[f].sort(bySize).forEach(function (i) { ord.push(i); }); });
     var t0 = r, rows = ord.map(function (i, n) { return [FAMTOT[FAMI[i]] > 1 ? FAMN[FAMI[i]] : "(단독)", n + 1, KEYS[i], MUST && MUST[i] ? "T" : "", VI[J.vd[i]].lab, J.vd[i] ? +(+J.best[i]).toFixed(2) : "", whyText(i, J) || "", stOf(i).toUpperCase()]; });
-    var tEnd = xlTable(B, s, r, 0, ["갈래", "#", "ITEM", "T", "판정", "배수(최소)", "근거", "상태"], rows, [B.S.td, B.S.td, B.S.link, B.S.td, B.S.td, B.num("0.00"), B.S.td, B.S.td]);
+    var tEnd = xlTable(B, s, r, 0, ["묶음", "#", "ITEM", "T", "판정", "배수(최소)", "근거", "검토"], rows, [B.S.td, B.S.td, B.S.link, B.S.td, B.S.td, B.num("0.00"), B.S.td, B.S.td]);
     s.filter = "A" + (t0 + 1) + ":H" + tEnd;
     var rr = r, prev = st.sel;
     return xlGo("sec-sig").then(function () { return ord.reduce(function (pr, i, n) { return pr.then(function () {
@@ -1424,20 +1424,20 @@
   }
   function tipHide() { if (tip) tip.style.display = "none"; }
   /* ================= 목록 ================= */
-  /* 계열 표식(2026-12-17): 이름 앞부분(계열) = 고정 폭 알약, 색 = 계열 이름에서 정한 색상(같은 계열 = 늘 같은 색). 마우스를 올리면 같은 계열 줄이 함께 밝아짐 */
-  var FOLD = false;                                             // true = 이전처럼 계열 접기(C안)
+  /* 묶음 표식(2026-12-17): 이름 앞부분(묶음) = 고정 폭 알약, 색 = 묶음 이름에서 정한 색상(같은 묶음 = 늘 같은 색). 마우스를 올리면 같은 묶음 줄이 함께 밝아짐 */
+  var FOLD = false;                                             // true = 이전처럼 묶음 접기(C안)
   function famPre(i) { var n = FAMN[FAMI[i]], k = KEYS[i]; if (n && n !== k && k.indexOf(n + "_") === 0) return n;
-    var t = k.split("_"); return t.length > 3 ? t.slice(0, 3).join("_") : "";                // 고침(2026-12-17): 계열 이름이 ITEM 이름의 앞부분이 아니거나 혼자인 계열 → 앞 토큰 3개를 표식으로(표식 없이 나오던 것)
+    var t = k.split("_"); return t.length > 3 ? t.slice(0, 3).join("_") : "";                // 고침(2026-12-17): 묶음 이름이 ITEM 이름의 앞부분이 아니거나 혼자인 묶음 → 앞 토큰 3개를 표식으로(표식 없이 나오던 것)
   }
   function famHue(f) { var n = FAMN[f] || "", h = 0; for (var q = 0; q < n.length; q++) h = (h * 31 + n.charCodeAt(q)) % 360; return (h * 137) % 360; }
   function famHover(r, f, on) { $$('#sg-list .sg-row[data-f="' + f + '"]').forEach(function (x) { x.classList.toggle("sg-famhot", on); }); }
-  function rowOf(i, f, flat) {                                        // f = 계열 번호(계열 안 행 — 이름 앞 계열 부분을 빼고 보임, 2026-12-16 C안)
+  function rowOf(i, f, flat) {                                        // f = 묶음 번호(묶음 안 행 — 이름 앞 묶음 부분을 빼고 보임, 2026-12-16 C안)
     var v = J.vd[i], r = el("div", "sg-row"); r.setAttribute("role", "option"); r.dataset.i = i; r.setAttribute("aria-selected", String(i === st.sel));
     var why = whyText(i, J), dot = el("span", "sg-dot"); dot.style.setProperty("--mc", "var(" + VI[v].v + ")"); dot.title = VI[v].lab; r.appendChild(dot);
     r.title = KEYS[i] + " — " + VI[v].lab + (why ? " · " + why : ""); r.setAttribute("aria-label", r.title);
     var fp = f != null ? FAMN[f] + "_" : "", nm = el("div", "nm", fp && KEYS[i].indexOf(fp) === 0 ? KEYS[i].slice(fp.length) : KEYS[i]), mt = mustTag(i, J), ct = ctrTag(i); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct); r.appendChild(nm);
     var pre = flat ? famPre(i) : "";
-    if (pre) { nm.textContent = ""; var fpe = el("span", "sg-fp", pre); fpe.style.setProperty("--fh", famHue(FAMI[i])); fpe.title = "계열 " + pre + " — 마우스를 올리면 같은 계열이 함께 표시됨"; nm.appendChild(fpe); nm.appendChild(el("span", "sg-fr", KEYS[i].slice(pre.length + 1))); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct);
+    if (pre) { nm.textContent = ""; var fpe = el("span", "sg-fp", pre); fpe.style.setProperty("--fh", famHue(FAMI[i])); fpe.title = "묶음 " + pre + " — 마우스를 올리면 같은 묶음이 함께 표시됨"; nm.appendChild(fpe); nm.appendChild(el("span", "sg-fr", KEYS[i].slice(pre.length + 1))); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct);
       r.dataset.f = FAMI[i]; r.classList.add("sg-hasf"); r.style.setProperty("--fh", famHue(FAMI[i])); r.addEventListener("mouseenter", function () { famHover(r, FAMI[i], true); }); r.addEventListener("mouseleave", function () { famHover(r, FAMI[i], false); }); }
     r.appendChild(cells(i, J));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); var xx = el("span", "x", v ? XPRE + times(J.best[i], 1).replace(/배$/, "") : ""); if (v) xx.title = "기준 대비 " + times(J.best[i], 1) + "(확실한 최소)"; mx.appendChild(xx); r.appendChild(mx);
@@ -1460,27 +1460,27 @@
     $("#sg-list-title").textContent = st.q ? "검색 결과" : st.vf === "rec" ? "제안 목록" : st.vf === "all" ? "전체 ITEM" : st.vf === "sig" ? "유의차 ITEM" : VI[+st.vf].lab;
     if (!ids.length) { host.appendChild(el("div", "sg-empty", "해당 ITEM 없음")); $("#sg-list-sub").textContent = cf.slice(3); return; }
     var lpf = host.closest(".sg-listpane"); if (lpf) lpf.classList.toggle("sg-flat", grouped && !FOLD);
-    if (grouped && !FOLD) {                                     // 2026-12-17: 제안 = 펼친 한 줄 목록(접기 없음) · 이름 앞 계열 표식(같은 계열 = 같은 색 · 같은 폭)
+    if (grouped && !FOLD) {                                     // 2026-12-17: 제안 = 펼친 한 줄 목록(접기 없음) · 이름 앞 묶음 표식(같은 묶음 = 같은 색 · 같은 폭)
       if (lpf) lpf.classList.add("sg-grouped");
-      /* 계열끼리 뭉쳐서(2026-12-17): 계열 순서 = 그 계열 제안 ITEM 들의 평균 유의차 큰 순(이름순이면 계열 이름순), 계열 안 = 고른 정렬. 같은 계열이 목록 여기저기 흩어지지 않음 */
+      /* 묶음끼리 뭉쳐서(2026-12-17): 묶음 순서 = 그 묶음 제안 ITEM 들의 평균 유의차 큰 순(이름순이면 묶음 이름순), 묶음 안 = 고른 정렬. 같은 묶음이 목록 여기저기 흩어지지 않음 */
       var fs = {}; ids.forEach(function (i) { var q = fs[FAMI[i]] || (fs[FAMI[i]] = { s: 0, n: 0 }); q.s += J.best[i] || 0; q.n++; });
       var inF = st.sort === "size" ? bySize : byName, fn = function (f) { return FAMN[f] || ""; };
       ids.sort(function (a, b) { var fa = FAMI[a], fb = FAMI[b]; if (fa === fb) return inF(a, b);
         if (st.sort === "size") { var d = fs[fb].s / fs[fb].n - fs[fa].s / fs[fa].n; if (d) return d; }
         return fn(fa) < fn(fb) ? -1 : fn(fa) > fn(fb) ? 1 : fa - fb; });
       var nf = {}; ids.forEach(function (i) { nf[FAMI[i]] = 1; });
-      $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + Object.keys(nf).length + cf;
+      $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 묶음 " + Object.keys(nf).length + cf;
       host.style.setProperty("--fpw", Math.max.apply(null, ids.map(function (i) { return famPre(i).length; }).concat([4])) + "ch");
-      var prev = -1, pr = null; ids.forEach(function (i) { var r = rowOf(i, null, true); if (FAMI[i] === prev && r.dataset.f != null) { r.classList.add("sg-same"); if (pr) pr.classList.add("sg-cont"); } prev = FAMI[i]; pr = r; host.appendChild(r); SHOWN.push(i); });   // 이어지는 같은 계열 = 왼쪽 색 줄로 묶음
+      var prev = -1, pr = null; ids.forEach(function (i) { var r = rowOf(i, null, true); if (FAMI[i] === prev && r.dataset.f != null) { r.classList.add("sg-same"); if (pr) pr.classList.add("sg-cont"); } prev = FAMI[i]; pr = r; host.appendChild(r); SHOWN.push(i); });   // 이어지는 같은 묶음 = 왼쪽 색 줄로 묶음
       var ec0 = endCard(); if (ec0) host.appendChild(ec0);
     } else if (grouped) {
-      var lp = host.closest(".sg-listpane"); if (lp) lp.classList.add("sg-grouped");   // 계열 묶음 보기: 열 머리 숨김 · 행 간결(css)
+      var lp = host.closest(".sg-listpane"); if (lp) lp.classList.add("sg-grouped");   // 묶음 묶음 보기: 열 머리 숨김 · 행 간결(css)
       var fam = {}; ids.forEach(function (i) { var f = FAMI[i]; (fam[f] = fam[f] || []).push(i); });
       var names = Object.keys(fam).map(Number); names.forEach(function (f) { fam[f].sort(bySize); });
-      var allC = function (f) { return back && fam[f].every(isCtr) ? 1 : 0; };   // 센터형 뒤로: 모두 센터형인 갈래는 뒤로
+      var allC = function (f) { return back && fam[f].every(isCtr) ? 1 : 0; };   // 센터형 뒤로: 모두 센터형인 묶음는 뒤로
       names.sort(st.sort === "size" ? function (a, b) { return allC(a) - allC(b) || J.best[fam[b][0]] - J.best[fam[a][0]] || (FAMN[a] < FAMN[b] ? -1 : 1); } : function (a, b) { return allC(a) - allC(b) || (FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0); });
-      $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + names.length + cf;
-      var nOpen = 0, first = true;                              // 2026-12-16 C안: 계열 = 접히는 한 줄(가장 큰 ITEM 의 막대 · 배수 + ITEM 별 검토 점), 펼치면 ITEM 행
+      $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 묶음 " + names.length + cf;
+      var nOpen = 0, first = true;                              // 2026-12-16 C안: 묶음 = 접히는 한 줄(가장 큰 ITEM 의 막대 · 배수 + ITEM 별 검토 점), 펼치면 ITEM 행
       names.forEach(function (f) {
         var list = fam[f], nmF = FAMN[f];
         if (FAMTOT[f] <= 1) { list.forEach(function (i) { var r = rowOf(i); r.classList.add("sg-solo"); host.appendChild(r); SHOWN.push(i); }); first = false; return; }   // 단독 = 머리 없이 행만
@@ -1488,7 +1488,7 @@
         if (HAS.call(st.xp, nmF) && st.xp[nmF]) nOpen++;
         host.appendChild(famRow(f, list, open));
         var lim = st.open[nmF] ? list.length : FAM_LIM; if (open && st.open[nmF] && list.length > FAM_LIM) nOpen++;
-        list.forEach(function (i, n) { SHOWN.push(i); if (open && n < lim) { var r = rowOf(i, f); r.classList.add("sg-sub"); host.appendChild(r); } });   // 접힌 계열의 ITEM 도 ↑↓ 이동 순서에 넣음(가면 펼침)
+        list.forEach(function (i, n) { SHOWN.push(i); if (open && n < lim) { var r = rowOf(i, f); r.classList.add("sg-sub"); host.appendChild(r); } });   // 접힌 묶음의 ITEM 도 ↑↓ 이동 순서에 넣음(가면 펼침)
         if (open && list.length > lim) {
           var b = el("button", "sg-more", "나머지 " + (list.length - lim) + "개 펼치기"); b.type = "button";
           b.addEventListener("click", function () { st.open[nmF] = true; drawList(); markSel(false); });
@@ -1509,7 +1509,7 @@
     var b = $("#sg-rst"); if (!b) return; var J0 = level(L0), n = 0;
     for (var i = 0; i < NM; i++) if (J0.rec[i] && stOf(i) !== "check") n++;
     b.hidden = st.vf !== "rec" || !!st.q; b.disabled = !n && !Object.keys(st.xp).length && !Object.keys(st.open).length;
-    b.title = "제안 목록 초기화 — " + (n ? "판정을 바꾼 제안 ITEM " + n + "개를 기본(CHECK)으로, " : "") + "펼친 계열을 처음처럼 · 두 번 눌러 실행";
+    b.title = "제안 목록 초기화 — " + (n ? "검토를 바꾼 제안 ITEM " + n + "개를 기본(CHECK)으로, " : "") + "펼친 묶음을 처음처럼 · 두 번 눌러 실행";
   }
   function rstClick() {
     var b = $("#sg-rst");
@@ -1522,13 +1522,13 @@
     st.open = {}; st.xp = {}; st.sel = -1; st.keep = false; refreshStatus(); refresh(); save();
     var t = $("#sg-toast"); if (!t) { t = el("div", "sg-toast"); t.id = "sg-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite"); $(".sg-page").appendChild(t); }
     t.textContent = ""; t.className = "sg-toast go-check"; t.appendChild(ico("star")); t.appendChild(el("b", null, "제안 목록 초기화"));
-    t.appendChild(el("span", null, n ? "판정 " + n + "개를 CHECK 로 · Z 로 하나씩 되돌리기" : "판정은 그대로 · 펼침만 처음으로"));
+    t.appendChild(el("span", null, n ? "검토 " + n + "개를 CHECK 로 · Z 로 하나씩 되돌리기" : "검토는 그대로 · 펼침만 처음으로"));
     t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.hidden = true; }, 4500);
   }
-  function foldState(n) {                                       // [접기 초기화]: 이 목록에 펼친 계열이 있을 때만
-    rstState(); var b = $("#sg-fold"); b.hidden = !FOLD; b.disabled = !n;   // 펼친 한 줄 목록(FOLD = false)에선 접을 것이 없어 숨김 b.title = n ? "펼친 계열 " + n + "개를 처음처럼 접기(고른 ITEM 의 계열만 펼침)" : "펼친 계열이 없습니다";
+  function foldState(n) {                                       // [접기 초기화]: 이 목록에 펼친 묶음이 있을 때만
+    rstState(); var b = $("#sg-fold"); b.hidden = !FOLD; b.disabled = !n;   // 펼친 한 줄 목록(FOLD = false)에선 접을 것이 없어 숨김 b.title = n ? "펼친 묶음 " + n + "개를 처음처럼 접기(고른 ITEM 의 묶음만 펼침)" : "펼친 묶음이 없습니다";
   }
-  function foldReset() {                                       // 펼침을 모두 처음으로. 고른 ITEM(숨었으면 그 계열 제목)이 보이게
+  function foldReset() {                                       // 펼침을 모두 처음으로. 고른 ITEM(숨었으면 그 묶음 제목)이 보이게
     var had = document.activeElement === $("#sg-fold");
     st.open = {}; st.xp = {}; drawList(); markSel(false);
     var r = $('#sg-list .sg-row[aria-selected="true"]') || (st.sel >= 0 ? $('#sg-list .sg-fam[data-f="' + FAMI[st.sel] + '"]') : null);
@@ -1548,7 +1548,7 @@
     picks.forEach(function (b) {                                  // 글자 = 상태 이름 그대로, 고른 것 = 색 채움 + ✓ · 도움말로 구분
       var on = b.dataset.sgpick === s, nk = { pending: 1, check: 2, pass: 3 }[b.dataset.sgpick];
       b.disabled = false; b.setAttribute("aria-pressed", String(on));
-      b.title = on ? "현재 판정: " + STLAB[s] : STLAB[b.dataset.sgpick] + " 로 판정 (" + nk + ")";
+      b.title = on ? "현재 검토: " + STLAB[s] : STLAB[b.dataset.sgpick] + " 로 검토 (" + nk + ")";
     });
     var go = $("#sg-go");                                      // 2026-12-17: 시트 이동 버튼 → [자세히 보기](dtOpen)
     go.title = "이 ITEM 을 크게 보기 — Map · 반응 · M - Item · Dist. (시트를 옮기지 않음)"; go.classList.remove("go-check", "go-pass", "go-an"); go.classList.add("go-dt");
@@ -1583,7 +1583,7 @@
       var sc = el("div", "mscale"); sc.setAttribute("aria-hidden", "true");
       msteps().forEach(function (t, k, a) { var x = el("span", null, "×" + t); x.style.left = (k + .5) / a.length * 100 + "%"; sc.appendChild(x); });   // 칸마다 그 단계 배수
       ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div")); }
-      var mu = $("#sg-d-mult"); mu.textContent = LHD ? "기준의 " + fl(J.best[i], 1) + "배" : "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
+      var mu = $("#sg-d-mult"); mu.textContent = LHD ? "기준 대비 " + fl(J.best[i], 1) + "배" : "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
       var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J), null, i)); cnEl(k, c, i); wy.appendChild(k); });
     }
     drawTable(i, v);
@@ -1913,13 +1913,13 @@
 
   /* ================= 선택 · 다시 그리기 · 저장 ================= */
   function select(i, scroll) { st.sel = i; reveal(i); markSel(scroll); drawCard(); save(); }
-  function reveal(i) {                                          // 고른 ITEM 이 접힌 계열 안이면 그 계열을 펼침(2026-12-16 C안)
+  function reveal(i) {                                          // 고른 ITEM 이 접힌 묶음 안이면 그 묶음을 펼침(2026-12-16 C안)
     if (i < 0 || $('#sg-list .sg-row[data-i="' + i + '"]') || SHOWN.indexOf(i) < 0) return;
     var nmF = FAMN[FAMI[i]]; st.xp[nmF] = true; drawList(); if (!$('#sg-list .sg-row[data-i="' + i + '"]')) { st.open[nmF] = true; drawList(); }
   }
-  function famRow(f, list, open) {                              // 계열 한 줄: ▸/▾ · 이름 · 개수 · 가장 큰 ITEM 의 막대 · 배수 · ITEM 별 검토 점(누르면 펼침/접힘)
+  function famRow(f, list, open) {                              // 묶음 한 줄: ▸/▾ · 이름 · 개수 · 가장 큰 ITEM 의 막대 · 배수 · ITEM 별 검토 점(누르면 펼침/접힘)
     var top = list[0], v = J.vd[top], nmF = FAMN[f], r = el("div", "sg-famrow" + (open ? " open" : "")); r.dataset.f = f;
-    r.setAttribute("role", "button"); r.setAttribute("aria-expanded", String(open)); r.title = nmF + " — 제안 " + list.length + "개" + (FAMTOT[f] > list.length ? " (계열 " + FAMTOT[f] + "개 중)" : "") + " · 누르면 " + (open ? "접기" : "펼치기");
+    r.setAttribute("role", "button"); r.setAttribute("aria-expanded", String(open)); r.title = nmF + " — 제안 " + list.length + "개" + (FAMTOT[f] > list.length ? " (묶음 " + FAMTOT[f] + "개 중)" : "") + " · 누르면 " + (open ? "접기" : "펼치기");
     r.appendChild(el("span", "cr", open ? "▾" : "▸"));
     var nm = el("div", "nm"); nm.appendChild(el("b", null, nmF)); nm.appendChild(el("span", "n", list.length + "개")); r.appendChild(nm);
     r.appendChild(el("span"));
@@ -1954,7 +1954,7 @@
       var s = stOf(+r.dataset.i), b = $(".st .badge", r);
       if (b && b.dataset.s !== s) b.replaceWith(rowChip(s, +r.dataset.i));
     });
-    $$("#sg-list .sg-famrow .d").forEach(function (d) { var i = +d.dataset.i, s = stOf(i); d.className = "d " + s; d.title = KEYS[i] + " · " + STLAB[s]; });   // 계열 줄 검토 점
+    $$("#sg-list .sg-famrow .d").forEach(function (d) { var i = +d.dataset.i, s = stOf(i); d.className = "d " + s; d.title = KEYS[i] + " · " + STLAB[s]; });   // 묶음 줄 검토 점
     rstState(); drawFlow(); drawStatus();
   }
 
@@ -1995,7 +1995,7 @@
     var t = $("#sg-toast"); if (!t) { t = el("div", "sg-toast"); t.id = "sg-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite"); $(".sg-page").appendChild(t); }
     t.textContent = ""; t.className = "sg-toast " + D.cls;
     t.appendChild(ico(D.ico)); t.appendChild(el("b", null, KEYS[i])); t.appendChild(el("span", "s", STLAB[s])); t.appendChild(el("span", null, "→ " + D.lab));
-    var z = el("button", "z"); z.type = "button"; z.title = "판정 되돌리기 (Z · Ctrl+Z)"; z.appendChild(el("kbd", null, "Z")); z.appendChild(document.createTextNode("되돌리기"));
+    var z = el("button", "z"); z.type = "button"; z.title = "검토 되돌리기 (Z · Ctrl+Z)"; z.appendChild(el("kbd", null, "Z")); z.appendChild(document.createTextNode("되돌리기"));
     z.addEventListener("click", function () { undo(); }); t.appendChild(z);
     t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.hidden = true; }, 4500);
   }
@@ -2017,7 +2017,7 @@
   }
   /* 위 바의 [Excel 추출] — 왼쪽 메뉴의 #rk-xl 을 대신 누름. 위 바에 이 버튼이 있는 시트를 보는 동안 왼쪽 메뉴의 같은 버튼은 숨김(css .sg-xl-top) */
   var LHD = true, XPRE = LHD ? "×" : "";                     // 2026-12-17 제안 목록 열 머리 · 배수 표기(×5.9 · 기준의 5.9배). false 면 이전
-  /* 위 바가 없는 시트(상세 데이터 계열)에도 같은 자리(오른쪽 위)에 [Excel 추출] — 시트 머리(.ph) 오른쪽 끝(2026-12-17). 이전: 이 시트들에서만 왼쪽 메뉴 아래 */
+  /* 위 바가 없는 시트(상세 데이터 묶음)에도 같은 자리(오른쪽 위)에 [Excel 추출] — 시트 머리(.ph) 오른쪽 끝(2026-12-17). 이전: 이 시트들에서만 왼쪽 메뉴 아래 */
   function cuiXlRest() { $$(".rk-page").forEach(function (pg) { if ($(".sg-tbx", pg)) return; var ph = $(".ph", pg); if (!ph || ph.parentNode !== pg) return; pg.classList.add("sg-cui"); ph.classList.add("sg-phx"); cuiXl(ph, pg); }); }
   function cuiXl(bar, sec) {
     var x0 = document.getElementById("rk-xl"); if (!x0) return;
@@ -2031,12 +2031,12 @@
     $$(".sg-tbx").forEach(function (b) { b.hidden = !x0._xl; var pg = b.closest(".rk-page"); if (!b.hidden && pg && !pg.hidden) on = true; });
     document.documentElement.classList.toggle("sg-xl-top", on);
   }
-  /* 요약 · 분석 · Check + · Pass + 도 같은 틀: 위 얇은 바(단계 · 검색 · Excel 추출) + 패널 머리띠. 분석 계열은 ITEM 검색(A · B 모두에 걸림)을 위 바로 올리고, A 머리를 B 처럼 두 줄(1줄 = 이름 · 개수, 2줄 = 보기 · 정렬)로 맞춤 */
+  /* 요약 · 분석 · Check + · Pass + 도 같은 틀: 위 얇은 바(단계 · 검색 · Excel 추출) + 패널 머리띠. 분석 묶음은 ITEM 검색(A · B 모두에 걸림)을 위 바로 올리고, A 머리를 B 처럼 두 줄(1줄 = 이름 · 개수, 2줄 = 보기 · 정렬)로 맞춤 */
   function cuiBars() {
     if (!CUI) return;
     var sm = $("#sec-summary"), sb = $("#sg-sumbar");
     if (sm && sb && !sb.classList.contains("sg-topbar")) { sm.classList.add("sg-cui"); sb.classList.add("sg-topbar"); var cp = $(".sg-railcap", sb); if (cp) sb.title = cp.textContent; sb.appendChild(el("span", "sp")); cuiXl(sb, sm); }
-    [["sec-analysis", ""], ["sec-check", "CHECK 로 판정한 ITEM 모음"], ["sec-pass", "PASS 로 판정한 ITEM 모음"]].forEach(function (q) {
+    [["sec-analysis", ""], ["sec-check", "CHECK 로 검토한 ITEM 모음"], ["sec-pass", "PASS 로 검토한 ITEM 모음"]].forEach(function (q) {
       var sec = document.getElementById(q[0]), dr = sec && $(".dash-root", sec); if (!sec || !dr || $(".sg-qslot", sec)) return;
       var bar = q[0] === "sec-analysis" ? $("#sg-anbar") : null;
       if (!bar) { bar = el("div", "sg-anbar"); bar.appendChild(el("span", "sg-tnote", q[1])); sec.insertBefore(bar, dr); }
@@ -2101,8 +2101,8 @@
   }
   function dtJudge(s) { if (!DT || !RK.dash.judge) return; RK.dash.judge(DT.i, s); refreshStatus(); var dt0 = $(".rk-toast"); if (dt0) dt0.hidden = true; dtFoot(); }
   function dtFoot() {
-    var i = DT.i, ft = DT.ft, cur = stOf(i); ft.textContent = ""; var jg = el("span", "jg"); jg.setAttribute("role", "group"); jg.setAttribute("aria-label", "검토 판정");
-    [["pending", "1"], ["check", "2"], ["pass", "3"]].forEach(function (q) { var b = el("button", "st " + q[0] + (cur === q[0] ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", String(cur === q[0])); b.appendChild(el("kbd", null, q[1])); b.appendChild(document.createTextNode(STLAB[q[0]])); b.title = STLAB[q[0]] + " 로 판정 (단축키 " + q[1] + " — 키로 판정하면 다음 ITEM 으로)";
+    var i = DT.i, ft = DT.ft, cur = stOf(i); ft.textContent = ""; var jg = el("span", "jg"); jg.setAttribute("role", "group"); jg.setAttribute("aria-label", "검토");
+    [["pending", "1"], ["check", "2"], ["pass", "3"]].forEach(function (q) { var b = el("button", "st " + q[0] + (cur === q[0] ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", String(cur === q[0])); b.appendChild(el("kbd", null, q[1])); b.appendChild(document.createTextNode(STLAB[q[0]])); b.title = STLAB[q[0]] + " 로 검토 (단축키 " + q[1] + " — 키로 검토하면 다음 ITEM 으로)";
       b.addEventListener("click", function () { dtJudge(q[0]); }); jg.appendChild(b); });
     ft.appendChild(jg); var lk = el("span", "lk");
     if (DT.from !== "sig") { var a1 = el("button", null, "SenPIA 제안에서 보기"); a1.type = "button"; a1.title = "제안 목록에서 이 ITEM 의 근거 보기"; a1.addEventListener("click", function () { dtClose(); sumGo(i); }); lk.appendChild(a1); }
@@ -2148,7 +2148,7 @@
       for (var k = 0; k < LVIDS.length; k++) { var bar = el("i", k <= n ? "on" : null); bar.style.height = (4 + 8 * k / Math.max(1, LVIDS.length - 1)) + "px"; ic.appendChild(bar); }
       b.insertBefore(ic, b.firstChild);
     });
-    seg($("#sg-f-v"), [["rec", "제안", "강한 차이 + 차이 있음 중 갈래마다 상위 " + REC_FAM + "개"], ["4", "강함", VI[4].lab], ["3", "유의", VI[3].lab], ["2", "경계", VI[2].lab], ["1", "없음", VI[1].lab], ["0", "불가", VI[0].lab], ["all", "전체", "모든 ITEM"]],
+    seg($("#sg-f-v"), [["rec", "제안", "강한 차이 + 차이 있음 중 묶음마다 상위 " + REC_FAM + "개"], ["4", "강함", VI[4].lab], ["3", "유의", VI[3].lab], ["2", "경계", VI[2].lab], ["1", "없음", VI[1].lab], ["0", "불가", VI[0].lab], ["all", "전체", "모든 ITEM"]],
       function () { return st.q ? "" : st.vf; }, function (v) { st.vf = v; st.q = ""; $("#sg-f-q").value = ""; });
     var lvf = $("#sg-f-lv"); if (lvf && lvf.parentNode) lvf.parentNode.hidden = true;   // 민감도 버튼 숨김(기준 = 판정 카드 [자세히] 표)
     (function () {                                               // 한 줄 배치: 판정 알약 | 사유(작은 메뉴) | 검색
@@ -2171,14 +2171,14 @@
     var qt = 0; q.addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { st.q = q.value.trim().toLowerCase(); changed(); }, 150); });
     $("#sg-tk2-lab").textContent = "강함 " + STRONG + "배";
     var sm0 = $(".sg-num > summary"); if (sm0) sm0.textContent = "판정 수치";   // [자세히 보기] 버튼과 헷갈리지 않게(2026-12-17)
-    [["sec-check", "모음", "Check + — CHECK 로 판정한 ITEM 이 모이는 곳(검토 흐름에서 꼭 들르지 않아도 됩니다)"], ["sec-pass", "모음", "Pass + — PASS 로 판정한 ITEM 이 모이는 곳(검토 흐름에서 꼭 들르지 않아도 됩니다)"]].forEach(function (q) {   // 왼쪽 메뉴: 모아 보는 곳이라는 설명(2026-12-17)
+    [["sec-check", "모음", "Check + — CHECK 로 검토한 ITEM 이 모이는 곳(검토 흐름에서 꼭 들르지 않아도 됩니다)"], ["sec-pass", "모음", "Pass + — PASS 로 검토한 ITEM 이 모이는 곳(검토 흐름에서 꼭 들르지 않아도 됩니다)"]].forEach(function (q) {   // 왼쪽 메뉴: 모아 보는 곳이라는 설명(2026-12-17)
       var nb = $('.rk-navbtn[data-page="' + q[0] + '"]'), lb = nb && $(".lbl", nb); if (!lb || $(".sg-navsub", lb)) return; lb.appendChild(el("small", "sg-navsub", q[1])); nb.title = q[2]; });
     var mk = $(".sg-mkey"); if (mk) { mk.title = "막대 칸 = 기준 대비 배수 단계(확실한 최소 크기 기준) — 그 배수 이상이면 칸이 켜짐"; $$(":scope > span", mk).forEach(function (x) { x.hidden = true; }); mk.appendChild(el("span", "sg-mkt", "막대 칸 = 기준 대비 " + msteps().map(function (x) { return "×" + x; }).join(" · ") + " 단계")); }
     var lci = $("#sg-lci"); if (lci) { COMP.forEach(function (c) { lci.appendChild(cico(c, null, CN[c] + (CDESC[c] ? " — " + CDESC[c] : ""))); });
       lci.title = "지표 " + NC + "개: " + COMP.map(function (c) { return CN[c]; }).join(" · "); }   // 목록 머리: 지표 아이콘 5개
     if (LHD && lci && lci.parentNode) { var lh0 = lci.parentNode.children; lci.parentNode.classList.add("sg-lhd");   // 2026-12-17 열 머리(펼친 목록에서도 보임): 무엇의 칸인지 글자로
-      if (lh0[0]) { lh0[0].textContent = "ITEM"; lh0[0].appendChild(el("small", null, "계열 · 이름")); } if (S.design === "xy") { var e0 = TERM_E.charAt(0), f0 = TERM_F.charAt(0); lci.classList.add("sg-lhd-t"); lci.insertBefore(el("small", null, COMP.map(function (c) { return c === "H" ? e0 : c === "V" ? f0 : e0 + "×" + f0; }).join(" · ")), lci.firstChild); lci.insertBefore(el("b", null, "반응"), lci.firstChild); }
-      if (lh0[2]) { lh0[2].textContent = "크기"; lh0[2].appendChild(el("small", null, "기준 대비 배수")); } if (lh0[3]) lh0[3].textContent = "판정"; }
+      if (lh0[0]) { lh0[0].textContent = "ITEM"; lh0[0].appendChild(el("small", null, "묶음 · 이름")); } if (S.design === "xy") { var e0 = TERM_E.charAt(0), f0 = TERM_F.charAt(0); lci.classList.add("sg-lhd-t"); lci.insertBefore(el("small", null, COMP.map(function (c) { return c === "H" ? e0 : c === "V" ? f0 : e0 + "×" + f0; }).join(" · ")), lci.firstChild); lci.insertBefore(el("b", null, "반응"), lci.firstChild); }
+      if (lh0[2]) { lh0[2].textContent = "크기"; lh0[2].appendChild(el("small", null, "기준 대비 배수")); } if (lh0[3]) lh0[3].textContent = "검토"; }
     tip = el("div", "sg-tip"); tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
     document.addEventListener("scroll", tipHide, true);         // 본문이 움직이면 도움말 상자 닫기
     $("#sg-list").addEventListener("keydown", function (ev) {
@@ -2225,7 +2225,7 @@
       var sm = $("#sec-summary"), bl = sm && $(".rk-blocks", sm); if (!bl || $("#sg-sumbar")) return;
       var bar = el("div", "sg-anbar sg-sumbar"); bar.id = "sg-sumbar";
       var cap = el("div", "sg-railcap"); cap.appendChild(el("span", "k", "지금 0단계"));
-      cap.appendChild(el("span", null, "Sweet Tile 제안 · 계열별 반응으로 전체를 훑어봅니다. 다음은 "));
+      cap.appendChild(el("span", null, "Sweet Tile 제안 · 묶음별 반응으로 전체를 훑어봅니다. 다음은 "));
       cap.appendChild(el("b", null, "① SenPIA 제안"));
       cap.appendChild(el("span", null, " — 자동 선별이 고른 ITEM 을 확인합니다."));
       bar.appendChild(cap);
@@ -2271,7 +2271,7 @@
     var sec = document.getElementById("sec-analysis"), nb = $('.rk-navbtn[data-page="sec-analysis"]');
     if (sec) sec.dataset.title = "USER 분석";
     if (nb) { var ic = $("svg.ico", nb); if (ic) ic.innerHTML = '<circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20c.7-3.6 3.3-5.8 6.5-5.8 1.2 0 2.3.3 3.2.8"/><circle cx="17" cy="15.5" r="3"/><path d="M19.2 17.7L21.5 20"/>';   // 사람 + 돋보기 = 사용자가 직접 분석(SenPIA 제안 = 반짝임)
-      var lb = $(".lbl", nb); if (lb) lb.textContent = "USER 분석"; nb.title = "USER 분석 (SenPIA가 제안하지 않은 ITEM 을 직접 판정)"; }
+      var lb = $(".lbl", nb); if (lb) lb.textContent = "USER 분석"; nb.title = "USER 분석 (SenPIA가 제안하지 않은 ITEM 을 직접 검토)"; }
   }
   RK.start = function () {
     if (RK.sig) try { renameSheets(); } catch (e) { }
