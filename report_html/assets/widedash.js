@@ -1184,6 +1184,7 @@
   VList.prototype.layout = function () {
     var W = this.inner.clientWidth, H = this.sc.clientHeight, gap = 8, g = this.o.geom(W, H);
     if (!W || !H) return;
+    if (this.flap(W, H)) return;
     var cols = g.cols || Math.max(1, Math.floor((W + gap) / (g.minW + gap)));
     var cardH = g.rows ? Math.max(90, Math.floor((H - 16 - gap * (g.rows - 1)) / g.rows)) : g.cardH;
     var changed = cols !== this.cols || cardH !== this.cardH || W !== this.W;
@@ -1193,6 +1194,20 @@
     var a = document.activeElement, fc = a && a.classList && a.classList.contains("wcard") && this.inner.contains(a) ? +a.dataset.code : null;   // 크기가 바뀌어 카드를 비움 → 포커스 카드 다시 잡기
     this.clear(); this.update();
     if (fc !== null) this.focusCode(fc, -1);
+  };
+  /* 2026-12-17: 크기 되먹임 막기 — 배치가 스크롤바 · 줄바꿈을 바꾸고 그것이 다시 크기를 바꿔 두 크기 사이를 오가면(카드가 적은 목록에서 계속 떨림)
+     짧은 시간(VList.FLAP_MS) 안에 같은 두 크기가 번갈아 VList.FLAP_N 번 넘게 오면 그 사이 크기 변화는 무시하고 지금 배치를 유지. 새 크기(세 번째 값)가 오면 바로 풀림 */
+  VList.FLAP_MS = 700; VList.FLAP_N = 4;
+  VList.prototype.flap = function (W, H) {
+    var key = W + "x" + H, now = performance.now(), f = this._flap || (this._flap = { hist: [], hold: null });
+    if (f.hold && f.hold.indexOf(key) >= 0) return true;
+    f.hold = null;
+    var h = f.hist; if (h.length && h[h.length - 1].k === key) return false;
+    h.push({ k: key, t: now }); while (h.length && now - h[0].t > VList.FLAP_MS) h.shift();
+    if (h.length > VList.FLAP_N) { var a = h[h.length - 1].k, b = h[h.length - 2].k, alt = true;
+      for (var i = h.length - 1; i >= Math.max(0, h.length - VList.FLAP_N - 1); i--) if (h[i].k !== ((h.length - 1 - i) % 2 ? b : a)) { alt = false; break; }
+      if (alt) { f.hold = [a, b]; h.length = 0; return true; } }
+    return false;
   };
   /* 카드 코드로 포커스(재구성 · 크기 변화 뒤). 목록에 없으면 fallback 순번(−1 = 포기). 포커스가 다른 곳에 살아 있으면 손대지 않음 */
   VList.prototype.focusCode = function (code, fallback) {
