@@ -1152,7 +1152,7 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
   color: color-mix(in srgb, hsl(var(--fh, 30) 55% 38%) 75%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 13%, transparent); }
 :root[data-theme="dark"] .sg-page .sg-flat .sg-fp { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 50% 55%) 18%, transparent); }
 .sg-page .sg-flat .sg-fr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-.sg-page .sg-flat .sg-row.sg-same .sg-fp { color: transparent; background: none; }
+/* 고침(2026-12-17): 이어지는 같은 계열 줄도 표식 글자를 그대로 보임(비워 두니 표식이 빠진 것처럼 보였음) */
 .sg-page .sg-flat .sg-row.sg-hasf { position: relative; }
 .sg-page .sg-flat .sg-row.sg-hasf::before { content: ""; position: absolute; left: 10px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: hsl(var(--fh, 30) 55% 52%); }
 .sg-page .sg-flat .sg-row.sg-hasf.sg-same::before { top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }

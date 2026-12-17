@@ -1417,7 +1417,9 @@
   /* ================= 목록 ================= */
   /* 계열 표식(2026-12-17): 이름 앞부분(계열) = 고정 폭 알약, 색 = 계열 이름에서 정한 색상(같은 계열 = 늘 같은 색). 마우스를 올리면 같은 계열 줄이 함께 밝아짐 */
   var FOLD = false;                                             // true = 이전처럼 계열 접기(C안)
-  function famPre(i) { var n = FAMN[FAMI[i]], k = KEYS[i]; return n && n !== k && k.indexOf(n + "_") === 0 ? n : ""; }
+  function famPre(i) { var n = FAMN[FAMI[i]], k = KEYS[i]; if (n && n !== k && k.indexOf(n + "_") === 0) return n;
+    var t = k.split("_"); return t.length > 3 ? t.slice(0, 3).join("_") : "";                // 고침(2026-12-17): 계열 이름이 ITEM 이름의 앞부분이 아니거나 혼자인 계열 → 앞 토큰 3개를 표식으로(표식 없이 나오던 것)
+  }
   function famHue(f) { var n = FAMN[f] || "", h = 0; for (var q = 0; q < n.length; q++) h = (h * 31 + n.charCodeAt(q)) % 360; return (h * 137) % 360; }
   function famHover(r, f, on) { $$('#sg-list .sg-row[data-f="' + f + '"]').forEach(function (x) { x.classList.toggle("sg-famhot", on); }); }
   function rowOf(i, f, flat) {                                        // f = 계열 번호(계열 안 행 — 이름 앞 계열 부분을 빼고 보임, 2026-12-16 C안)
@@ -1451,7 +1453,12 @@
     var lpf = host.closest(".sg-listpane"); if (lpf) lpf.classList.toggle("sg-flat", grouped && !FOLD);
     if (grouped && !FOLD) {                                     // 2026-12-17: 제안 = 펼친 한 줄 목록(접기 없음) · 이름 앞 계열 표식(같은 계열 = 같은 색 · 같은 폭)
       if (lpf) lpf.classList.add("sg-grouped");
-      ids.sort(st.sort === "size" ? bySize : byName);
+      /* 계열끼리 뭉쳐서(2026-12-17): 계열 순서 = 그 계열 제안 ITEM 들의 평균 유의차 큰 순(이름순이면 계열 이름순), 계열 안 = 고른 정렬. 같은 계열이 목록 여기저기 흩어지지 않음 */
+      var fs = {}; ids.forEach(function (i) { var q = fs[FAMI[i]] || (fs[FAMI[i]] = { s: 0, n: 0 }); q.s += J.best[i] || 0; q.n++; });
+      var inF = st.sort === "size" ? bySize : byName, fn = function (f) { return FAMN[f] || ""; };
+      ids.sort(function (a, b) { var fa = FAMI[a], fb = FAMI[b]; if (fa === fb) return inF(a, b);
+        if (st.sort === "size") { var d = fs[fb].s / fs[fb].n - fs[fa].s / fs[fa].n; if (d) return d; }
+        return fn(fa) < fn(fb) ? -1 : fn(fa) > fn(fb) ? 1 : fa - fb; });
       var nf = {}; ids.forEach(function (i) { nf[FAMI[i]] = 1; });
       $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + Object.keys(nf).length + cf;
       host.style.setProperty("--fpw", Math.max.apply(null, ids.map(function (i) { return famPre(i).length; }).concat([4])) + "ch");
