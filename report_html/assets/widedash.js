@@ -2362,13 +2362,22 @@
     this.fillReps(); this.queueThumbs(cx);
     var f = this.tree.querySelector('.trow[tabindex="0"]') || this.tree.querySelector(".trow"); if (f) f.tabIndex = 0;
   };
+  TreeView.PILL = true;
+  TreeView.hue = function (n) { var h = 0; for (var q = 0; q < n.length; q++) h = (h * 31 + n.charCodeAt(q)) % 360; return (h * 137) % 360; };
   TreeView.prototype.rowHTML = function (n, s, depth, open, sel, more, gmax, thr) {
     var bars = ONEP ? "" : this.partBars(s, gmax, thr);       // ITEM 모드: partition 이 1개라 막대 없음
     var nm = n.name, thumbs = this.deps.thumbs;
-    return '<div class="trow' + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
-      ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + '">' +
+    /* 2026-12-17 묶음 표식: 맨 위 묶음 = 색 알약, 그 아래 줄 = 이어진 칩(묶음 알약 + 나머지 이름). 색 = 묶음 이름에서 정한 색상(SenPIA 제안 목록과 같은 규칙) · TreeView.PILL = false 면 이전 글자 */
+    var pill = "", hue = -1, R = this._roots || (this._roots = {});
+    if (TreeView.PILL && !n.solo && !n.self) {
+      var root = ""; if (!depth) { R[n.path] = 1; root = n.path; } else for (var rk in R) if (n.path.indexOf(rk + "_") === 0 && rk.length > root.length) root = rk;
+      if (root) { hue = TreeView.hue(root); var rest = n.path.slice(root.length + 1);
+        pill = '<span class="tfp' + (rest ? " j" : "") + '">' + esc(root) + "</span>" + (rest ? '<span class="tfr">' + esc(rest) + "</span>" : ""); }
+    }
+    return '<div class="trow' + (pill ? " tpl" : "") + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
+      ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + (hue >= 0 ? ";--fh:" + hue : "") + '">' +
       (n.children.length ? '<button type="button" class="tg" data-tg tabindex="-1" aria-label="' + (open ? "접기" : "펼치기") + '">' + (open ? "▾" : "▸") + "</button>" : '<span class="tg" aria-hidden="true">·</span>') +
-      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + esc(nm) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff Map이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
+      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + (pill || esc(nm)) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff Map이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
       '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
       (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
