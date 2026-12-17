@@ -1415,11 +1415,19 @@
   }
   function tipHide() { if (tip) tip.style.display = "none"; }
   /* ================= 목록 ================= */
-  function rowOf(i, f) {                                        // f = 계열 번호(계열 안 행 — 이름 앞 계열 부분을 빼고 보임, 2026-12-16 C안)
+  /* 계열 표식(2026-12-17): 이름 앞부분(계열) = 고정 폭 알약, 색 = 계열 이름에서 정한 색상(같은 계열 = 늘 같은 색). 마우스를 올리면 같은 계열 줄이 함께 밝아짐 */
+  var FOLD = false;                                             // true = 이전처럼 계열 접기(C안)
+  function famPre(i) { var n = FAMN[FAMI[i]], k = KEYS[i]; return n && n !== k && k.indexOf(n + "_") === 0 ? n : ""; }
+  function famHue(f) { var n = FAMN[f] || "", h = 0; for (var q = 0; q < n.length; q++) h = (h * 31 + n.charCodeAt(q)) % 360; return (h * 137) % 360; }
+  function famHover(r, f, on) { $$('#sg-list .sg-row[data-f="' + f + '"]').forEach(function (x) { x.classList.toggle("sg-famhot", on); }); }
+  function rowOf(i, f, flat) {                                        // f = 계열 번호(계열 안 행 — 이름 앞 계열 부분을 빼고 보임, 2026-12-16 C안)
     var v = J.vd[i], r = el("div", "sg-row"); r.setAttribute("role", "option"); r.dataset.i = i; r.setAttribute("aria-selected", String(i === st.sel));
     var why = whyText(i, J), dot = el("span", "sg-dot"); dot.style.setProperty("--mc", "var(" + VI[v].v + ")"); dot.title = VI[v].lab; r.appendChild(dot);
     r.title = KEYS[i] + " — " + VI[v].lab + (why ? " · " + why : ""); r.setAttribute("aria-label", r.title);
     var fp = f != null ? FAMN[f] + "_" : "", nm = el("div", "nm", fp && KEYS[i].indexOf(fp) === 0 ? KEYS[i].slice(fp.length) : KEYS[i]), mt = mustTag(i, J), ct = ctrTag(i); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct); r.appendChild(nm);
+    var pre = flat ? famPre(i) : "";
+    if (pre) { nm.textContent = ""; var fpe = el("span", "sg-fp", pre); fpe.style.setProperty("--fh", famHue(FAMI[i])); fpe.title = "계열 " + pre + " — 마우스를 올리면 같은 계열이 함께 표시됨"; nm.appendChild(fpe); nm.appendChild(el("span", "sg-fr", KEYS[i].slice(pre.length + 1))); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct);
+      r.dataset.f = FAMI[i]; r.classList.add("sg-hasf"); r.style.setProperty("--fh", famHue(FAMI[i])); r.addEventListener("mouseenter", function () { famHover(r, FAMI[i], true); }); r.addEventListener("mouseleave", function () { famHover(r, FAMI[i], false); }); }
     r.appendChild(cells(i, J));
     var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); var xx = el("span", "x", v ? times(J.best[i], 1).replace(/배$/, "") : ""); if (v) xx.title = "기준 대비 " + times(J.best[i], 1) + "(확실한 최소)"; mx.appendChild(xx); r.appendChild(mx);
     var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i), i)); r.appendChild(sc);
@@ -1440,7 +1448,16 @@
     var grouped = st.vf === "rec" && !st.q, cf = (st.cf ? " · " + CN[st.cf] : "") + (nCtr ? " · 센터형 " + nCtr + (st.ctr === "hide" ? " 뺌" : st.ctr === "back" ? " 뒤로" : "") : "");
     $("#sg-list-title").textContent = st.q ? "검색 결과" : st.vf === "rec" ? "제안 목록" : st.vf === "all" ? "전체 ITEM" : st.vf === "sig" ? "유의차 ITEM" : VI[+st.vf].lab;
     if (!ids.length) { host.appendChild(el("div", "sg-empty", "해당 ITEM 없음")); $("#sg-list-sub").textContent = cf.slice(3); return; }
-    if (grouped) {
+    var lpf = host.closest(".sg-listpane"); if (lpf) lpf.classList.toggle("sg-flat", grouped && !FOLD);
+    if (grouped && !FOLD) {                                     // 2026-12-17: 제안 = 펼친 한 줄 목록(접기 없음) · 이름 앞 계열 표식(같은 계열 = 같은 색 · 같은 폭)
+      if (lpf) lpf.classList.add("sg-grouped");
+      ids.sort(st.sort === "size" ? bySize : byName);
+      var nf = {}; ids.forEach(function (i) { nf[FAMI[i]] = 1; });
+      $("#sg-list-sub").textContent = ids.length.toLocaleString("en-US") + " · 계열 " + Object.keys(nf).length + cf;
+      host.style.setProperty("--fpw", Math.max.apply(null, ids.map(function (i) { return famPre(i).length; }).concat([4])) + "ch");
+      var prev = -1, pr = null; ids.forEach(function (i) { var r = rowOf(i, null, true); if (FAMI[i] === prev && r.dataset.f != null) { r.classList.add("sg-same"); if (pr) pr.classList.add("sg-cont"); } prev = FAMI[i]; pr = r; host.appendChild(r); SHOWN.push(i); });   // 이어지는 같은 계열 = 왼쪽 색 줄로 묶음
+      var ec0 = endCard(); if (ec0) host.appendChild(ec0);
+    } else if (grouped) {
       var lp = host.closest(".sg-listpane"); if (lp) lp.classList.add("sg-grouped");   // 계열 묶음 보기: 열 머리 숨김 · 행 간결(css)
       var fam = {}; ids.forEach(function (i) { var f = FAMI[i]; (fam[f] = fam[f] || []).push(i); });
       var names = Object.keys(fam).map(Number); names.forEach(function (f) { fam[f].sort(bySize); });
@@ -1493,7 +1510,7 @@
     t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.hidden = true; }, 4500);
   }
   function foldState(n) {                                       // [접기 초기화]: 이 목록에 펼친 계열이 있을 때만
-    rstState(); var b = $("#sg-fold"); b.disabled = !n; b.title = n ? "펼친 계열 " + n + "개를 처음처럼 접기(고른 ITEM 의 계열만 펼침)" : "펼친 계열이 없습니다";
+    rstState(); var b = $("#sg-fold"); b.hidden = !FOLD; b.disabled = !n;   // 펼친 한 줄 목록(FOLD = false)에선 접을 것이 없어 숨김 b.title = n ? "펼친 계열 " + n + "개를 처음처럼 접기(고른 ITEM 의 계열만 펼침)" : "펼친 계열이 없습니다";
   }
   function foldReset() {                                       // 펼침을 모두 처음으로. 고른 ITEM(숨었으면 그 계열 제목)이 보이게
     var had = document.activeElement === $("#sg-fold");

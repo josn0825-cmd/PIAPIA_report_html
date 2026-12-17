@@ -1144,3 +1144,24 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-cui .pane-head.ah2::before, .sg-cui .pane-head.bh2::before { content: ""; order: -1; flex: none; width: 0; height: 26px; margin-right: -8px; }
 .sg-cui .pane-head.ah2::after, .sg-cui .pane-head.bh2::after { content: ""; order: 9; flex: none; width: 0; height: 30px; margin-left: -8px; }
 @media (max-width: 700px) { .sg-cui .sg-qslot { flex: 1 1 150px; } }
+
+/* 제안 = 펼친 한 줄 목록(2026-12-17): 계열 표식 알약 · 판정은 작은 아이콘 하나(⚑ CHECK · ✓ PASS · ○ 미판정), 고른 줄만 판정 버튼 */
+.sg-page .sg-flat .sg-row .sg-dot { visibility: hidden; width: 0; }
+.sg-page .sg-flat .sg-row .nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sg-page .sg-flat .sg-fp { flex: none; box-sizing: content-box; width: var(--fpw, 10ch); padding: 1px 7px; border-radius: 6px; font-size: .86em; line-height: 1.5; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, hsl(var(--fh, 30) 55% 38%) 75%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 13%, transparent); }
+:root[data-theme="dark"] .sg-page .sg-flat .sg-fp { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 50% 55%) 18%, transparent); }
+.sg-page .sg-flat .sg-fr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.sg-page .sg-flat .sg-row.sg-same .sg-fp { color: transparent; background: none; }
+.sg-page .sg-flat .sg-row.sg-hasf { position: relative; }
+.sg-page .sg-flat .sg-row.sg-hasf::before { content: ""; position: absolute; left: 10px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: hsl(var(--fh, 30) 55% 52%); }
+.sg-page .sg-flat .sg-row.sg-hasf.sg-same::before { top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.sg-page .sg-flat .sg-row.sg-hasf.sg-cont::before { bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.sg-page .sg-flat .sg-row.sg-same { border-top-color: transparent; }
+.sg-page .sg-flat .sg-row.sg-famhot { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.sg-page .sg-flat .sg-row.sg-famhot .sg-fp { color: color-mix(in srgb, hsl(var(--fh, 30) 55% 38%) 75%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 24%, transparent); }
+.sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge { width: 22px; height: 22px; padding: 0; font-size: 0; background: none; border: 0; border-radius: 0; box-shadow: none; display: inline-grid; place-items: center; }
+.sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge::before { font-size: 13px; font-weight: 700; line-height: 1; }
+.sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.check::before { content: "⚑"; color: var(--warn); }
+.sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.pass::before { content: "✓"; color: var(--ok); }
+.sg-page .sg-flat .sg-row:not(:hover):not([aria-selected="true"]) .st .badge.none::before { content: "○"; color: var(--muted); font-weight: 400; }
