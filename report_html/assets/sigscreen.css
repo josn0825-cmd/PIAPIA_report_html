@@ -1188,3 +1188,6 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .wcard .nm .sgj { width: auto; padding: 0 7px; gap: 4px; height: 22px; line-height: 20px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); background: var(--card); }
 @container (max-width: 400px) { .wcard .nm .sgj { width: 22px; padding: 0; border-color: transparent; background: transparent; } }
 .rk-page > .ph.sg-phx > .sg-tbx { margin-left: auto; }
+
+/* 2026-12-18 Excel 추출 고르기 창: 저장 위치 고르기 줄 */
+.sg-xl .sg-xl-row.sg-xl-ask .ct { font-size: 11.5px; }
