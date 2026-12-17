@@ -741,3 +741,14 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 
 /* 2026-12-17 크기 되먹임 막기 — 세로 스크롤바가 생기고 없어져도 목록 폭이 바뀌지 않게(스크롤바 자리를 늘 잡아 둠). 폭이 바뀌면 카드를 다시 배치 → 높이 → 스크롤바 … 로 돌던 것 */
 .pane-body { scrollbar-gutter: stable; }
+
+/* 2026-12-17 묶음 목록 — 묶음 표식 알약 · 이어진 칩(SenPIA 제안 목록과 같은 모양 · 같은 색 규칙). 접기 · 들여쓰기 · 다른 칸은 그대로 */
+.trow.tpl { position: relative; }
+.trow.tpl::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: hsl(var(--fh, 30) 55% 52%); }
+.trow.tpl[aria-level="1"]::before { top: 4px; border-radius: 2px 2px 0 0; }
+.trow.tpl[aria-level="1"]:not([aria-expanded="true"])::before { bottom: 4px; border-radius: 2px; }
+.trow.tpl .tn { display: flex; align-items: center; font-weight: 400; }
+.trow .tfp { flex: none; padding: 0 7px; border-radius: 6px; line-height: 1.6; font-weight: 600; white-space: nowrap; color: color-mix(in srgb, hsl(var(--fh, 30) 55% 38%) 75%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 20%, transparent); }
+.trow .tfp.j { border-radius: 6px 0 0 6px; font-weight: 400; background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 13%, transparent); }
+.trow .tfr { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; border-radius: 0 6px 6px 0; line-height: 1.6; white-space: nowrap; box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 26%, transparent); }
+:root[data-theme="dark"] .trow .tfp { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); }
