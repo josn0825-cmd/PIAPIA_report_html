@@ -738,3 +738,6 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 .bh2 .pctl .sb-more .sbmenu { left: auto; right: 0; min-width: 140px; }
 .bh2 .pctl .sb-more .sbmenu button { display: flex; align-items: center; border: 0; border-radius: 6px; padding: 5px 8px; text-align: left; font-size: 12px; line-height: 18px; background: none; }
 .bh2 .pctl .sb-more .sbmenu button:hover:not(:disabled) { background: var(--bg-hover, var(--panel)); }
+
+/* 2026-12-17 크기 되먹임 막기 — 세로 스크롤바가 생기고 없어져도 목록 폭이 바뀌지 않게(스크롤바 자리를 늘 잡아 둠). 폭이 바뀌면 카드를 다시 배치 → 높이 → 스크롤바 … 로 돌던 것 */
+.pane-body { scrollbar-gutter: stable; }
