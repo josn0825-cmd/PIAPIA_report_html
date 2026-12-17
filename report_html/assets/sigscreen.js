@@ -1161,7 +1161,9 @@
       '<fonts count="' + fonts.length + '">' + fonts.join("") + '</fonts><fills count="' + fills.length + '">' + fills.join("") + '</fills><borders count="' + borders.length + '">' + borders.join("") + '</borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join("") + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   };
-  XBook.prototype.blob = function () {
+  /* 뒤에서 채우는 그림(xlCanvasPicSoon)이 다 끝난 뒤 파일로 묶음(2026-12-18) */
+  XBook.prototype.blob = function () { var self = this; return Promise.all(this.jobs || []).then(function () { return self.blobNow(); }); };
+  XBook.prototype.blobNow = function () {
     var te = new TextEncoder(), F = [], self = this, S = this.sheets, ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'];
     var put = function (n, t) { F.push({ name: n, data: te.encode(t) }); }, wbr = [], sh = [], dn = [];
     S.forEach(function (s, i) { var n = i + 1, d = s.pics.length ? s.drawing() : null;
@@ -1179,7 +1181,7 @@
     put("xl/styles.xml", this.styles());
     put("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
     ct.push('</Types>'); F.unshift({ name: "[Content_Types].xml", data: te.encode(ct.join("")) });
-    this.media.forEach(function (p) { F.push({ name: "xl/media/" + p.file, data: p.bytes, store: true }); });
+    this.media.forEach(function (p) { F.push({ name: "xl/media/" + p.file, data: p.bytes || xlBlank(p.ext), store: true }); });
     return xlZip(F);
   };
 
@@ -1189,7 +1191,54 @@
       try { cv.toBlob(function (b) { if (!b) return res(null); b.arrayBuffer().then(function (a) { res(B.addPic(new Uint8Array(a), type === "image/jpeg" ? "jpeg" : "png", cv.width, cv.height)); }, function () { res(null); }); }, type || "image/png", q || .9); }
       catch (e) { res(null); } });
   }
-  function xlDomCanvas(src, S) {                                // 화면 요소 → 캔버스(계산된 스타일을 박아 SVG foreignObject 로 그림 · 안의 캔버스는 그림으로)
+  /* 캔버스 → 그림, 인코딩을 기다리지 않음(2026-12-18): 자리(p · 크기)는 바로 잡고 바이트는 뒤에서 채움 → 다음 그림을 그리는 동안 앞 그림이 압축됨.
+     밀린 인코딩이 XL_PEND 개 이상이면 그때만 기다림(캔버스 메모리). 묶기 전에 XBook.blob 이 모두 기다림 */
+  var XL_PEND = 3;
+  function xlBlank(ext) { try { var c = document.createElement("canvas"); c.width = c.height = 1; var d = c.toDataURL(ext === "jpeg" ? "image/jpeg" : "image/png"), b = atob(d.slice(d.indexOf(",") + 1)), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } catch (e) { return new Uint8Array(0); } }
+  function xlCanvasPicSoon(B, cv, type, q) {
+    if (!cv || !cv.width || !cv.height) return Promise.resolve(null);
+    var ext = type === "image/jpeg" ? "jpeg" : "png", p = B.addPic(null, ext, cv.width, cv.height); B.jobs = B.jobs || []; B.pn = (B.pn || 0) + 1;
+    var job = new Promise(function (res) {
+      var done = function () { B.pn--; res(); }, slow = function () { try { var d = cv.toDataURL(type || "image/png", q || .9), b = atob(d.slice(d.indexOf(",") + 1)), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); p.bytes = u; } catch (e) { } done(); };
+      try { cv.toBlob(function (b) { if (!b) return slow(); b.arrayBuffer().then(function (a) { p.bytes = new Uint8Array(a); done(); }, slow); }, type || "image/png", q || .9); } catch (e) { slow(); } });
+    B.jobs.push(job); return B.pn >= XL_PEND ? job.then(function () { return p; }) : Promise.resolve(p);
+  }
+  /* 화면 요소 → 캔버스, 빠른 길(2026-12-18). 요소마다 계산된 스타일 수백 개를 박는 대신 문서의 스타일 규칙을 한 번 싣고, 요소는 class 그대로 복제한다.
+     규칙이 화면과 똑같이 걸리도록: 조상 줄기(태그 · class · id 만, 배치는 무력화) · 형제 자리(빈 껍데기, 숨김) · 뿌리 속성(테마 · class) · 그림 크기 = 창 크기(@media 가 화면과 같게).
+     안의 캔버스만 예전처럼 계산된 스타일을 박은 그림으로 바꾼다. 실패하면 null → 느린 길(xlDomSlow). XL_FAST = false 면 늘 느린 길 */
+  var XL_FAST = true, XL_CSS = null;
+  function xlCss() {
+    if (XL_CSS != null) return XL_CSS; var t = "";
+    Array.prototype.forEach.call(document.styleSheets, function (sh) { var R; try { R = sh.cssRules; } catch (e) { return; }
+      for (var i = 0; i < R.length; i++) { var r = R[i]; if (r.type === 5 || r.type === 7) continue; t += r.cssText + "\n"; } });   // @font-face · @keyframes 는 뺌(그림 안에서는 시스템 글꼴 — 느린 길과 같음)
+    return XL_CSS = t.replace(/]]>/g, "]] >");
+  }
+  function xlInline(o) { var cs = getComputedStyle(o), t = ""; for (var j = 0; j < cs.length; j++) { var p = cs[j]; if (p.charAt(0) !== "-" || p.charAt(1) !== "-") t += p + ":" + cs.getPropertyValue(p) + ";"; } return t; }
+  function xlDomFast(src, S) {
+    var R = src.getBoundingClientRect(), W = Math.ceil(R.width), H = Math.ceil(R.height); if (!W || !H) return Promise.resolve(null);
+    var css = xlCss(); if (!css) return Promise.resolve(null);
+    var cl = src.cloneNode(true), sc = src.querySelectorAll("canvas"), cc = cl.querySelectorAll("canvas");
+    for (var i = 0; i < sc.length; i++) { var im = document.createElement("img"); try { im.src = sc[i].toDataURL(); } catch (e) { return Promise.resolve(null); }
+      im.setAttribute("style", xlInline(sc[i])); if (sc[i].className) im.className = sc[i].className; cc[i].parentNode.replaceChild(im, cc[i]); }
+    cl.style.margin = "0"; cl.style.position = "static"; cl.style.left = cl.style.top = "auto"; cl.style.transform = "none"; cl.style.width = W + "px"; cl.style.height = H + "px"; cl.style.boxSizing = "border-box";
+    var FLAT = "display:block!important;position:static!important;float:none!important;margin:0!important;padding:0!important;border:0!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;overflow:visible!important;transform:none!important;filter:none!important;background:none!important;box-shadow:none!important;opacity:1!important;visibility:visible!important;contain:none!important;columns:auto!important;";
+    var node = cl, cur = src;
+    while (cur.parentElement) { var par = cur.parentElement, sh = par.cloneNode(false); sh.removeAttribute("hidden"); sh.setAttribute("style", FLAT); if (sh.tagName === "DETAILS") sh.setAttribute("open", "");
+      for (var k = par.firstElementChild; k; k = k.nextElementSibling) {            // 형제 = 빈 껍데기(:nth-child · + · ~ 가 화면과 같게)
+        if (k === cur) sh.appendChild(node); else if (k.tagName !== "SCRIPT" && k.tagName !== "STYLE") { var e = k.cloneNode(false); e.setAttribute("style", "display:none!important"); sh.appendChild(e); } }
+      node = sh; cur = par; }
+    var VW = Math.max(W, window.innerWidth || W), VH = Math.max(H, window.innerHeight || H), de = document.documentElement, at = "";
+    ["class", "data-theme", "lang", "dir"].forEach(function (n) { var v = de.getAttribute(n); if (v != null) at += " " + n + '="' + String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;") + '"'; });
+    var xml; try { xml = new XMLSerializer().serializeToString(node); } catch (e2) { return Promise.resolve(null); }
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + VW + '" height="' + VH + '"' + at + '><style><![CDATA[' + css + ']]></style><foreignObject x="0" y="0" width="' + VW + '" height="' + VH + '">' + xml + '</foreignObject></svg>';
+    return new Promise(function (res) { var img = new Image();
+      img.onload = function () { try { var cv = document.createElement("canvas"); cv.width = Math.round(W * S); cv.height = Math.round(H * S); var g = cv.getContext("2d"); g.fillStyle = css0("--card") || "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.scale(S, S); g.drawImage(img, 0, 0); res(cv); } catch (e3) { res(null); } };
+      img.onerror = function () { res(null); }; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+  }
+  function css0(n) { return css(n); }
+  function xlDomCanvas(src, S) { if (!XL_FAST || !src) return xlDomSlow(src, S); return xlDomFast(src, S).then(function (cv) { return cv || xlDomSlow(src, S); }, function () { return xlDomSlow(src, S); }); }
+  RK.xlDom = function () { return { fast: xlDomFast, slow: xlDomSlow }; };   // 점검용(자동 시험: 두 길의 그림 비교) — 화면 동작과 무관
+  function xlDomSlow(src, S) {                                  // 느린 길(이전 방식): 계산된 스타일을 박아 SVG foreignObject 로 그림 · 안의 캔버스는 그림으로
     var R = src.getBoundingClientRect(), W = Math.ceil(R.width), H = Math.ceil(R.height); if (!W || !H) return Promise.resolve(null);
     var cl = src.cloneNode(true), so = [src].concat(Array.prototype.slice.call(src.querySelectorAll("*"))), co = [cl].concat(Array.prototype.slice.call(cl.querySelectorAll("*")));
     for (var i = 0; i < so.length; i++) { var o = so[i], c = co[i], cs = getComputedStyle(o), t = "";
@@ -1231,7 +1280,8 @@
       im.onerror = function () { res(null); }; im.src = d || src; }).then(function (p) { cache[src] = p; return p; });
   }
   function xlFrames(n) { return new Promise(function (res) { var k = 0; (function f() { if (++k > (n || 2)) return res(); requestAnimationFrame(f); })(); }); }
-  function xlWait(test, ms) { var t0 = Date.now(); return new Promise(function (res) { (function f() { if (test() || Date.now() - t0 > (ms || 8000)) return res(); setTimeout(f, 60); })(); }); }
+  function xlWait(test, ms) { var t0 = Date.now(); return new Promise(function (res) { (function f() { if (test() || Date.now() - t0 > (ms || 8000)) return res(); setTimeout(f, XL_POLL); })(); }); }
+  var XL_POLL = 10;                                            // 기다림 확인 간격(ms) — 2026-12-18: 60 → 10(그림마다 평균 30ms 를 그냥 기다렸음)
   function xlGo(page) { var b = $('.rk-navbtn[data-page="' + page + '"]'); if (b && !b.closest('[aria-current="page"]')) b.click(); return xlFrames(3); }
   function xlFit(p, w, maxH) { if (!p) return [0, 0]; var k = Math.min(1, w / p.w, maxH ? maxH / p.h : 1); return [p.w * k, p.h * k]; }
 
@@ -1310,6 +1360,7 @@
         if (f.caption) s.put(r + 1 + rowH, col, f.caption, B.S.note); }); }, Promise.resolve()).then(function () { r += rowH + 3; });
     }); }, Promise.resolve());
   }
+  var XL_S_REC = 1.25;                                        // 제안 시트 그림 배율(2026-12-18: 1.5 → 1.25 — 시트에 놓이는 폭의 약 1.8배, 파일 크기 · 인코딩 약 30% 줄임)
   function xlRecSheet(B, ks, prog) {                            // SenPIA 제안: 왼쪽 목록 표 · 오른쪽 ITEM 별 분석 그림(시트 오른쪽 패널) + 근거 글
     var s = B.sheet("SenPIA 제안", [130, 34, 150, 28, 80, 64, 280, 70, 16, 91, 91, 91, 91, 91, 91, 91]), X0 = s.x(9), W = 7 * 91 - 8;
     var r = xlHead(B, s, "SenPIA 제안 · " + ks.length + "개", "왼쪽 = 목록 표(필터) · 오른쪽 = ITEM 별 분석 그림 — 표의 ITEM 을 누르면 그 그림으로 이동 · 그림마다 위 칸에 ITEM 이름(텍스트)");
@@ -1322,8 +1373,8 @@
     var rr = r, prev = st.sel;
     return xlGo("sec-sig").then(function () { return ord.reduce(function (pr, i, n) { return pr.then(function () {
       prog("SenPIA 제안 " + (n + 1) + "/" + ord.length); select(i, false);
-      return xlWait(function () { var b = $("#sg-a1"); return !b || b.hidden || (A1 && A1.i === i) || b.classList.contains("err"); }, 8000).then(function () { return xlFrames(2); })
-        .then(function () { return xlDomCanvas($("#sg-card"), 1.5); }).then(function (cv) { return xlCanvasPic(B, cv, "image/jpeg", .9); }).then(function (p) {
+      return xlWait(function () { var b = $("#sg-a1"); return !b || b.hidden || (A1 && A1.i === i) || b.classList.contains("err"); }, 8000).then(function () { return xlFrames(1); })
+        .then(function () { return xlDomCanvas($("#sg-card"), XL_S_REC); }).then(function (cv) { return xlCanvasPicSoon(B, cv, "image/jpeg", .9); }).then(function (p) {
           for (var c = 9; c < s.cols.length; c++) s.put(rr, c, null, B.S.sec);   // 머리 띠 = 오른쪽 칸만(왼쪽 표는 그대로)
           s.put(rr, 9, "▶ #" + (n + 1) + " " + KEYS[i] + " · " + VI[J.vd[i]].lab, B.S.sec); s.link(t0 + 1 + n, 2, xlSheetRef(s.name) + "!" + xlRef(rr, 9));
           var h = 0; if (p) { var f = xlFit(p, W, 0); h = s.pic(rr + 1, X0, p, f[0], f[1], KEYS[i] + " 분석"); } else s.put(rr + 1, 9, "그림을 만들지 못함", B.S.note);
@@ -1350,7 +1401,7 @@
         var col = s.colAt(c * (W + 16)), x = s.x(col), st0 = stOf(k);
         s.put(r, col, KEYS[k] + " · " + st0.toUpperCase() + (J.vd[k] ? " · " + VI[J.vd[k]].lab : ""), B.S.name); where[k] = xlRef(r, col);
         var cv = X.card(k, CW, 1.5);
-        return xlCanvasPic(B, cv, "image/jpeg", .88).then(function (p) { if (p) { var f = xlFit(p, W, 0); rowH = Math.max(rowH, s.pic(r + 1, x, p, f[0], f[1], KEYS[k])); } else { s.put(r + 1, col, "카드를 만들지 못함", B.S.note); rowH = Math.max(rowH, 1); } });
+        return xlCanvasPicSoon(B, cv, "image/jpeg", .88).then(function (p) { if (p) { var f = xlFit(p, W, 0); rowH = Math.max(rowH, s.pic(r + 1, x, p, f[0], f[1], KEYS[k])); } else { s.put(r + 1, col, "카드를 만들지 못함", B.S.note); rowH = Math.max(rowH, 1); } });
       }); }, Promise.resolve()).then(function () { r += rowH + 2;
         T.rows.forEach(function (q, n) { if (q.rep >= 0 && where[q.rep]) s.link(L.t0 + 1 + n, 6, xlSheetRef(s.name) + "!" + where[q.rep]); }); });
     });
@@ -1367,6 +1418,7 @@
       all.forEach(function (i) { seen[i] = 1; }); out.push({ id: g.id, ks: ks, cut: all.length - ks.length }); });
     return out; }
   function xlRun(ids, prog) {                                   // → Promise<{ blob, name }>
+    XL_CSS = null;                                              // 스타일 규칙 글은 추출 한 번에 한 번만 모음
     XL_PICK = [{ lab: "요약" }, { lab: "Map" }].concat(XL_G.filter(function (g) { return ids.indexOf(g.id) >= 0; }));
     var B = new XBook(), page = RK.state && RK.state.page, dark = RK.state && RK.state.theme === "dark", tb = $('[data-global="theme"]');
     if (dark && tb) tb.click();                                   // 엑셀은 흰 바탕 — 추출하는 동안만 라이트 테마
