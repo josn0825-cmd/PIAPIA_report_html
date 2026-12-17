@@ -1171,3 +1171,6 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 .sg-page .sg-flat .sg-row.sg-hasf .sg-fp { border-radius: 6px 0 0 6px; font-size: .92em; line-height: 1.6; }
 .sg-page .sg-flat .sg-row.sg-hasf .sg-fr { flex: 0 1 auto; font-size: .92em; line-height: 1.6; padding: 1px 8px; border-radius: 0 6px 6px 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 26%, transparent); }
 .sg-page .sg-flat .sg-row.sg-hasf .sg-fr + * { margin-left: 8px; }
+
+/* 2026-12-17 요약 시트: 숨긴 카드는 정말로 숨김 — 카드의 display 가 hidden 속성을 이겨, 반응 계수가 없는 옛 sig.js 에서 '민감한 ITEM' 이 제목만 있는 빈 카드로 보였음 */
+#sg-sum .sg-srow4 > [hidden] { display: none !important; }
