@@ -1101,9 +1101,9 @@
     var st = status.of(k), mm = M.metrics[k], mode = self.order.sortMode(), rk = mode === "dscore" ? self.order.rank(k * NP + p) : mode === "drank" ? self.order.rankOf[k] : 0;
     return (rk ? '<span class="rank"' + (SIG ? ' title="유의차 순위' + (mode === "dscore" ? " (묶음 보기 자동 정렬)" : "") + " · " + SIG.VI[SL.vd[k]].lab + " · 기준 대비 " + SIG.times(SL.best[k], 2) + '"' : mode === "dscore" ? ' title="패턴차 순위 (간략 모드 자동 정렬) · 점수 ' + fmt(self.order.score(k * NP + p)) + '"' : "") + ">#" + rk + "</span>" : "") +
       (ONEP ? '<b class="ik" title="' + esc(mm.key) + '">' + esc(mm.key) + "</b>" : "<b>" + esc(M.partitions[p].id) + "</b><span class=\"mk\">" + esc(mm.key) + "</span>") +   // ITEM 모드: 머리 = ITEM 이름
-      '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "판정(ITEM 단위)" : "판정(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button>" +   // A·B 카드 모두 판정 변경 가능
+      '<button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 검토 " + StatusStore.LABEL[st] + '" title="' + (ONEP ? "검토(ITEM 단위)" : "검토(metric 단위, 같은 metric 의 모든 partition 공통)") + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button>" +   // A·B 카드 모두 판정 변경 가능
       self.tags(k, p, isA) +
-      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="SenPIA 근거 보기 (B 패널 판정 탭)" aria-label="SenPIA 근거 보기">' + SIG.VI[4].ic + "</button>" : "") +   // 2026-12-09: 글자 '판정' → 신호 막대 아이콘(판정 버튼과 헷갈림)   // 선별 결과: A → B 판정 카드
+      (SIG && isA ? '<button type="button" class="sgj" tabindex="-1" title="SenPIA 근거 보기 (B 패널 근거 탭)" aria-label="SenPIA 근거 보기">' + SIG.VI[4].ic + "</button>" : "") +   // 2026-12-09: 글자 '판정' → 신호 막대 아이콘(판정 버튼과 헷갈림)   // 선별 결과: A → B 판정 카드
       (SIG && !isA && this.deps.store.data.tab === "sig" ? "" :   // 판정 탭 = 그림 없음 → 다운로드 버튼 없음
       '<button type="button" class="dl" tabindex="-1" aria-label="그림 복사" title="그림 복사 (클립보드, PNG) · 선택한 카드에서 D 키">' + CardTemplate.DL + "</button>"); };
   CardTemplate.prototype.tags = function (k, p, isA) { var autoFilter = this.deps.autoFilter, data = this.deps.data, dstate = this.deps.store.data, excl = this.deps.excl; var self = this; var F = data.F;
@@ -1288,7 +1288,7 @@
     V.codes = codes; V.A.setCodes(codes, keep); V.B.setCodes(codes, keep);
     var nm = 0, seen = {}; for (var i = 0; i < codes.length; i++) { var kk = (codes[i] / NP) | 0; if (!seen[kk]) { seen[kk] = 1; nm++; } }
     V.el("a-count").title = ONEP ? "" : "metric " + nm.toLocaleString() + " × partition " + (dstate.part ? 1 : NP);
-    V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 노드 " + dstate.node : "");
+    V.el("a-count").textContent = codes.length.toLocaleString() + (ONEP ? "개" : "장") + (dstate.q ? " · 검색 적용" : "") + (dstate.amode === "brief" && dstate.node ? " · 묶음 " + dstate.node : "");
     var hn = V.hiddenNote().replace(/^ · /, ""); V.el("a-count").title = hn;   // 2026-12-16: "… 제외" 안내는 글자로 붙이지 않고 마우스 도움말로만 — 길어지면 같은 줄의 묶음 · 카드 · 목록 버튼이 다음 줄로 밀려 눌리지 않음
     if (V.T) { V.T.renderCrumb(); V.T.render(); }
     if (V.L) V.L.render();
@@ -1328,8 +1328,8 @@
 
   /* B 머리: 탭 버튼 · 색 범례(그리드 탭) · 도구 상자 */
   function TabBar(deps) { this.deps = deps; }
-  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB Map (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "판정", tip: "SenPIA 판정" }] : []);
-  TabBar.MODE_LBL = { tile: "Tile 중앙값" };
+  TabBar.TABS = [{ id: "grids", label: "Map", tip: "gA · gB Map (+ DIFF)" }, { id: "sc1", label: "X - Item", tip: "x = slot_x, y = ITEM 값" }, { id: "sc2", label: "M - Item", tip: "x = 구분인자 값, y = ITEM 값" }, { id: "ec3", label: "Dist.", tip: "ITEM 값 누적 분포(ECDF)" }].concat(SIG ? [{ id: "sig", label: "근거", tip: "SenPIA 판정 근거" }] : []);
+  TabBar.MODE_LBL = { tile: "타일 중앙값" };
   TabBar.grad = function (id, P) { return '<svg width="64" height="10" role="img" aria-label="색 범례"><defs><linearGradient id="' + id + '">' + P.map(function (c, i) { return '<stop offset="' + i / (P.length - 1) + '" stop-color="' + c + '"/>'; }).join("") + '</linearGradient></defs><rect width="64" height="10" fill="url(#' + id + ')"/></svg>'; };
   TabBar.sigSteps = function () { var s = ""; for (var n = 0; n < 7; n++) s += '<i style="background:var(--sg-d' + n + ')"></i>';   // 선별 결과: DIFF 7단계 범례(색 변수 — 테마를 따라감)
     return '<span class="sgdleg" role="img" aria-label="diff 색 범례" title="' + esc("DIFF Map = SenPIA 차이 Map과 같은 그림 — 같은 슬롯 짝 " + GR[0] + " − " + GR[1] + ", 튀는 값을 자른 뒤 주변 " + SIG.dwin + "×" + SIG.dwin +
@@ -1436,7 +1436,7 @@
   StatusPicker.prototype.isOpen = function () { return !!this.cur; };
   StatusPicker.prototype.open = function (btn, k) {
     this.close(); var st = this.st.of(k), sp = document.createElement("span");
-    sp.className = "bsplit from-" + st; sp.setAttribute("role", "group"); sp.setAttribute("aria-label", M.metrics[k].key + " 판정 선택");
+    sp.className = "bsplit from-" + st; sp.setAttribute("role", "group"); sp.setAttribute("aria-label", M.metrics[k].key + " 검토 선택");
     sp.innerHTML = ["pending", "check", "pass"].map(function (s) { return '<button type="button" class="half ' + s + (s === st ? " cur" : "") + '" data-pick="' + s + '" aria-pressed="' + (s === st) + '" title="단축키 ' + StatusPicker.KEY[s] + '" aria-keyshortcuts="' + StatusPicker.KEY[s] + '">' + StatusStore.icon(s) + StatusStore.LABEL[s] + '<i class="kk">' + StatusPicker.KEY[s] + "</i></button>"; }).join("");
     btn.replaceWith(sp); this.cur = { k: k, el: sp, btn: btn }; requestAnimationFrame(function () { sp.classList.add("open"); });
   };
@@ -1756,8 +1756,8 @@
     el.addEventListener("click", function (e) { if (e.target === el || e.target.closest("[data-close]")) self.close(); });
   }
   ShortcutHelp.ROWS = [
-    ["카드 · 리스트 이동", [[["←", "→", "↑", "↓"], "이동"], [["Home", "End"], "처음 · 끝"], [["PageUp", "PageDown"], "여러 줄 이동"], [["Enter"], "B 짝 카드로"], [["Space"], "판정 선택기"]]],
-    ["판정 (판정 후 자동으로 다음 카드)", [[["1"], "PENDING"], [["2", "C"], "CHECK"], [["3", "P"], "PASS"], [["Z", "Ctrl+Z"], "되돌리기"]]],
+    ["카드 · 리스트 이동", [[["←", "→", "↑", "↓"], "이동"], [["Home", "End"], "처음 · 끝"], [["PageUp", "PageDown"], "여러 줄 이동"], [["Enter"], "B 짝 카드로"], [["Space"], "검토 선택기"]]],
+    ["검토 (검토 후 자동으로 다음 카드)", [[["1"], "PENDING"], [["2", "C"], "CHECK"], [["3", "P"], "PASS"], [["Z", "Ctrl+Z"], "되돌리기"]]],
     ["기타", [[["D"], "그림 복사(클립보드)"], [["Esc"], "단계 해제"], [["["], "사이드바 접기"], [["?"], "이 도움말"]]]
   ];
   ShortcutHelp.prototype.isOpen = function () { return !this.el.hidden; };
@@ -1823,7 +1823,7 @@
     if (dstate.sort === "status" || (ONEP && dstate.sort === "mp")) fix.sort = "pm";
     Object.keys(fix).forEach(function (k) { if (dstate[k] !== fix[k]) store.quiet(k, fix[k]); });
     $("#dscale").value = "clamp"; $("#ddmap").checked = true; $("#ddplot").checked = true; $("#dsort").value = dstate.sort;
-    var ot = $('#dmode option[value="tile"]'); if (ot) ot.textContent = "Tile 중앙값";
+    var ot = $('#dmode option[value="tile"]'); if (ot) ot.textContent = "타일 중앙값";
   };
   function OptsDock(V, deps) { this.V = V; this.deps = deps; var store = deps.store, self = this;
     var a = this.a = document.createElement("span"); a.className = "odock odock-a";
@@ -1839,7 +1839,7 @@
     var b = this.b = document.createElement("span"); b.className = "odock odock-b";
     b.innerHTML = (FAC.length > 1 ? '<label class="oseg ofac" data-tab="sc2" title="M - Item 의 x축 (A 카드 M - Item 미니도 같음)">구분인자<select aria-label="구분인자 (S02 x축)">' +
         FAC.map(function (f) { return '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>"; }).join("") + "</select></label>" : "") +
-      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="Map 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 Tile 슬롯들의 중앙값">Tile 중앙값</button></span>' : "");
+      (HAS_T ? '<span class="oseg" data-tab="grids" role="group" aria-label="Map 표시"><button type="button" data-mode="raw" title="슬롯 값 그대로">원값</button><button type="button" data-mode="tile" title="같은 타일 슬롯들의 중앙값">타일 중앙값</button></span>' : "");
     var L = V.el("d-legend"), bh = L.parentNode; bh.insertBefore(b, L.nextSibling);
     var fs = b.querySelector(".ofac select"); if (fs) fs.addEventListener("change", function () { $("#dfac").value = this.value; store.set({ fac: this.value }); });
     // B 머리 두 줄(늘 같은 자리): 1줄 = 탭 · [⊞ 그리드 크기], 2줄 = 보기 칸(탭 전용) · 도구 줄
@@ -2290,20 +2290,20 @@
     var aBody = this.aBody = V.el("a-body"), bBody = V.el("b-body");   // 보기 전환 버튼 · 본문 보이기는 AViewBar 담당
     var tb = this.body = document.createElement("div"); tb.className = "pane-body tbody" + (ONEP ? " onep" : ""); /* onep: partition 막대 열 없음 */ tb.id = V.pre + "a-tree"; tb.hidden = true;
     tb.innerHTML = '<div class="ttool" role="toolbar" aria-label="간략 보기 도구">' +
-      '<button type="button" class="chip" data-tf="tchk" title="CHECK 판정 metric 이 있는 가지만">판정만</button>' +
-      '<button type="button" class="chip" data-tf="tfold" title="' + (!SIG ? "점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 노드를 한 줄로 접기"
-        : V.spec.only === "pass" ? "제안 ITEM 이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상"
-        : "볼 것(CHECK ITEM, 또는 제안인데 PASS 가 아닌 ITEM)이 없는 노드를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상") + '">정상 접기</button>' +
-      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 노드 중 평균 diff Map이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
+      '<button type="button" class="chip" data-tf="tchk" title="CHECK 로 검토한 ITEM 이 있는 묶음만">CHECK만</button>' +
+      '<button type="button" class="chip" data-tf="tfold" title="' + (!SIG ? "점수가 정상 기준(전체 카드 점수 상위 10% 경계) 미만이고 CHECK 가 없는 묶음를 한 줄로 접기"
+        : V.spec.only === "pass" ? "제안 ITEM 이 없는 묶음를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상"
+        : "볼 것(CHECK ITEM, 또는 제안인데 PASS 가 아닌 ITEM)이 없는 묶음를 한 줄로 접기 · 제안 = 기본 기준 차이 있음 이상") + '">정상 접기</button>' +
+      '<button type="button" class="chip" data-tf="tclu" title="같은 단의 묶음 중 평균 diff Map이 비슷한(상관 ≥ 0.8) 것을 하나로 묶기">비슷한 패턴 묶기</button>' +
       '<label class="tsort">정렬 <select aria-label="트리 정렬"><option value="score">' + (SIG ? "유의차 큰 순" : "점수 높은 순") + '</option><option value="name">이름순</option></select></label>' +
-      '<input type="search" class="tq" placeholder="노드 검색" title="노드 이름 검색 (예: 평가A_V1)" aria-label="노드 이름 검색"></div>' +
+      '<input type="search" class="tq" placeholder="묶음 검색" title="묶음 이름 검색 (예: 평가A_V1)" aria-label="묶음 이름 검색"></div>' +
       '<div class="tlegend" title="' + esc((SIG ? "n = SenPIA 제안 ITEM 수(기본 기준 차이 있음 이상) · Map = 유의차 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)" : ONEP ? "점수 = ITEM 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤)"
         : "점수 = 카드(ITEM × partition) 패턴차 상위 10% 평균 · Map = 점수 상위 10% ITEM 의 평균 diff(gA − gB, ÷σ, 방향 맞춤) · 막대 = partition 별 최고 점수") +
         " · diff 막대 = 상위 10% ITEM 의 slot_x 구간별 gA − gB (가운데 선 = gB 기준, 위 = gA 높음 · 아래 = 낮음), 주홍 = gB ±1σ 밖") + '">' +
         (SIG ? SG_CHIP + "제안 수" : "점수") + " · Map · 막대 = 상위 10% 평균 diff</div>" +
       '<div class="tree" role="tree" aria-label="ITEM 트리"></div>';
     aBody.parentNode.insertBefore(tb, aBody.nextSibling); this.tree = tb.querySelector(".tree");
-    var cr = this.crumb = document.createElement("div"); cr.className = "crumb"; cr.id = V.pre + "crumb"; cr.hidden = true; cr.setAttribute("aria-label", "선택 노드 경로");
+    var cr = this.crumb = document.createElement("div"); cr.className = "crumb"; cr.id = V.pre + "crumb"; cr.hidden = true; cr.setAttribute("aria-label", "선택 묶음 경로");
     bBody.parentNode.insertBefore(cr, bBody);
     var thumbs = deps.thumbs; tb.addEventListener("scroll", function () { thumbs.onScroll(tb); }, { passive: true });   // 빠른 스크롤 중 썸네일 그리기 쉼
     this.bind();
@@ -2359,7 +2359,7 @@
     }
     rows(brief.tree.root, 0);
     var st = this.body.scrollTop;
-    this.tree.innerHTML = out.length ? out.join("") : '<p class="vempty">노드 없음</p>';
+    this.tree.innerHTML = out.length ? out.join("") : '<p class="vempty">묶음 없음</p>';
     if (keepScroll !== false) this.body.scrollTop = st;
     this.fillReps(); this.queueThumbs(cx);
     var f = this.tree.querySelector('.trow[tabindex="0"]') || this.tree.querySelector(".trow"); if (f) f.tabIndex = 0;
@@ -2379,9 +2379,9 @@
     return '<div class="trow' + (pill ? " tpl" : "") + (sel ? " sel" : "") + ((SIG ? s.rec > 0 : s.score >= thr) ? " hot" : "") + '" role="treeitem" aria-level="' + (depth + 1) + '"' + (n.children.length ? ' aria-expanded="' + !!open + '"' : "") +
       ' aria-selected="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-path="' + esc(n.path) + '" style="--ind:' + depth + (hue >= 0 ? ";--fh:" + hue : "") + '">' +
       (n.children.length ? '<button type="button" class="tg" data-tg tabindex="-1" aria-label="' + (open ? "접기" : "펼치기") + '">' + (open ? "▾" : "▸") + "</button>" : '<span class="tg" aria-hidden="true">·</span>') +
-      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + (pill || esc(nm)) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff Map이 비슷한 형제 노드 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
+      '<span class="tn' + (n.solo || n.self ? " tspec" : "") + '" title="' + esc(n.key || n.path) + (n.children.length ? "" : " (ITEM)") + (n.solo ? " — '_' 없는 단순 ITEM 모음" : "") + '">' + (pill || esc(nm)) + (more ? '<button type="button" class="tclu" data-clu="' + esc(n.path) + '" title="평균 diff Map이 비슷한 같은 단의 묶음 ' + more + '개를 묶음 — 눌러서 펼치기">+' + more + " 비슷</button>" : "") + "</span>" +
       '<span class="tc" title="ITEM ' + s.items + "개 × partition → 카드 " + s.cards + '장">' + s.items.toLocaleString() + " ITEM</span>" +
-      '<span class="tk" title="CHECK 판정 ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
+      '<span class="tk" title="CHECK ITEM ' + s.chk + " / " + s.items + '개">' + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "—") + "</span>" +
       (SIG ? '<b class="ts' + (s.rec ? "" : " z") + '" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + "개 · 가장 강한 판정 " + SIG.VI[s.vmax].lab + '">' + SG_CHIP + s.rec + "</b>"
         : '<b class="ts" title="카드 점수 상위 10% 평균' + (s.exact ? "" : " (데이터 준비 전: metric 점수로 임시 계산)") + '">' + fmt(s.score < 0 ? NaN : s.score) + (s.exact ? "" : "*") + "</b>") +
       '<canvas class="tmap" data-path="' + esc(n.path) + '" aria-hidden="true"' + thumbs.attr("tmap") + "></canvas>" +
@@ -2439,7 +2439,7 @@
     if (!n) { cr.hidden = true; cr.innerHTML = ""; return; }
     var cx = this.scoreCtx(), s = brief.stats.of(n, cx);
     cr.hidden = false;
-    cr.innerHTML = '<span class="lbl">노드</span>' + brief.tree.chain(n).map(function (x, i) { return (i ? '<span class="sep">›</span>' : "") + '<button type="button" data-crumb="' + esc(x.path) + '"' + (x === n ? ' aria-current="true"' : "") + ">" + esc(x.name) + "</button>"; }).join("") +
+    cr.innerHTML = '<span class="lbl">묶음</span>' + brief.tree.chain(n).map(function (x, i) { return (i ? '<span class="sep">›</span>' : "") + '<button type="button" data-crumb="' + esc(x.path) + '"' + (x === n ? ' aria-current="true"' : "") + ">" + esc(x.name) + "</button>"; }).join("") +
       '<span class="info">' + s.items.toLocaleString() + " ITEM" + (ONEP ? "" : " · 카드 " + s.cards.toLocaleString() + "장") + (SIG ? ' · <span class="sgrec" title="SenPIA 제안(기본 기준 차이 있음 이상) ' + s.rec + '개">' + SG_CHIP + s.rec + "</span>" : " · 점수 " + fmt(s.score < 0 ? NaN : s.score)) + "</span>" + (s.chk ? '<span class="badge check">CHECK</span><b>' + s.chk + "</b>" : "") +
       '<button type="button" class="clr" data-crumb="">← 전체</button>';
   };
@@ -2488,7 +2488,7 @@
     var w = this.el = document.createElement("span"); w.className = "aview";
     w.innerHTML = '<span class="amode" role="radiogroup" aria-label="A 패널 보기">' +
       '<button type="button" role="radio" data-amode="full" title="전체 — 모든 ITEM 하나씩 (카드 · 목록)">전체</button>' +
-      '<button type="button" role="radio" data-amode="brief" title="묶음 — ITEM 이름의 갈래로 묶어 보기, 고른 묶음의 ITEM 만 (트리 · 카드)">묶음</button></span>' +
+      '<button type="button" role="radio" data-amode="brief" title="묶음 — ITEM 이름 앞부분이 같은 것끼리 묶어 보기, 고른 묶음의 ITEM 만 (트리 · 카드)">묶음</button></span>' +
       '<span class="amode asub" role="radiogroup" aria-label="하위 보기"></span>';
     head.insertBefore(w, head.querySelector(".vstat")); this.sub = w.querySelector(".asub");
     for (var tn = head.firstChild; tn; tn = tn.nextSibling) if (tn.nodeType === 3 && tn.nodeValue.trim() === "카드 서머리") { tn.nodeValue = "ITEM"; break; }   // 2026-12-09 쉬운 말: 카드 서머리 → ITEM
@@ -2499,7 +2499,7 @@
   }
   AViewBar.SUBS = {
     full: [["cards", "카드", "모든 ITEM 의 카드"], ["list", "목록", "모든 ITEM 목록 · 행을 누르면 B 가 그 ITEM 으로 이동"]],
-    brief: [["tree", "트리", "ITEM 이름 갈래 트리 — 묶음을 누르면 그 묶음의 ITEM 만(A 카드 · B)"], ["cards", "카드", "트리에서 고른 묶음의 ITEM 카드(묶음 없으면 전체) · " + (SIG ? "유의차" : "패턴차") + " 큰 순"]]
+    brief: [["tree", "트리", "ITEM 이름 묶음 트리 — 묶음을 누르면 그 묶음의 ITEM 만(A 카드 · B)"], ["cards", "카드", "트리에서 고른 묶음의 ITEM 카드(묶음 없으면 전체) · " + (SIG ? "유의차" : "패턴차") + " 큰 순"]]
   };
   AViewBar.prototype.subKey = function () { var dstate = this.deps.store.data; return dstate.amode === "brief" ? "bsub" : "fsub"; };
   AViewBar.prototype.flat = function () { var t = this.deps.brief && this.deps.brief.tree;      // 묶을 갈래가 없음(모든 ITEM 이 단독) → 트리 보기 숨김(2026-12-09)
@@ -2534,7 +2534,7 @@
     el.innerHTML = '<div class="ltool"><input type="search" class="lq" placeholder="ITEM 검색" aria-label="ITEM 고급 검색"' +
       ' title="AND = &quot;,&quot; 또는 &quot;&amp;&quot;, OR = &quot;@&quot; 또는 &quot;|&quot; (AND 가 먼저 묶임). 사이드바 항목 검색과 같은 값 · B 패널에도 적용"><span class="lcnt" role="status"></span></div>' +
       '<div class="lhint"></div>' +
-      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>판정</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn" title="이탈 = gB ±1σ 밖으로 나간 slot_x 구간 수 / 전체 구간 (오른쪽 diff 그림의 주홍 막대 수)">이탈</span><span>diff (gA − gB)</span></div>' +
+      '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM</span><span>검토</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn" title="이탈 = gB ±1σ 밖으로 나간 slot_x 구간 수 / 전체 구간 (오른쪽 diff 그림의 주홍 막대 수)">이탈</span><span>diff (gA − gB)</span></div>' +
       '<div class="lscroll" role="listbox" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색 결과 없음</p></div>';
     aBody.parentNode.insertBefore(el, aBody.nextSibling);
     this.q = el.querySelector(".lq"); this.cnt = el.querySelector(".lcnt"); this.hint = el.querySelector(".lhint");
@@ -2569,7 +2569,7 @@
     r.className = "lrow" + (k === this.cur ? " cur" : ""); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(k === this.cur)); r.tabIndex = -1;
     r.dataset.i = i; r.dataset.k = k; r.style.top = i * ListView.ROW_H + "px";
     r.innerHTML = '<span class="ln">' + (i + 1).toLocaleString() + '</span><span class="lnm" title="' + esc(mm.key) + '">' + esc(mm.key) + "</span>" +
-      '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 판정 " + StatusStore.LABEL[st] + '" title="판정' + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button></span>" +
+      '<span><button type="button" class="badge ' + st + '" data-st="' + k + '" tabindex="-1" aria-label="' + esc(mm.key) + " 검토 " + StatusStore.LABEL[st] + '" title="검토' + CardTemplate.JUDGE_TIP + '">' + StatusStore.btnIn(st) + "</button></span>" +
       (SIG ? '<span class="lsc" title="' + esc(SIG.lineText(k, SL)) + '">' + sigIc(SL.vd[k]) + (SL.vd[k] ? SIG.times(SL.best[k], 1) : "–") + "</span>" : '<span class="lsc">' + fmt(mm.score) + "</span>") + '<span class="lmn">…</span><canvas class="ldiff" aria-hidden="true"></canvas>';   // 이탈 = drawDiff 가 채움(그림과 같은 값)
     return r;
   };
