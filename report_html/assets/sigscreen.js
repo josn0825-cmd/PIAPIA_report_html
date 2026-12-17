@@ -1440,7 +1440,7 @@
     if (pre) { nm.textContent = ""; var fpe = el("span", "sg-fp", pre); fpe.style.setProperty("--fh", famHue(FAMI[i])); fpe.title = "계열 " + pre + " — 마우스를 올리면 같은 계열이 함께 표시됨"; nm.appendChild(fpe); nm.appendChild(el("span", "sg-fr", KEYS[i].slice(pre.length + 1))); if (mt) nm.appendChild(mt); if (ct) nm.appendChild(ct);
       r.dataset.f = FAMI[i]; r.classList.add("sg-hasf"); r.style.setProperty("--fh", famHue(FAMI[i])); r.addEventListener("mouseenter", function () { famHover(r, FAMI[i], true); }); r.addEventListener("mouseleave", function () { famHover(r, FAMI[i], false); }); }
     r.appendChild(cells(i, J));
-    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); var xx = el("span", "x", v ? times(J.best[i], 1).replace(/배$/, "") : ""); if (v) xx.title = "기준 대비 " + times(J.best[i], 1) + "(확실한 최소)"; mx.appendChild(xx); r.appendChild(mx);
+    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[i], J.est[i], v) : el("div")); var xx = el("span", "x", v ? XPRE + times(J.best[i], 1).replace(/배$/, "") : ""); if (v) xx.title = "기준 대비 " + times(J.best[i], 1) + "(확실한 최소)"; mx.appendChild(xx); r.appendChild(mx);
     var sc = el("div", "st"); sc.appendChild(rowChip(stOf(i), i)); r.appendChild(sc);
     r.addEventListener("click", function () { select(i); });
     return r;
@@ -1583,7 +1583,7 @@
       var sc = el("div", "mscale"); sc.setAttribute("aria-hidden", "true");
       msteps().forEach(function (t, k, a) { var x = el("span", null, "×" + t); x.style.left = (k + .5) / a.length * 100 + "%"; sc.appendChild(x); });   // 칸마다 그 단계 배수
       ml.appendChild(el("div")); ml.appendChild(sc); ml.appendChild(el("div")); }
-      var mu = $("#sg-d-mult"); mu.textContent = "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
+      var mu = $("#sg-d-mult"); mu.textContent = LHD ? "기준의 " + fl(J.best[i], 1) + "배" : "×" + fl(J.best[i], 1); mu.style.setProperty("--mc", "var(" + VI[v].v + ")"); mu.title = "기준 대비 배수(확실한 최소) " + times(J.best[i]);
       var wy = $("#sg-d-why"); (v >= 3 ? overComps(i, J) : J.why[i] ? [J.why[i]] : []).forEach(function (c) { var k = el("span", "sg-wchip"); k.appendChild(cico(c, "sg-cb c" + cstate(i, c, J), null, i)); cnEl(k, c, i); wy.appendChild(k); });
     }
     drawTable(i, v);
@@ -1923,7 +1923,7 @@
     r.appendChild(el("span", "cr", open ? "▾" : "▸"));
     var nm = el("div", "nm"); nm.appendChild(el("b", null, nmF)); nm.appendChild(el("span", "n", list.length + "개")); r.appendChild(nm);
     r.appendChild(el("span"));
-    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[top], J.est[top], v) : el("div")); mx.appendChild(el("span", "x", v ? times(J.best[top], 1).replace(/배$/, "") : "")); r.appendChild(mx);
+    var mx = el("div", "mx"); mx.appendChild(v ? meter(J.best[top], J.est[top], v) : el("div")); mx.appendChild(el("span", "x", v ? XPRE + times(J.best[top], 1).replace(/배$/, "") : "")); r.appendChild(mx);
     var ds = el("div", "dots"); list.forEach(function (i) { var s = stOf(i), d = el("i", "d " + s); d.dataset.i = i; d.title = KEYS[i] + " · " + STLAB[s]; ds.appendChild(d); }); r.appendChild(ds);
     r.addEventListener("click", function () { st.xp[nmF] = !open; drawList(); markSel(false); });
     return r;
@@ -2016,6 +2016,9 @@
     document.addEventListener("mousedown", CMENU.out, true); document.addEventListener("keydown", CMENU.key, true);
   }
   /* 위 바의 [Excel 추출] — 왼쪽 메뉴의 #rk-xl 을 대신 누름. 위 바에 이 버튼이 있는 시트를 보는 동안 왼쪽 메뉴의 같은 버튼은 숨김(css .sg-xl-top) */
+  var LHD = true, XPRE = LHD ? "×" : "";                     // 2026-12-17 제안 목록 열 머리 · 배수 표기(×5.9 · 기준의 5.9배). false 면 이전
+  /* 위 바가 없는 시트(상세 데이터 계열)에도 같은 자리(오른쪽 위)에 [Excel 추출] — 시트 머리(.ph) 오른쪽 끝(2026-12-17). 이전: 이 시트들에서만 왼쪽 메뉴 아래 */
+  function cuiXlRest() { $$(".rk-page").forEach(function (pg) { if ($(".sg-tbx", pg)) return; var ph = $(".ph", pg); if (!ph || ph.parentNode !== pg) return; pg.classList.add("sg-cui"); ph.classList.add("sg-phx"); cuiXl(ph, pg); }); }
   function cuiXl(bar, sec) {
     var x0 = document.getElementById("rk-xl"); if (!x0) return;
     var xb = el("button", "sg-tbtn sg-tbx"); xb.type = "button"; var xi = $("svg", x0); if (xi) xb.appendChild(xi.cloneNode(true)); xb.appendChild(document.createTextNode("Excel 추출")); xb.title = x0.title;
@@ -2173,6 +2176,9 @@
     var mk = $(".sg-mkey"); if (mk) { mk.title = "막대 칸 = 기준 대비 배수 단계(확실한 최소 크기 기준) — 그 배수 이상이면 칸이 켜짐"; $$(":scope > span", mk).forEach(function (x) { x.hidden = true; }); mk.appendChild(el("span", "sg-mkt", "막대 칸 = 기준 대비 " + msteps().map(function (x) { return "×" + x; }).join(" · ") + " 단계")); }
     var lci = $("#sg-lci"); if (lci) { COMP.forEach(function (c) { lci.appendChild(cico(c, null, CN[c] + (CDESC[c] ? " — " + CDESC[c] : ""))); });
       lci.title = "지표 " + NC + "개: " + COMP.map(function (c) { return CN[c]; }).join(" · "); }   // 목록 머리: 지표 아이콘 5개
+    if (LHD && lci && lci.parentNode) { var lh0 = lci.parentNode.children; lci.parentNode.classList.add("sg-lhd");   // 2026-12-17 열 머리(펼친 목록에서도 보임): 무엇의 칸인지 글자로
+      if (lh0[0]) { lh0[0].textContent = "ITEM"; lh0[0].appendChild(el("small", null, "계열 · 이름")); } if (S.design === "xy") { var e0 = TERM_E.charAt(0), f0 = TERM_F.charAt(0); lci.classList.add("sg-lhd-t"); lci.insertBefore(el("small", null, COMP.map(function (c) { return c === "H" ? e0 : c === "V" ? f0 : e0 + "×" + f0; }).join(" · ")), lci.firstChild); lci.insertBefore(el("b", null, "반응"), lci.firstChild); }
+      if (lh0[2]) { lh0[2].textContent = "크기"; lh0[2].appendChild(el("small", null, "기준 대비 배수")); } if (lh0[3]) lh0[3].textContent = "판정"; }
     tip = el("div", "sg-tip"); tip.setAttribute("role", "tooltip"); document.body.appendChild(tip);
     document.addEventListener("scroll", tipHide, true);         // 본문이 움직이면 도움말 상자 닫기
     $("#sg-list").addEventListener("keydown", function (ev) {
@@ -2228,7 +2234,7 @@
     })();
     try { sumPanel(); } catch (e) { if (window.console) console.error(e); }
     $("#sg-flow").classList.add("sg-rail");
-    try { cuiBars(); } catch (e) { if (window.console) console.error(e); }
+    try { cuiBars(); cuiXlRest(); } catch (e) { if (window.console) console.error(e); }
     RK.sigStage = function () { return MUST && NREST && st.sc === "rest" ? "rest" : "must"; };   // 분석 시트 단계(2026-12-16: 단계별 기본 정렬용)
     RK.viewScope = scopeOk; RK.viewScopeNote = function () {   // 분석 시트 개수 줄 안내(2026-12-14): 지금 단계에서 판정 불가로 뺀 개수
       var n = 0, rest = MUST && NREST && st.sc === "rest"; for (var i = 0; i < NM; i++) if (noVerdict(i) && !J.rec[i] && (!MUST || (rest ? !MUST[i] : !!MUST[i]))) n++;
