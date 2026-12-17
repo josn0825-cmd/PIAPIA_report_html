@@ -1034,6 +1034,22 @@
   function xlCounts() { var G = stages(), o = { rec: G[0].n, must: MUST ? G[1].n : 0, check: G.tot.check, pass: G.tot.pass }; return o; }
   function xlLoad() { try { var v = JSON.parse(localStorage.getItem(SKEY + ":xl") || "null"); if (Array.isArray(v)) return v; } catch (e) { } return ["rec"]; }
   function xlSave(v) { try { localStorage.setItem(SKEY + ":xl", JSON.stringify(v)); } catch (e) { } }
+  function xlName() { var d = new Date(), z = function (n) { return ("0" + n).slice(-2); }, id = (($('meta[name="rk-report-id"]') || {}).content || "report").replace(/[^\w.-]+/g, "_");
+    return "SenPIA_" + id + "_" + String(d.getFullYear()).slice(2) + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes()) + ".xlsx"; }
+  /* 저장 위치 고르기(2026-12-18): [추출] 을 누르면 먼저 저장 창(위치 · 파일 이름)을 띄우고, 다 만든 뒤 그 파일에 씀.
+     - 만들기는 몇 초 ~ 몇 분이라 끝난 뒤에는 브라우저가 저장 창을 허락하지 않음(누른 직후에만 됨) → 창을 먼저 띄움
+     - 저장 창을 지원하지 않는 브라우저 · 막아 둔 환경 · 쓰기 실패 = 이전처럼 다운로드 폴더로 저장. 저장 창에서 취소 = 추출하지 않음
+     - 고르기를 끄면(창의 '저장 위치 고르기' 체크 해제) 이전 동작. 켬 / 끔은 브라우저에 기억 */
+  var XL_ASK_OK = typeof window.showSaveFilePicker === "function";
+  function xlAskLoad() { try { return localStorage.getItem(SKEY + ":xlask") !== "0"; } catch (e) { return true; } }
+  function xlAskSave(on) { try { localStorage.setItem(SKEY + ":xlask", on ? "1" : "0"); } catch (e) { } }
+  function xlAsk(name) {                                        // → Promise<handle | null(= 다운로드 폴더로) > · 취소하면 reject("cancel")
+    if (!XL_ASK_OK) return Promise.resolve(null);
+    var o = { suggestedName: name, id: "senpia-xlsx", startIn: "downloads", types: [{ description: "Excel 통합 문서", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] };
+    return window.showSaveFilePicker(o).then(null, function (e) { if (e && e.name === "AbortError") throw "cancel"; if (window.console) console.warn(e); return false; });   // false = 저장 창을 열 수 없었음
+  }
+  function xlWrite(h, blob) { return h.createWritable().then(function (w) { return w.write(blob).then(function () { return w.close(); }); }); }
+  function xlDownload(o) { var a = document.createElement("a"); a.href = URL.createObjectURL(o.blob); a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000); }
   function xlBind() { var b = document.getElementById("rk-xl"); if (!b || b._xl) return; b._xl = 1; b.hidden = false; b.addEventListener("click", xlOpen); cuiXlSync(); }
   function xlOpen() {
     var d = document.getElementById("sg-xl"); if (d) d.remove();
@@ -1050,27 +1066,38 @@
     f.appendChild(sec);
     var tot = el("p", "sg-xl-tot"); f.appendChild(tot);
     f.appendChild(el("p", "sg-xl-note", XL_DEDUP ? "같은 ITEM 이 여러 그룹에 있으면 위쪽 그룹 시트에만 넣습니다" : "같은 ITEM 이 여러 그룹에 있으면 그룹 시트마다 넣습니다"));
+    var askRow = el("label", "sg-xl-row sg-xl-ask"), ask = el("input"); ask.type = "checkbox"; ask.checked = XL_ASK_OK && xlAskLoad(); ask.disabled = !XL_ASK_OK;
+    askRow.appendChild(ask); askRow.appendChild(el("span", "nm", "저장 위치 고르기")); askRow.appendChild(el("span", "ct", XL_ASK_OK ? "추출을 누르면 저장 창이 뜹니다" : "이 브라우저는 지원하지 않음 — 다운로드 폴더에 저장"));
+    askRow.title = "켜면 [추출] 을 누를 때 저장할 폴더 · 파일 이름을 먼저 고릅니다. 끄면 다운로드 폴더에 바로 저장"; if (!XL_ASK_OK) askRow.classList.add("off");
+    var askSec = el("div", "sg-xl-sec"); askSec.appendChild(el("div", "sg-xl-h", "저장")); askSec.appendChild(askRow); f.appendChild(askSec);
+    var askUpd = function () { askRow.classList.toggle("on", ask.checked); }; ask.addEventListener("change", function () { xlAskSave(ask.checked); askUpd(); }); askUpd();
     var act = el("div", "sg-xl-act"), cancel = el("button", "sg-xl-btn", "취소"), go = el("button", "sg-xl-btn pri", "추출"), where = el("button", "sg-xl-btn sg-xl-where");
     where.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';   // 저장 위치 안내(2026-12-16)
     where.title = XL_WHERE; where.setAttribute("aria-label", "저장 위치 안내"); where.type = "button";
     cancel.type = "button"; go.type = "button"; act.appendChild(where); act.appendChild(cancel); act.appendChild(go); f.appendChild(act);
-    where.addEventListener("click", function () { tot.textContent = XL_WHERE; tot.classList.add("wip"); });
+    where.addEventListener("click", function () { tot.textContent = ask.checked ? "저장 위치 = [추출] 을 누르면 뜨는 저장 창에서 고른 폴더" : XL_WHERE; tot.classList.add("wip"); });
     function upd() { var on = boxes.filter(function (c) { return c.checked; }), n = 0, sh = 0, P = {};
       xlPlan(on.map(function (c) { return c.value; })).forEach(function (g) { P[g.id] = g; n += g.ks.length; if (g.ks.length) sh++; });
-      d.querySelectorAll(".sg-xl-row:not(.fixed)").forEach(function (r) { var c = r.querySelector("input"), g = P[c.value], ct = r.querySelector(".ct"); r.classList.toggle("on", c.checked);
+      d.querySelectorAll(".sg-xl-row:not(.fixed):not(.sg-xl-ask)").forEach(function (r) { var c = r.querySelector("input"), g = P[c.value], ct = r.querySelector(".ct"); r.classList.toggle("on", c.checked);
         ct.textContent = g && g.cut ? fmtN(g.ks.length) + "개 · 겹침 " + fmtN(g.cut) + "개 제외" : fmtN(N[c.value]) + "개"; ct.classList.toggle("cut", !!(g && g.cut)); });
       tot.textContent = "시트 " + (2 + sh) + "개 · ITEM " + fmtN(n) + "개" + (XL_DEDUP ? "" : "(중복 포함)"); }
     boxes.forEach(function (c) { c.addEventListener("change", upd); }); upd();
     cancel.addEventListener("click", function () { d.close(); });
     var busy = false;
     go.addEventListener("click", function () { if (busy) return; var v = boxes.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); xlSave(v);
-      busy = true; go.disabled = cancel.disabled = true; boxes.forEach(function (c) { c.disabled = true; }); go.textContent = "만드는 중"; tot.classList.add("wip");
-      var t0 = Date.now(), prog = function (t) { tot.textContent = t + " · " + Math.round((Date.now() - t0) / 1000) + "초"; };
-      xlRun(v, prog).then(function (o) {
-        var a = document.createElement("a"); a.href = URL.createObjectURL(o.blob); a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
-        tot.textContent = "완료 · " + o.name + " (" + (o.blob.size / 1048576).toFixed(1) + "MB · 그림 " + o.n + "개 · " + Math.round((Date.now() - t0) / 1000) + "초) — 다운로드 폴더에 저장 · Ctrl+J → '폴더에 표시'"; RK.lastXl = o;
-      }, function (e) { tot.textContent = "만들지 못했습니다: " + (e && e.message || e); if (window.console) console.error(e); })
-        .then(function () { busy = false; cancel.disabled = false; cancel.textContent = "닫기"; go.hidden = true; });
+      busy = true; go.disabled = cancel.disabled = true;
+      (ask.checked ? xlAsk(xlName()) : Promise.resolve(null)).then(function (h) {            // 저장 창 먼저(누른 직후에만 뜸) → 만들기 → 쓰기
+        boxes.forEach(function (c) { c.disabled = true; }); ask.disabled = true; go.textContent = "만드는 중"; tot.classList.add("wip");
+        var t0 = Date.now(), prog = function (t) { tot.textContent = t + " · " + Math.round((Date.now() - t0) / 1000) + "초"; };
+        return xlRun(v, prog).then(function (o) {
+          var info = function (w) { return "완료 · " + o.name + " (" + (o.blob.size / 1048576).toFixed(1) + "MB · 그림 " + o.n + "개 · " + Math.round((Date.now() - t0) / 1000) + "초) — " + w; }, DL = "다운로드 폴더에 저장 · Ctrl+J → '폴더에 표시'";
+          RK.lastXl = o; if (!h) { xlDownload(o); tot.textContent = info((h === false ? "저장 창을 열 수 없어 " : "") + DL); return; }
+          prog("고른 위치에 쓰는 중");
+          return xlWrite(h, o.blob).then(function () { o.name = h.name || o.name; tot.textContent = info("고른 위치에 저장"); },
+            function (e) { if (window.console) console.warn(e); xlDownload(o); tot.textContent = info("고른 위치에 쓰지 못해 " + DL); });
+        }).then(null, function (e) { tot.textContent = "만들지 못했습니다: " + (e && e.message || e); if (window.console) console.error(e); })
+          .then(function () { busy = false; cancel.disabled = false; cancel.textContent = "닫기"; go.hidden = true; });
+      }, function () { busy = false; go.disabled = cancel.disabled = false; });                // 저장 창에서 취소 = 추출하지 않음(고르기 창은 그대로)
     });
     d.addEventListener("cancel", function (e) { if (busy) e.preventDefault(); });   // 만드는 중에는 Esc 로 닫지 않음
     d.addEventListener("close", function () { d.remove(); });
@@ -1428,8 +1455,7 @@
     var fin = function () { if (dark && tb && RK.state.theme !== "dark") tb.click(); if (page) xlGo(page); };
     return xlSide().then(function () { return steps.reduce(function (pr, f) { return pr.then(f); }, Promise.resolve()); })
       .then(function () { prog("파일로 묶는 중"); return B.blob(); })
-      .then(function (blob) { fin(); var d = new Date(), z = function (n) { return ("0" + n).slice(-2); }, id = (($('meta[name="rk-report-id"]') || {}).content || "report").replace(/[^\w.-]+/g, "_");
-        return { blob: blob, name: "SenPIA_" + id + "_" + String(d.getFullYear()).slice(2) + z(d.getMonth() + 1) + z(d.getDate()) + "-" + z(d.getHours()) + z(d.getMinutes()) + ".xlsx", n: B.media.length }; },
+      .then(function (blob) { fin(); return { blob: blob, name: xlName(), n: B.media.length }; },
         function (e) { fin(); throw e; });
   }
 
