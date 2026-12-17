@@ -1174,3 +1174,6 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 
 /* 2026-12-17 요약 시트: 숨긴 카드는 정말로 숨김 — 카드의 display 가 hidden 속성을 이겨, 반응 계수가 없는 옛 sig.js 에서 '민감한 ITEM' 이 제목만 있는 빈 카드로 보였음 */
 #sg-sum .sg-srow4 > [hidden] { display: none !important; }
+
+/* 2026-12-17 Excel 추출 고르기 창: 앞 그룹과 겹쳐 빠지는 개수 표시 */
+.sg-xl-row .ct.cut { color: var(--accent, #c2410c); }

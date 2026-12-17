@@ -1049,15 +1049,17 @@
       r.title = g.tip; r.appendChild(c); r.appendChild(el("span", "nm", g.lab)); r.appendChild(el("span", "ct", fmtN(n) + "개")); if (!n) r.classList.add("off"); sec.appendChild(r); return c; });
     f.appendChild(sec);
     var tot = el("p", "sg-xl-tot"); f.appendChild(tot);
-    f.appendChild(el("p", "sg-xl-note", "같은 ITEM 이 여러 그룹에 있으면 그룹 시트마다 넣습니다"));
+    f.appendChild(el("p", "sg-xl-note", XL_DEDUP ? "같은 ITEM 이 여러 그룹에 있으면 위쪽 그룹 시트에만 넣습니다" : "같은 ITEM 이 여러 그룹에 있으면 그룹 시트마다 넣습니다"));
     var act = el("div", "sg-xl-act"), cancel = el("button", "sg-xl-btn", "취소"), go = el("button", "sg-xl-btn pri", "추출"), where = el("button", "sg-xl-btn sg-xl-where");
     where.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';   // 저장 위치 안내(2026-12-16)
     where.title = XL_WHERE; where.setAttribute("aria-label", "저장 위치 안내"); where.type = "button";
     cancel.type = "button"; go.type = "button"; act.appendChild(where); act.appendChild(cancel); act.appendChild(go); f.appendChild(act);
     where.addEventListener("click", function () { tot.textContent = XL_WHERE; tot.classList.add("wip"); });
-    function upd() { var on = boxes.filter(function (c) { return c.checked; }), n = 0; on.forEach(function (c) { n += N[c.value]; });
-      d.querySelectorAll(".sg-xl-row:not(.fixed)").forEach(function (r) { r.classList.toggle("on", r.querySelector("input").checked); });
-      tot.textContent = "시트 " + (2 + on.length) + "개 · ITEM " + fmtN(n) + "개(중복 포함)"; }
+    function upd() { var on = boxes.filter(function (c) { return c.checked; }), n = 0, sh = 0, P = {};
+      xlPlan(on.map(function (c) { return c.value; })).forEach(function (g) { P[g.id] = g; n += g.ks.length; if (g.ks.length) sh++; });
+      d.querySelectorAll(".sg-xl-row:not(.fixed)").forEach(function (r) { var c = r.querySelector("input"), g = P[c.value], ct = r.querySelector(".ct"); r.classList.toggle("on", c.checked);
+        ct.textContent = g && g.cut ? fmtN(g.ks.length) + "개 · 겹침 " + fmtN(g.cut) + "개 제외" : fmtN(N[c.value]) + "개"; ct.classList.toggle("cut", !!(g && g.cut)); });
+      tot.textContent = "시트 " + (2 + sh) + "개 · ITEM " + fmtN(n) + "개" + (XL_DEDUP ? "" : "(중복 포함)"); }
     boxes.forEach(function (c) { c.addEventListener("change", upd); }); upd();
     cancel.addEventListener("click", function () { d.close(); });
     var busy = false;
@@ -1328,9 +1330,9 @@
           var said = says(i, J).map(function (q) { return q.tip || q.text; }).join(" / "); s.put(rr + 1 + h, 9, said, B.S.note);
           rr += h + 3; }); }); }, Promise.resolve()); }).then(function () { if (prev !== st.sel) select(prev, false); });
   }
-  function xlGroupSheet(B, name, ks, prog) {                    // T 분석 · Check + · Pass +: 묶음 목록(텍스트 + DIFF 막대) · ITEM 서머리 카드(3열, 묶음 순서)
-    var s = B.sheet(name, [260, 54, 54, 60, 54, 80, 140, 170, 91, 91, 91, 91, 91, 91]), X = RK.dash.xl, T = X.tree(ks, name), ord = T.order;
-    var r = xlHead(B, s, name + " · " + ks.length + "개", "위 = 묶음 목록(분석 시트 A 패널 [묶음] · 텍스트 + DIFF 막대) · 아래 = ITEM 서머리 카드(묶음 순서) — 카드마다 위 칸에 ITEM 이름(텍스트) · 대표 ITEM 을 누르면 그 카드로 이동");
+  function xlGroupSheet(B, name, ks, prog, cut) {                    // T 분석 · Check + · Pass +: 묶음 목록(텍스트 + DIFF 막대) · ITEM 서머리 카드(3열, 묶음 순서)
+    var s = B.sheet(name + (cut ? " (겹침 제외)" : ""), [260, 54, 54, 60, 54, 80, 140, 170, 91, 91, 91, 91, 91, 91]), X = RK.dash.xl, T = X.tree(ks, name), ord = T.order;
+    var r = xlHead(B, s, name + " · " + ks.length + "개" + (cut ? " (앞 시트에 이미 있는 " + cut + "개 제외)" : ""), "위 = 묶음 목록(분석 시트 A 패널 [묶음] · 텍스트 + DIFF 막대) · 아래 = ITEM 서머리 카드(묶음 순서) — 카드마다 위 칸에 ITEM 이름(텍스트) · 대표 ITEM 을 누르면 그 카드로 이동");
     prog(name + " · 값 받는 중");
     return X.load(ks).then(function () {
       r = xlSec(B, s, r, "■ 묶음 목록");
@@ -1357,13 +1359,20 @@
   function xlItems(id) { var a = []; for (var i = 0; i < NM; i++) {
       if (id === "rec" ? J.rec[i] : id === "must" ? !J.rec[i] && MUST && MUST[i] && !noVerdict(i) : stOf(i) === id) a.push(i); }
     return a; }
+  /* 겹침 빼기(2026-12-17): 같은 ITEM 은 고른 그룹 중 앞 그룹(XL_G 순서) 시트에만 넣음 — 제안 ITEM 이 기본 CHECK 라 제안 + Check + 를 함께 고르면 제안 전체가 두 번 들어가던 것.
+     그룹 하나만 고르면 그 그룹 전체가 그대로. XL_DEDUP = false 면 이전(시트마다 넣음) */
+  var XL_DEDUP = true;
+  function xlPlan(ids) { var seen = new Uint8Array(NM), out = [];
+    XL_G.forEach(function (g) { if (ids.indexOf(g.id) < 0) return; var all = xlItems(g.id), ks = XL_DEDUP ? all.filter(function (i) { return !seen[i]; }) : all;
+      all.forEach(function (i) { seen[i] = 1; }); out.push({ id: g.id, ks: ks, cut: all.length - ks.length }); });
+    return out; }
   function xlRun(ids, prog) {                                   // → Promise<{ blob, name }>
     XL_PICK = [{ lab: "요약" }, { lab: "Map" }].concat(XL_G.filter(function (g) { return ids.indexOf(g.id) >= 0; }));
     var B = new XBook(), page = RK.state && RK.state.page, dark = RK.state && RK.state.theme === "dark", tb = $('[data-global="theme"]');
     if (dark && tb) tb.click();                                   // 엑셀은 흰 바탕 — 추출하는 동안만 라이트 테마
     var steps = [function () { return xlSummary(B, prog); }, function () { return xlMapSheet(B, prog); }];
-    XL_G.forEach(function (g) { if (ids.indexOf(g.id) < 0) return; var ks = xlItems(g.id); if (!ks.length) return;
-      steps.push(g.id === "rec" ? function () { return xlRecSheet(B, ks, prog); } : function () { return xlGroupSheet(B, { must: "T 분석", check: "Check +", pass: "Pass +" }[g.id], ks, prog); }); });
+    xlPlan(ids).forEach(function (g) { var ks = g.ks; if (!ks.length) return;
+      steps.push(g.id === "rec" ? function () { return xlRecSheet(B, ks, prog); } : function () { return xlGroupSheet(B, { must: "T 분석", check: "Check +", pass: "Pass +" }[g.id], ks, prog, g.cut); }); });
     var fin = function () { if (dark && tb && RK.state.theme !== "dark") tb.click(); if (page) xlGo(page); };
     return xlSide().then(function () { return steps.reduce(function (pr, f) { return pr.then(f); }, Promise.resolve()); })
       .then(function () { prog("파일로 묶는 중"); return B.blob(); })
