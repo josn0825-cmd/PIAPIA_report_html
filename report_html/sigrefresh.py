@@ -1,4 +1,4 @@
-"""sig.js 자동 갱신 — 리포트를 만들 때 데이터 폴더의 sig.js 가 옛 판이면 선별 도구(tools/sig_screen.py)를 다시 돌린다.
+"""sig.js 자동 갱신 — 리포트를 만들 때 데이터 폴더의 sig.js 가 옛 판이면 선별 도구(이 패키지의 sigtool.py)를 다시 돌린다.
 
 왜: 저장소를 받은 뒤(pull) 리포트만 다시 만들면 되게. 선별 도구의 결과 형식이 바뀌어도 따로 도구를 돌릴 필요가 없다.
 - 하는 때: 데이터 폴더에 sig.js 가 있고, 다음 중 하나일 때
@@ -19,13 +19,25 @@ from pathlib import Path
 from typing import List, Optional
 
 def _find_tool() -> Path:
-    """저장소의 tools/sig_screen.py — report_html 이 다른 패키지 안에 들어가 있어도 위로 몇 칸 찾아봄."""
-    here = Path(__file__).resolve()
-    for up in here.parents[:4]:
-        t = up / "tools" / "sig_screen.py"
-        if t.is_file():
-            return t
-    return here.parents[1] / "tools" / "sig_screen.py"
+    """선별 도구 = 이 패키지 안의 sigtool.py (2026-12-17 — 패키지가 어디에 복사돼 있어도 같이 다닌다. 이전: 저장소의 tools/sig_screen.py)."""
+    return Path(__file__).resolve().with_name("sigtool.py")
+
+
+def _run_here(args: List[str]):
+    """같은 프로세스에서 돌림 — 파이썬 실행 파일을 따로 띄울 수 없는 곳(묶음 실행 파일 등)에서. (코드, 마지막 출력 줄)"""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            from . import sigtool
+            sigtool.main(args)
+        return 0, ""
+    except SystemExit as e:
+        ok = e.code in (None, 0)
+        return (0 if ok else 1), ("" if ok else str(e.code))
+    except Exception as e:  # noqa: BLE001 — 리포트는 계속 만든다
+        return 1, f"{type(e).__name__}: {e}"
 
 
 TOOL = _find_tool()
@@ -83,12 +95,19 @@ def refresh(data_dir, tool: Path = TOOL, timeout: float = 1800) -> List[str]:
     else:                                                    # argv 를 적기 전 판: 남아 있는 흔적으로 선택을 되살림
         argv = ["--must-only"] if (d.get("scope") or {}).get("kind") == "must" else []
     t0 = time.time()
-    try:
-        r = subprocess.run([sys.executable, str(tool), str(data_dir)] + argv, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout)
-    except (OSError, subprocess.SubprocessError) as e:
-        return [f"[sig-refresh] {why} — 선별 도구를 돌리지 못해 있던 sig.js 그대로 씀: {e}"]
-    if r.returncode != 0:
-        tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
-        return [f"[sig-refresh] {why} — 선별 도구 실패(코드 {r.returncode}), 있던 sig.js 그대로 씀: {tail[0][:200]}"]
+    code, tail = None, ""
+    if not getattr(sys, "frozen", False):
+        try:
+            r = subprocess.run([sys.executable, str(tool), str(data_dir)] + argv, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=timeout)
+            code = r.returncode
+            tail = ((r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""])[0]
+        except subprocess.TimeoutExpired as e:
+            return [f"[sig-refresh] {why} — 선별 도구를 돌리지 못해 있던 sig.js 그대로 씀: {e}"]
+        except (OSError, subprocess.SubprocessError):
+            code = None
+    if code is None:
+        code, tail = _run_here([str(data_dir)] + argv)
+    if code != 0:
+        return [f"[sig-refresh] {why} — 선별 도구 실패(코드 {code}), 있던 sig.js 그대로 씀: {tail[:200]}"]
     return [f"[sig-refresh] {why} → 선별 결과를 다시 만듦({time.time() - t0:.1f}초" + (", 선택 " + " ".join(argv) if argv else "") + ")"]
