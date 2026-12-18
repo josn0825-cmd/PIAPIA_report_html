@@ -790,3 +790,29 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 .famx[hidden] { display: none; }
 .famx:hover { background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 30%, transparent); }
 .lrow.lhead > span { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+
+/* 2026-12-19 목록: 여러 개 선택 · 한 번에 검토 막대 */
+.linner .lrow.msel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.linner .lrow.msel:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.linner .lrow.msel .ln { color: var(--accent); font-weight: 700; }
+.linner .lrow.msel .ln::before { content: "✓ "; font-size: 10px; }
+.lview.lsel-drag, .lview.lsel-drag * { user-select: none; -webkit-user-select: none; cursor: default; }
+.lbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 10px 10px; padding: 7px 12px; border-radius: 10px; background: var(--card); font-size: 12.5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+.lbar[hidden] { display: none; }
+.lbar b.n { font-size: 14px; color: var(--accent); }
+.lbar .pl { padding: 1px 8px; border-radius: 6px; font-weight: 700; white-space: nowrap; color: color-mix(in srgb, hsl(var(--fh, 30) 55% 38%) 75%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 22%, transparent); }
+.lbar .lab { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.lbar > span { white-space: nowrap; }
+.lbar .sp { flex: 1 1 0; min-width: 0; }
+.lbar .bt { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font: inherit; font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.lbar .bt i { font-style: normal; }
+.lbar .bt:hover { background: color-mix(in srgb, var(--fg) 7%, var(--panel)); }
+.lbar .bt.check { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
+.lbar .bt.pass { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+.lbar kbd { font: 600 10.5px/1 ui-monospace, monospace; padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--muted); }
+.lbar .x { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.lbar .x:hover { color: var(--fg); }
+:root[data-theme="dark"] .lbar .pl { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); }
+/* 2026-12-19 목록 줄의 검토 선택기: 펼치면 옆 칸 위에 놓이게 — 옆 칸(유의차 · 이탈) 글자가 겹쳐 보이고 CHECK · PASS 가 눌리지 않던 것 */
+.lrow .bsplit { position: relative; z-index: 4; background: var(--card); }

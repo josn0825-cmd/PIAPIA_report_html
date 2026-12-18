@@ -99,6 +99,16 @@
     if (s === (this.S0[key] || "pending")) delete st[key]; else st[key] = s;   // 빌드 초기값과 같으면 저장 안 함
     this.ver++; this.s.save(); this.bus.emit("status", { k: k, prev: prev, next: s }); return true;
   };
+  /* 여러 ITEM 을 한 번에(2026-12-19 목록의 여러 개 선택 · 묶음 전체 적용 · 그 되돌리기): 저장 1번, 알림은 ITEM 마다 내되 마지막만 more = false
+     → 기록(StatusHistory) · 버전(StatusVersions)은 ITEM 마다, 화면 재구성(Refresher)은 마지막에 1번. g = 한 번의 적용을 묶는 번호(되돌리기 단위) */
+  StatusStore.prototype.setPairs = function (pairs, g) {
+    var st = this.s.data.st, ch = [], i;
+    for (i = 0; i < pairs.length; i++) { var k = pairs[i][0], s = pairs[i][1], key = M.metrics[k].key, prev = this.of(k); if (prev === s || !StatusStore.RANK.hasOwnProperty(s)) continue;
+      if (s === (this.S0[key] || "pending")) delete st[key]; else st[key] = s; ch.push({ k: k, prev: prev, next: s, g: g || 0, more: true }); }
+    if (!ch.length) return 0; this.ver++; this.s.save(); ch[ch.length - 1].more = false;
+    for (i = 0; i < ch.length; i++) this.bus.emit("status", ch[i]);
+    return ch.length;
+  };
   StatusStore.prototype.counts = function () { var c = { pass: 0, check: 0, pending: 0 }; for (var k = 0; k < NM; k++) c[this.of(k)]++; return c; };
 
 
@@ -1668,10 +1678,14 @@
   };
   /* 판정 변경 기록 · 되돌리기(키 · 마우스 구분 없음). Refresher 보다 먼저 버스에 등록(기록 → 화면). 되돌리는 중의 변경은 기록하지 않음 */
   function StatusHistory(status, bus) { this.status = status; this.stack = []; this.replaying = false; bus.on("status", this.record.bind(this), "StatusHistory"); }
-  StatusHistory.MAX = 200;
-  StatusHistory.prototype.record = function (e) { if (this.replaying) return; this.stack.push({ k: e.k, prev: e.prev }); if (this.stack.length > StatusHistory.MAX) this.stack.shift(); };
+  StatusHistory.MAX = 5000;                                    // 2026-12-19: 200 → 5000(한 번에 여러 개 적용 = 기록 여러 줄)
+  StatusHistory.prototype.gid = function () { return (this.gseq = (this.gseq || 0) + 1); };   // 한 번의 여러 개 적용을 묶는 번호
+  StatusHistory.prototype.record = function (e) { if (this.replaying) return; this.stack.push({ k: e.k, prev: e.prev, g: e.g || 0 }); if (this.stack.length > StatusHistory.MAX) this.stack.shift(); };
   StatusHistory.prototype.undo = function () {
     var h = this.stack.pop(); if (!h) return null;
+    if (h.g) { var pairs = [[h.k, h.prev]], st = this.stack; while (st.length && st[st.length - 1].g === h.g) { var x = st.pop(); pairs.push([x.k, x.prev]); }   // 여러 개 적용 = 한 번에 되돌림
+      this.replaying = true; try { this.status.setPairs(pairs, 0); } finally { this.replaying = false; }
+      return { k: h.k, to: h.prev, n: pairs.length }; }
     this.replaying = true; try { this.status.set(h.k, h.prev); } finally { this.replaying = false; }
     return { k: h.k, to: h.prev };
   };
@@ -1740,10 +1754,13 @@
     stay: function (name, s) { return name + ": " + StatusStore.LABEL[s] + " · Z 되돌리기"; },
     move: function (name, s, k) { var inSig = s === "pending" && k != null && RK.sig && RK.sig.rec && RK.sig.rec(k);   // 제안 ITEM 의 PENDING = 분석 시트 아님(SenPIA 제안 목록에 남음, 2026-12-10)
       return name + ": " + StatusStore.LABEL[s] + (s === "pass" ? " → Pass + 로 이동" : s === "check" ? " → Check + 로 이동" : inSig ? " → SenPIA 제안 목록에 남음" : " → " + (($("#sec-analysis") || {}).dataset || {}).title + "으로 이동") + " · Z 되돌리기"; },
-    undo: function (name, s) { return "되돌림: " + name + " → " + StatusStore.LABEL[s]; }
+    undo: function (name, s, n) { return n > 1 ? "되돌림: " + n.toLocaleString() + "개" : "되돌림: " + name + " → " + StatusStore.LABEL[s]; },
+    many: function (n, ch, s) { return !ch ? "이미 모두 " + StatusStore.LABEL[s] : n.toLocaleString() + "개 → " + StatusStore.LABEL[s] + (ch < n ? " (바뀐 것 " + ch.toLocaleString() + "개)" : "") + " · Z 되돌리기"; }
   };
   JudgeShortcut.prototype.handle = function (e, el) { var status = this.deps.status, history = this.deps.history, cursor = this.deps.cursor, toast = this.deps.toast, views = this.deps.views;
     var act = JudgeShortcut.KEYS[e.code]; if (!act || e.shiftKey) return false;
+    var Lm = ListView.MULTI && el.classList.contains("lrow") ? (views.of(el) || {}).L : null;
+    if (Lm && Lm.sel.size) { e.preventDefault(); this.deps.pace.mark(); Lm.apply(act); return true; }   // 목록에서 여러 개 고름 = 고른 것 전부(2026-12-19)
     var ctx = cursor.at(el); if (!ctx) return false;
     this.deps.pace.mark();                                     // 연속 키 판정 중 = 묶음 도착에 따른 재정렬 미룸
     e.preventDefault(); var k = cursor.metricOf(ctx), changed = status.set(k, act);   // 동기: 이 안에서 Refresher 가 목록 재구성까지 끝냄
@@ -1753,7 +1770,7 @@
   };
   JudgeShortcut.prototype.undo = function (V) { var history = this.deps.history, toast = this.deps.toast, cursor = this.deps.cursor;   // V = 포커스를 옮길 뷰
     this.deps.pace.mark(); var r = history.undo(); if (!r) return;
-    toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to)); cursor.focusMetric(V, r.k);
+    toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to, r.n), r.n > 1 ? 2200 : 0); if (!(r.n > 1)) cursor.focusMetric(V, r.k);
   };
   /* 단축키 도움말 창(바깥 클릭 · × · Esc = 닫기, 닫으면 열기 전 포커스로) */
   function ShortcutHelp(doc) { var self = this; this.prev = null;
@@ -1767,6 +1784,7 @@
   ShortcutHelp.ROWS = [
     ["카드 · 리스트 이동", [[["←", "→", "↑", "↓"], "이동"], [["Home", "End"], "처음 · 끝"], [["PageUp", "PageDown"], "여러 줄 이동"], [["Enter"], "B 짝 카드로"], [["Space"], "검토 선택기"]]],
     ["검토 (검토 후 자동으로 다음 카드)", [[["1"], "PENDING"], [["2", "C"], "CHECK"], [["3", "P"], "PASS"], [["Z", "Ctrl+Z"], "되돌리기"]]],
+    ["목록에서 여러 개 고르기", [[["누른 채 훑기"], "지나간 줄 고르기"], [["Shift", "클릭"], "범위"], [["Ctrl", "클릭"], "하나씩 더하기 · 빼기"], [["Shift", "↑", "↓"], "범위 넓히기"], [["Ctrl", "A"], "지금 목록 전부"], [["1", "2", "3"], "고른 것 전부 검토"], [["Esc"], "선택 해제"]]],
     ["기타", [[["D"], "그림 복사(클립보드)"], [["Esc"], "단계 해제"], [["["], "사이드바 접기"], [["?"], "이 도움말"]]]
   ];
   ShortcutHelp.prototype.isOpen = function () { return !this.el.hidden; };
@@ -2552,19 +2570,68 @@
      열: 순번 · ITEM · 판정(눌러서 변경, 카드와 같은 선택기) · 패턴차 · 평균 · diff 막대(간략 트리와 같은 그림, ITEM 하나). 행 누름/Enter = B 를 그 ITEM 첫 카드로 */
   function ListView(V, deps) {
     this.V = V; this.deps = deps; this.items = new Int32Array(0); this.pool = new Map(); this.cur = -1; this.dirty = true;
+    this.sel = new Set(); this.anchor = -1; this.sig0 = ""; this.dragged = false;   // 여러 개 선택(ITEM 번호) · 범위의 기준 ITEM · 보기 조건 서명
     var aBody = V.el("a-body"), el = this.el = document.createElement("div"); el.className = "lview"; el.hidden = true; el.id = V.pre + "a-listv";
     el.innerHTML = '<div class="ltool"><input type="search" class="lq" placeholder="ITEM 검색" aria-label="ITEM 고급 검색"' +
       ' title="AND = &quot;,&quot; 또는 &quot;&amp;&quot;, OR = &quot;@&quot; 또는 &quot;|&quot; (AND 가 먼저 묶임). 사이드바 항목 검색과 같은 값 · B 패널에도 적용"><span class="lcnt" role="status"></span></div>' +
       '<div class="lhint"></div>' +
       '<div class="lrow lhead" aria-hidden="true"><span class="ln">#</span><span>ITEM' + (DashStore.UNI ? " <small>묶음 · 이름</small>" : "") + '</span><span>검토</span><span class="lsc">' + (SIG ? "유의차" : "패턴차") + '</span><span class="lmn" title="이탈 = gB ±1σ 밖으로 나간 slot_x 구간 수 / 전체 구간 (오른쪽 diff 그림의 주홍 막대 수)">이탈</span><span>diff (gA − gB)</span></div>' +
-      '<div class="lscroll" role="listbox" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색 결과 없음</p></div>';
+      '<div class="lscroll" role="listbox" aria-multiselectable="true" aria-label="ITEM 목록"><div class="linner"></div><p class="vempty" hidden>검색 결과 없음</p></div>' +
+      '<div class="lbar" hidden role="toolbar" aria-label="여러 ITEM 한 번에 검토"></div>';
     aBody.parentNode.insertBefore(el, aBody.nextSibling);
     this.q = el.querySelector(".lq"); this.cnt = el.querySelector(".lcnt"); this.hint = el.querySelector(".lhint");
-    this.sc = el.querySelector(".lscroll"); this.inner = el.querySelector(".linner"); this.empty = el.querySelector(".vempty");
+    this.sc = el.querySelector(".lscroll"); this.inner = el.querySelector(".linner"); this.empty = el.querySelector(".vempty"); this.bar = el.querySelector(".lbar");
     this.bind();
   }
   ListView.ROW_H = 30; ListView.OV = 6;                        // 행 높이 · 여유 행
   ListView.GAP = 6;                                            // 통합 보기: 묶음 사이 틈(px)
+  /* ---- 여러 개 선택 · 한 번에 검토(2026-12-19). ListView.MULTI = false 면 이전(한 줄씩) ----
+     고르기: 누른 채 훑기 · Shift 클릭(범위) · Ctrl 클릭(하나씩) · Shift+↑↓ · Ctrl+A. 그냥 클릭 · ↑↓ = 선택 해제 + 이전처럼 그 ITEM 으로.
+     적용 대상(target): 고른 줄이 있으면 고른 것, 없고 묶음만 보는 중이면 지금 보이는 그 묶음 전체, 둘 다 아니면 없음 → 아래 막대(.lbar)가 대상과 개수를 보여 줌.
+     적용: 막대의 단추(둘 다) · 단축키 1 / 2 / 3(고른 줄이 있을 때만 — 묶음 전체는 단추로만). 줄의 검토 단추는 늘 그 줄만.
+     지금 목록에 보이는 줄에만 적용: 정렬 · 검색 · 묶음 보기 · 단계가 바뀌면 선택 해제, 줄이 빠지기만 하면(검토해서 사라짐) 남은 것만 유지 */
+  ListView.MULTI = true;
+  ListView.ST = [["pending", "○", "1"], ["check", "⚑", "2"], ["pass", "✓", "3"]];
+  ListView.prototype.indexOfK = function (k) { for (var i = 0, a = this.items; i < a.length; i++) if (a[i] === k) return i; return -1; };
+  ListView.prototype.target = function () {                    // → { ks, mode: "sel" | "fam" } | null
+    if (!ListView.MULTI) return null; var a = this.items, sel = this.sel;
+    if (sel.size) { var ks = []; for (var i = 0; i < a.length; i++) if (sel.has(a[i])) ks.push(a[i]); return ks.length ? { ks: ks, mode: "sel" } : null; }
+    var node = DashStore.UNI ? this.deps.store.data.node : ""; return node && a.length ? { ks: Array.from(a), mode: "fam", fam: node } : null;
+  };
+  ListView.prototype.paintSel = function () { var sel = this.sel; this.pool.forEach(function (r) { var on = sel.has(+r.dataset.k); r.classList.toggle("msel", on); if (on) r.setAttribute("aria-selected", "true"); else if (!r.classList.contains("cur")) r.setAttribute("aria-selected", "false"); }); this.syncBar(); };
+  ListView.prototype.selClear = function () { if (!this.sel.size) return; this.sel.clear(); this.paintSel(); };
+  ListView.prototype.selRange = function (i0, i1, base) {     // 줄 i0..i1(양 끝 포함)을 고름. base = 더할 바탕(Ctrl 훑기 · Ctrl+Shift), 없으면 바꿔치기
+    var a = this.items, lo = Math.max(0, Math.min(i0, i1)), hi = Math.min(a.length - 1, Math.max(i0, i1)), s = new Set(base || []);
+    for (var i = lo; i <= hi; i++) s.add(a[i]); this.sel = s; this.paintSel();
+  };
+  ListView.prototype.syncBar = function () { var b = this.bar; if (!b) return; var t = this.target();
+    if (!t) { if (!b.hidden) { b.hidden = true; b.innerHTML = ""; } return; }
+    var h = t.mode === "sel" ? '<b class="n">' + t.ks.length.toLocaleString() + "개</b><span>선택</span>"
+      : '<span class="pl" style="--fh:' + TreeView.hue(t.fam) + '">' + esc(t.fam) + '</span><span>묶음 전체</span><b class="n">' + t.ks.length.toLocaleString() + "개</b>";
+    h += '<span class="lab">한 번에 검토</span>' + ListView.ST.map(function (x) { return '<button type="button" class="bt ' + x[0] + '" data-apply="' + x[0] + '" title="' + (t.mode === "sel" ? "고른 " : "지금 보이는 이 묶음 ") + t.ks.length.toLocaleString() + "개를 " + StatusStore.LABEL[x[0]] + " 로" + (t.mode === "sel" ? " (단축키 " + x[2] + ")" : "") + '"><i>' + x[1] + "</i>" + StatusStore.LABEL[x[0]] + (t.mode === "sel" ? "<kbd>" + x[2] + "</kbd>" : "") + "</button>"; }).join("");
+    h += '<span class="sp"></span>' + (t.mode === "sel" ? '<button type="button" class="x" data-apply="" title="선택 해제 (Esc)">선택 해제<kbd>Esc</kbd></button>' : '<span class="lab">줄을 고르면 고른 것에만 적용</span>');
+    b.hidden = false; b.innerHTML = h; b.dataset.mode = t.mode;
+  };
+  ListView.prototype.apply = function (s) {                   // 대상 전부를 s 로 — 저장 · 기록 1묶음 · 화면 1번 · 알림(되돌리기 = Z 한 번)
+    var t = this.target(); if (!t || !StatusStore.RANK.hasOwnProperty(s)) return 0;
+    var status = this.deps.status, history = this.deps.history, toast = this.deps.toast, g = history ? history.gid() : 0;
+    var n = t.ks.length, i0 = this.indexOfK(t.ks[0]), ch = status.setPairs(t.ks.map(function (k) { return [k, s]; }), g);   // 동기: 이 안에서 목록 재구성까지 끝남
+    if (toast) toast.show(JudgeShortcut.MSG.many(n, ch, s), 2600);
+    if (t.mode === "fam" && !this.items.length && !this.el.hidden) this.deps.store.set({ node: "" });           // 묶음 전체가 목록에서 빠짐 → 묶음만 보기 해제
+    else if (!this.el.hidden && this.items.length) this.reveal(Math.max(0, Math.min(this.items.length - 1, i0)), true);   // 키보드가 이어지게 그 자리 줄에 포커스
+    return ch;
+  };
+  ListView.prototype.rowAtY = function (clientY) {            // 화면 y → 줄 번호(틈은 아래 줄로, 범위 밖은 끝 줄)
+    var y = clientY - this.inner.getBoundingClientRect().top, n = this.items.length; if (!n) return -1;
+    if (!this.tops) return Math.max(0, Math.min(n - 1, Math.floor(y / ListView.ROW_H)));
+    var T = this.tops, lo = 0, hi = n; while (lo < hi) { var md = (lo + hi) >> 1; if (T[md] + ListView.ROW_H > y) hi = md; else lo = md + 1; }
+    return Math.max(0, Math.min(n - 1, lo));
+  };
+  ListView.prototype.reveal = function (i, focus) {           // B 는 그대로 두고 줄 i 만 보이게(+ 포커스) — 고르기 동작용
+    if (i < 0 || i >= this.items.length) return; var top = this.top(i), H = this.sc.clientHeight;
+    if (top < this.sc.scrollTop) this.sc.scrollTop = top; else if (top + ListView.ROW_H > this.sc.scrollTop + H) this.sc.scrollTop = top + ListView.ROW_H - H;
+    this.update(); var r = this.pool.get(i); if (focus && r) { this.pool.forEach(function (x) { x.tabIndex = -1; }); r.tabIndex = 0; r.focus({ preventScroll: true }); }
+  };
   ListView.prototype.top = function (i) { return this.tops ? this.tops[i] : i * ListView.ROW_H; };
   /* 통합 보기(2026-12-19): 카드 순서(지금 정렬) 그대로 두되 같은 묶음끼리 모음 — 묶음 순서 = 그 묶음에서 가장 앞선 ITEM 순, 묶음 안 = 정렬 순.
      행 위치는 묶음 사이 틈 때문에 고르지 않음 → tops[i](행 i 의 위 · tops[n] = 전체 높이) · fl[i] = 1 묶음 첫 줄 | 2 묶음 끝 줄 */
@@ -2580,6 +2647,11 @@
     var codes = this.V.codes || [], seen = new Uint8Array(NM), a = [];
     for (var i = 0; i < codes.length; i++) { var k = (codes[i] / NP) | 0; if (!seen[k]) { seen[k] = 1; a.push(k); } }
     if (DashStore.UNI) a = this.group(a); else { this.tops = null; this.fl = null; }
+    if (ListView.MULTI && this.sel.size) {                     // 선택은 '줄이 빠지기만 한' 다시 그리기에서만 유지(남은 것만). 정렬 · 검색 · 묶음 보기가 바뀌거나 새 줄이 생기면 해제
+      var sg = [dstate.sort, dstate.q, dstate.node].join("\u0001"), old = new Set(this.items), keep = sg === this.sig0, ns = new Set();
+      for (var q = 0; keep && q < a.length; q++) { if (!old.has(a[q])) keep = false; else if (this.sel.has(a[q])) ns.add(a[q]); }
+      this.sel = keep ? ns : new Set(); }
+    this.sig0 = [dstate.sort, dstate.q, dstate.node].join("\u0001");
     this.items = Int32Array.from(a);
     if (this.q !== document.activeElement && this.q.value !== (dstate.q || "")) this.q.value = dstate.q || "";
     var Q = cardOrder.query();
@@ -2588,7 +2660,7 @@
     this.hint.innerHTML = Q.empty() ? "AND <b>,</b> <b>&amp;</b> · OR <b>@</b> <b>|</b>"
       : "검색: " + esc(Q.describe());
     this.inner.style.height = this.top(a.length) + "px"; this.empty.hidden = a.length > 0;
-    this.clear(); this.update();
+    this.clear(); this.update(); this.syncBar();
   };
   ListView.prototype.refresh = function () { if (this.el.hidden) return; if (this.dirty) { this.render(); return; } this.clear(); this.update(); };   // 판정·점수·diff 다시
   ListView.prototype.clear = function () { this.pool.forEach(function (r) { r.remove(); }); this.pool.clear(); };
@@ -2604,6 +2676,7 @@
     var k = this.items[i], mm = M.metrics[k], st = status.of(k), r = document.createElement("div");
     r.className = "lrow" + (k === this.cur ? " cur" : ""); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(k === this.cur)); r.tabIndex = -1;
     r.dataset.i = i; r.dataset.k = k; r.style.top = this.top(i) + "px";
+    if (this.sel.has(k)) { r.className += " msel"; r.setAttribute("aria-selected", "true"); }
     var nmH = esc(mm.key), fam = this.fl ? Fam.of(k) : "";
     if (fam) { var fb = this.fl[i], on = this.deps.store.data.node === fam; r.className += " lf" + (fb & 1 ? " lf1" : "") + (fb & 2 ? " lfz" : ""); r.style.setProperty("--fh", TreeView.hue(fam));
       nmH = '<button type="button" class="lfp' + (on ? " on" : "") + '" data-fam="' + esc(fam) + '" tabindex="-1" title="' + (on ? "묶음 골라 보기 해제 — 전체 ITEM 으로" : "이 묶음만 보기 — A(카드 · 목록) · B 가 묶음 " + esc(fam) + " 의 ITEM 만") + '">' + esc(fam) + '</button><span class="lfr">' + esc(Fam.rest(k)) + "</span>"; }
@@ -2631,7 +2704,8 @@
   };
   ListView.prototype.go = function (i, focus) { var nav = this.deps.nav;              // i 번째 ITEM 선택 → 보이게 스크롤 · B 를 그 ITEM 첫 카드로 이동
     if (i < 0 || i >= this.items.length) return; var k = this.items[i], V = this.V;
-    this.cur = k; this.pool.forEach(function (r) { var on = +r.dataset.k === k; r.classList.toggle("cur", on); r.setAttribute("aria-selected", String(on)); });
+    var sel0 = this.sel;
+    this.cur = k; this.pool.forEach(function (r) { var on = +r.dataset.k === k; r.classList.toggle("cur", on); r.setAttribute("aria-selected", String(on || sel0.has(+r.dataset.k))); });
     var top = this.top(i), H = this.sc.clientHeight; if (top < this.sc.scrollTop) this.sc.scrollTop = top; else if (top + ListView.ROW_H > this.sc.scrollTop + H) this.sc.scrollTop = top + ListView.ROW_H - H;
     this.update(); var r = this.pool.get(i); if (focus && r) { this.pool.forEach(function (x) { x.tabIndex = -1; }); r.tabIndex = 0; r.focus({ preventScroll: true }); }
     for (var j = 0, c = V.B.codes; j < c.length; j++) if (((c[j] / NP) | 0) === k) { nav.jump(V, true, j); break; }
@@ -2644,11 +2718,42 @@
     this.inner.addEventListener("click", function (e) {
       if (e.target.closest(".badge, .bsplit")) return;        // 판정 선택기는 공통 처리
       var fp = e.target.closest(".lfp"); if (fp) { var st0 = self.deps.store; st0.set({ node: st0.data.node === fp.dataset.fam ? "" : fp.dataset.fam }); return; }   // 묶음 알약 = 그 묶음만 보기(다시 누르면 해제)
-      var r = e.target.closest(".lrow"); if (r) self.go(+r.dataset.i, true);
+      var r = e.target.closest(".lrow"); if (!r) return; var i = +r.dataset.i;
+      if (ListView.MULTI) {
+        if (self.dragged) { self.dragged = false; return; }                        // 훑기 끝의 클릭은 버림
+        if (e.shiftKey) { var a0 = self.indexOfK(self.anchor); if (a0 < 0) a0 = self.indexOfK(self.cur); if (a0 < 0) a0 = i; self.selRange(a0, i, e.ctrlKey || e.metaKey ? self.sel : null); self.reveal(i, true); return; }   // 범위(기준 줄 ~ 이 줄)
+        if (e.ctrlKey || e.metaKey) { var k = self.items[i], s2 = new Set(self.sel); if (s2.has(k)) s2.delete(k); else s2.add(k); self.sel = s2; self.anchor = k; self.paintSel(); self.reveal(i, true); return; }   // 하나씩 더하기 / 빼기
+        self.anchor = self.items[i]; self.selClear();
+      }
+      self.go(i, true);
     });
+    if (ListView.MULTI) {
+      this.bar.addEventListener("click", function (e) { var b = e.target.closest("[data-apply]"); if (!b) return; if (b.dataset.apply) self.apply(b.dataset.apply); else self.selClear(); });
+      /* 누른 채 훑기: 세로로 4px 넘게 움직이면 시작(그 전에는 보통 클릭). 훑는 동안 B 는 움직이지 않음 · 위아래 끝에 닿으면 저절로 스크롤 */
+      this.inner.addEventListener("mousedown", function (e) {
+        if (e.button !== 0 || e.target.closest(".badge, .bsplit, .lfp, button, select, input, a")) return; var r0 = e.target.closest(".lrow"); if (!r0) return;
+        if (e.shiftKey) e.preventDefault();                                         // Shift 클릭이 글자를 긁지 않게
+        var i0 = +r0.dataset.i, y0 = e.clientY, on = false, base = e.ctrlKey || e.metaKey ? new Set(self.sel) : null, lastY = y0, raf = 0;
+        var pick = function () { var i1 = self.rowAtY(lastY); if (i1 >= 0) self.selRange(i0, i1, base); };
+        var tick = function () { raf = 0; if (!on) return; var R = self.sc.getBoundingClientRect(), d = lastY < R.top + 24 ? -Math.ceil((R.top + 24 - lastY) / 3) - 4 : lastY > R.bottom - 24 ? Math.ceil((lastY - R.bottom + 24) / 3) + 4 : 0;
+          if (d) { var st = self.sc.scrollTop; self.sc.scrollTop = st + d; if (self.sc.scrollTop !== st) { self.update(); pick(); } raf = requestAnimationFrame(tick); } };
+        var move = function (ev) { lastY = ev.clientY;
+          if (!on) { if (Math.abs(lastY - y0) < 4) return; on = true; self.dragged = true; self.el.classList.add("lsel-drag"); var gs = window.getSelection && window.getSelection(); if (gs && gs.removeAllRanges) gs.removeAllRanges(); self.anchor = self.items[i0]; }
+          ev.preventDefault(); pick(); if (!raf) raf = requestAnimationFrame(tick); };
+        var up = function (ev) { document.removeEventListener("mousemove", move, true); document.removeEventListener("mouseup", up, true); if (raf) cancelAnimationFrame(raf);
+          if (!on) return; on = false; self.el.classList.remove("lsel-drag"); var i1 = self.rowAtY(ev.clientY); self.reveal(i1 < 0 ? i0 : i1, true);
+          setTimeout(function () { self.dragged = false; }, 0); };                    // 줄 밖에서 뗀 경우 클릭이 오지 않으므로 여기서도 풂
+        document.addEventListener("mousemove", move, true); document.addEventListener("mouseup", up, true);
+      });
+    }
     this.inner.addEventListener("keydown", function (e) {
       var r = e.target.closest && e.target.closest(".lrow"); if (!r || e.target !== r) return; var i = +r.dataset.i;
       var d = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
+      if (ListView.MULTI) {
+        if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") { e.preventDefault(); self.anchor = self.items[i]; self.selRange(0, self.items.length - 1, null); return; }   // 지금 목록 전부
+        if (d && e.shiftKey) { e.preventDefault(); var j = Math.max(0, Math.min(self.items.length - 1, i + d)), a1 = self.indexOfK(self.anchor); if (a1 < 0) { a1 = i; self.anchor = self.items[i]; } self.selRange(a1, j, null); self.reveal(j, true); return; }   // 범위 넓히기 / 줄이기
+        if (d || e.key === "Home" || e.key === "End") { self.selClear(); self.anchor = -1; }
+      }
       if (d) { e.preventDefault(); self.go(Math.max(0, Math.min(self.items.length - 1, i + d)), true); }
       else if (e.key === "Home" || e.key === "End") { e.preventDefault(); self.go(e.key === "Home" ? 0 : self.items.length - 1, true); }
       else if (e.key === "Enter") { e.preventDefault(); self.go(i, true); }
@@ -2695,7 +2800,8 @@
     toolbar.renderAll();                                       // 도구 상자 "선택 해제" 활성
   };
   // 판정 변경 = 분석(PASS 빠짐) · Check + · Pass + 목록이 바뀜 → 모든 마운트 뷰 재구성(스크롤 유지). 트리 · 경로 표시는 DashView.rebuild 가 함
-  Refresher.prototype.onStatus = function () { var views = this.deps.views;
+  Refresher.prototype.onStatus = function (e) { var views = this.deps.views;
+    if (e && e.more) return;                                   // 여러 개를 한 번에 바꾸는 중 — 마지막 알림에서 1번만
     this.stats.forEach(function (f) { f(); });                 // 요약 통계 · Check + · Pass + 개수
     views.rebuildShown(true);
   };
@@ -2782,6 +2888,7 @@
       { name: "picker", when: function () { return picker.isOpen(); }, run: function () { picker.close(); } },
       { name: "group", when: function () { return !!toolbar.openGrp; }, run: function () { toolbar.setOpen(null); } },
       { name: "drawing", when: function () { return brush.active(); }, run: function () { brush.cancel(); } },   // 그리던 박스만 취소(선택 · 모드 유지)
+      { name: "list-selection", when: function () { var V = views.shown(); return !!(V && V.L && !V.L.el.hidden && V.L.sel.size); }, run: function () { views.shown().L.selClear(); } },   // 목록의 여러 개 선택 해제(2026-12-19)
       { name: "hl-selection", when: function () { return toolbar.isHighlight() && selection.count() > 0; }, run: function () { selection.clear(); } },   // 강조 모드: 선택만 해제(모드 유지)
       { name: "reset", when: function () { return true; }, run: function () { brush.cancel(); if (selection.count()) selection.clear(); if (toolbar.mode !== "none") toolbar.setMode("none"); } }
     ]);
@@ -2880,7 +2987,7 @@
       statusOf: function (k) { return status.of(k); },
       judge: function (k, s) { if (!(k >= 0 && k < NM) || !StatusStore.RANK.hasOwnProperty(s)) return false;
         var ch = status.set(k, s); if (ch) toast.show(JudgeShortcut.MSG.stay(M.metrics[k].key, s)); return ch; },
-      undo: function () { pace.mark(); var r = history.undo(); if (r) toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to)); return r; },
+      undo: function () { pace.mark(); var r = history.undo(); if (r) toast.show(JudgeShortcut.MSG.undo(M.metrics[r.k].key, r.to, r.n)); return r; },
       keyAction: function (e) {                                   // 대시보드와 같은 키 표 · 조건 → "pending" | "check" | "pass" | "undo" | null
         if (e.repeat) return null; if (JudgeShortcut.isUndo(e)) return "undo";
         if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return null; return JudgeShortcut.KEYS[e.code] || null; },
@@ -2913,6 +3020,7 @@
     thumbSch.deps.thumbs = thumbs;
     views.deps.nav = nav;
     views.deps.sidebar = sidebar;
+    views.deps.history = history; views.deps.toast = toast;    // 목록의 여러 개 적용(ListView.apply)
     views.deps.tabBar = tabBar;
     views.deps.toolbar = toolbar;
     tabBar.deps.toolbar = toolbar;
