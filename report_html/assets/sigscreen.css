@@ -1191,3 +1191,6 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 
 /* 2026-12-18 Excel 추출 고르기 창: 저장 위치 고르기 줄 */
 .sg-xl .sg-xl-row.sg-xl-ask .ct { font-size: 11.5px; }
+
+/* 2026-12-18 A 머리(두 줄)가 목록 보기에서 눌려 둘째 줄이 목록 머리와 겹치던 것 — 머리는 줄어들지 않게 */
+.pane-head.ah2 { flex-shrink: 0; }

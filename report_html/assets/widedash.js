@@ -37,7 +37,10 @@
   DashStore.ONE_OF = { sort: ["pm", "mp", "drank", "status"], tab: ["grids", "sc1", "sc2", "ec3"].concat(SIG ? ["sig"] : []), scale: ["clamp", "quantile", "z"], mode: ["raw", "tile"],
     amode: ["full", "brief"], fsub: ["cards", "list"], bsub: ["tree", "cards"], tsort: ["score", "name"] };   // 허용값 밖 → 기본값
   DashStore.TYPES = { dmap: "boolean", dplot: "boolean", tchk: "boolean", tfold: "boolean", tclu: "boolean", node: "string", tq: "string" };   // 타입이 다르면 기본값
-  DashStore.prototype.load = function () { try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key) || "{}")); } catch (e) { } this.validate(); };
+  /* 2026-12-18 하위 보기는 늘 기본에서 시작: 전체 = 카드 · 묶음 = 트리 — 리포트를 열 때와 전체 ↔ 묶음을 누를 때(AViewBar.setMode). 보는 동안 고른 것은 다음 전환까지 유지.
+     DashStore.SUB0 = null 이면 이전(고른 하위 보기를 기억) */
+  DashStore.SUB0 = { fsub: "cards", bsub: "tree" };
+  DashStore.prototype.load = function () { try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key) || "{}")); } catch (e) { } if (DashStore.SUB0) Object.assign(this.data, DashStore.SUB0); this.validate(); };
   DashStore.prototype.validate = function () {
     var d = this.data, def = DashStore.defaults();
     Object.keys(DashStore.ONE_OF).forEach(function (k) { if (DashStore.ONE_OF[k].indexOf(d[k]) < 0) d[k] = def[k]; });
@@ -2508,7 +2511,8 @@
     return dstate.amode === "brief" ? (dstate.bsub === "tree" && !this.flat() ? "tree" : "cards") : (dstate.fsub === "list" ? "list" : "cards");
   };
   AViewBar.prototype.setMode = function (m) { var store = this.deps.store;                // 전수 ↔ 간략: 노드 필터·정렬이 바뀌므로 목록 다시
-    store.set({ amode: m });
+    var p = { amode: m }; if (DashStore.SUB0) Object.assign(p, DashStore.SUB0);   // 전환할 때마다 기본 하위 보기(2026-12-18)
+    store.set(p);
   };
   AViewBar.prototype.setSub = function (s) { var store = this.deps.store;                 // 하위 보기: 목록(필터·정렬)은 그대로, 본문만 바꿈
     var p = {}; p[this.subKey()] = s; store.set(p);
