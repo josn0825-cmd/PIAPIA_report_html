@@ -767,3 +767,26 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 .pctl button.af, .pctl button.af[aria-pressed="true"] { display: inline-flex; align-items: center; gap: 7px; padding: 0 5px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg); font-weight: 600; }
 .pctl button.af::after { content: ""; flex: none; width: 24px; height: 12px; border-radius: 999px; background: radial-gradient(circle at 6px 6px, #fff 4px, transparent 4.6px), color-mix(in srgb, var(--fg) 28%, transparent); transition: background .12s; }
 .pctl button.af[aria-pressed="true"]::after { background: radial-gradient(circle at 18px 6px, #fff 4px, transparent 4.6px), var(--accent); }
+
+/* 2026-12-19 A 패널 보기 통합 — [카드 | 목록] 만 · 목록 = 묶음끼리 모은 칩 목록(SenPIA 제안 목록과 같은 모양 · 같은 색 규칙) */
+.aview.uni > .amode:not(.asub) { display: none; }
+.lrow.lhead small { margin-left: 6px; font-size: 10.5px; font-weight: 400; }
+.linner .lrow.lf::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: hsl(var(--fh, 30) 55% 52%); }
+.linner .lrow.lf1::before { top: 4px; border-radius: 2px 2px 0 0; }
+.linner .lrow.lfz::before { bottom: 4px; border-radius: 0 0 2px 2px; }
+.linner .lrow.lf1.lfz::before { border-radius: 2px; }
+.linner .lrow.lf.cur { box-shadow: none; }
+.lrow .lnm.lchip { display: flex; align-items: center; font-weight: 400; }
+.lrow .lfp { flex: none; margin: 0; padding: 0 7px; border: 0; border-radius: 6px 0 0 6px; font: inherit; line-height: 1.7; white-space: nowrap; cursor: pointer;
+  color: color-mix(in srgb, hsl(var(--fh, 30) 55% 38%) 75%, var(--fg)); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 14%, transparent); }
+.lrow .lfp:hover { background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 30%, transparent); }
+.lrow .lfp.on { font-weight: 700; background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 36%, transparent); }
+.lrow .lfp:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lrow .lfr { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; border-radius: 0 6px 6px 0; line-height: 1.7; white-space: nowrap; font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 26%, transparent); }
+:root[data-theme="dark"] .lrow .lfp { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); }
+.famx { margin-left: 8px; padding: 1px 8px; border: 1px solid color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 40%, transparent); border-radius: 999px; font: inherit; font-size: 11.5px; cursor: pointer;
+  color: var(--fg); background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 16%, transparent); }
+.famx[hidden] { display: none; }
+.famx:hover { background: color-mix(in srgb, hsl(var(--fh, 30) 60% 55%) 30%, transparent); }
+.lrow.lhead > span { white-space: nowrap; overflow: hidden; text-overflow: clip; }
