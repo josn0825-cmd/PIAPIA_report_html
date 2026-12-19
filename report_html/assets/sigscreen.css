@@ -1243,3 +1243,13 @@ body:has(#sec-sig:not([hidden])) .sg-toast { bottom: 76px; }
 #sg-sum .sg-swv small, #sg-sum .sg-swv.loc { color: var(--brand, var(--accent)); }
 [data-theme="dark"] #sg-sum .sg-swv small, [data-theme="dark"] #sg-sum .sg-swv.loc { color: color-mix(in srgb, var(--brand, var(--accent)) 55%, #fff); }
 .sg-rst.nx.hot .num, .sg-sumbar .sg-rst.nx .num { color: var(--brand, var(--accent)); }
+/* 같은 날짜 블록(이어서) — 통일:
+   · 강도 칸 안 글자(E · F)가 자리에 따라 검정으로 나오던 것(반응 그림 머리 · 카드의 지표 줄) → 어디서나 칸의 글자색(진한 칸 = 흰색)
+   · SenPIA 표식(칩 아이콘) 테두리 = 대표색 · 다음 단계 카드의 세로줄 = 대표색 */
+.sg-cells i > b, .sg-cb > b, .sg-xyd .hd .sg-cb > b, .sg-page .sg-xyc .hd .sg-cb > b, .wcard .sgv .sg-cells i > b, .wcard .sgv .sg-cb > b { color: inherit; }
+.rk-navbtn .sgchip, .sg-page > .ph h2 .sgchip { color: var(--brand, var(--c1)); }
+.sg-nextcard { border-left-color: var(--brand, var(--accent)); }
+/* 다크 테마: 채운 검토 단추(제안 근거 칸 · 자세히 보기) 위 글자도 같은 기준 */
+[data-theme="dark"] .sg-page .sg-judge .badge.check[aria-pressed="true"], [data-theme="dark"] .sg-page .sg-judge .badge.pass[aria-pressed="true"],
+[data-theme="dark"] .sg-dt .st.check.on, [data-theme="dark"] .sg-dt .st.pass.on { color: #1f1e1d; }
+[data-theme="dark"] .sg-dt .st.check.on kbd, [data-theme="dark"] .sg-dt .st.pass.on kbd, [data-theme="dark"] .sg-page .sg-judge .badge.check[aria-pressed="true"] kbd, [data-theme="dark"] .sg-page .sg-judge .badge.pass[aria-pressed="true"] kbd { background: rgba(0, 0, 0, .16); color: #1f1e1d; }

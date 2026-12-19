@@ -1,11 +1,11 @@
 {
  "format": 1,
- "app": "2026.12.19+3db6dc9e",
+ "app": "2026.12.19+45ebac04",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
   "head.html": "34b09c2851d60114b899895b16444b083b03eee12e2ff4d39dc389e99d9b47ac",
-  "app.css": "8fe5e5c809aea78842db0ab189a666be752b20a6c559b96084b8649ccce293c5",
+  "app.css": "d07eff158ecf6ad6aa422592e44f7983b9dac6f638a6425a94a9568a5bdef858",
   "body.html": "e88237f36f442d5ba1ed11becefea2b722ecf9b89e0751e9435834bcc4ab82e3",
   "shell.js": "36a7bc28108bf04f3de6a92851bc3a701c299b99a038f138b55bd46ff69758fc",
   "widedash.js": "7f236138d7db777b9e219d8bbe36e4d6289b361922f80156c969858e1d833b53",
@@ -13,7 +13,7 @@
   "dynpages.css": "f6c31353ae895e3becceb45e96eb714941112cb3df5a61f0c108c18b1ce34a12",
   "dynpages.js": "6b8b1038176d9e2173997d3c02966560c341f36492aaad4ebb13f8f02f520c84",
   "sigscreen.html": "cb6e38d15685750be853a8035ec5a2e67c11a9f818854504c3659a8a0451ff89",
-  "sigscreen.css": "94292cc5f11a0dd3677746582a73edc04dd571fc7b7cc71134c61cc042697206",
+  "sigscreen.css": "94da29a0e39122666fa8cedf3d0e0c08f95c99263d8819c94ca5e88648d32c47",
   "sigscreen.js": "3128c7e19c68ac2d44f4440f57a55e0655261d901098fbcc2e3c0cbd42aac155"
  },
  "slots": [
