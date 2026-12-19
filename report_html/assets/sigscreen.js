@@ -879,7 +879,7 @@
     var g = cv.getContext("2d"), tx = CW / 2 - ci.cx * cw, ty = CH / 2 - ci.cy * ch; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, CW, CH); g.translate(tx, ty); cv._tf = { tx: tx, ty: ty, cw: cw, ch: ch };
     g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2, 0, 6.2832); g.lineWidth = 1.5; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1;
     var ref = SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null, done = !!vals && L.ready && !!L.best, B = L.ready && L.best ? L.best : null;   // ★ · 제안 창은 EEE · FFF 입력 전에도 늘 표시(2026-12-16)
-    var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
+    var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--brand") || css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
     for (var c = 0; c < L.N; c++) { if (!L.has[c]) continue; var t = L.tile[c], x = (c % L.W) * cw, y = ((c / L.W) | 0) * ch;
       g.fillStyle = cSlot; g.globalAlpha = 1; if (L.xy && B && L.xyBad && L.xyBad[t]) { g.fillStyle = css("--muted") || "#999"; g.globalAlpha = .28; }   // 안전 범위 밖 타일
       if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
