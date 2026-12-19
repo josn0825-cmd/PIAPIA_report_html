@@ -816,3 +816,22 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 :root[data-theme="dark"] .lbar .pl { color: color-mix(in srgb, hsl(var(--fh, 30) 60% 72%) 80%, var(--fg)); }
 /* 2026-12-19 목록 줄의 검토 선택기: 펼치면 옆 칸 위에 놓이게 — 옆 칸(유의차 · 이탈) 글자가 겹쳐 보이고 CHECK · PASS 가 눌리지 않던 것 */
 .lrow .bsplit { position: relative; z-index: 4; background: var(--card); }
+
+/* 2026-12-19 영역이 좁을 때 겹침 · 잘림 정리(분할선 끌기 · 사이드바 펼침 · 좁은 창). 이 블록을 지우면 이전 그대로
+   A. 카드 머리(.wcard .nm): 검토 버튼 · 순위 · 표식은 줄지 않고, ITEM 이름이 남는 폭에서 말줄임. 더 좁으면 '이상치 숨김' 표식 = 점, 그보다 좁으면 검토 버튼 = 아이콘만 */
+.wcard .nm .badge, .wcard .nm .rank, .wcard .nm .ftag, .wcard .nm .xtag { flex: none; }
+.wcard .nm .ik { flex: 0 1 auto; min-width: 2ch; }
+@container (max-width: 330px) { .wcard .nm .ftag { width: 8px; height: 8px; padding: 0; border-radius: 50%; overflow: hidden; font-size: 0; line-height: 0; background: var(--muted); } }
+@container (max-width: 270px) { .wcard .nm { gap: 4px; } .wcard .nm button.badge[data-st] .bl { display: none; } .wcard .nm button.badge[data-st] { padding-left: 5px; padding-right: 3px; gap: 0; } }
+/* B. B 머리 도구 줄: 폭이 모자라면 다음 줄로 넘김(오른쪽 끝 스위치가 잘리지 않게) */
+.bh2 > .btools { min-width: 0; max-width: 100%; }
+.bh2 .btools .pctl { flex-wrap: wrap; row-gap: 4px; max-width: 100%; }
+/* C. A 목록(.lview): 폭에 맞춰 덜 급한 칸부터 접음 — ITEM 이름이 늘 보이게. diff 그림 → 이탈 → (번호 · 검토 버튼 줄임) → 유의차 순. 칸이 접힌 상태에서는 펼친 검토 선택기를 줄 오른쪽 끝에 맞춤 */
+.lview { container-type: inline-size; overflow: hidden; }
+@container (max-width: 640px) { .lview .lrow { grid-template-columns: 44px minmax(0, 1fr) 104px 64px 72px; } .lview .lrow > :nth-child(6) { display: none; } }
+@container (max-width: 470px) { .lview .lrow { grid-template-columns: 44px minmax(0, 1fr) 104px 64px; } .lview .lrow > .lmn { display: none; }
+  .lview .linner .lrow .bsplit { position: absolute; right: 8px; top: 3px; } }
+@container (max-width: 380px) { .lview .lrow { grid-template-columns: 34px minmax(0, 1fr) 34px 52px; gap: 6px; padding: 0 6px; }
+  .lview .lrow button.badge[data-st] .bl, .lview .lrow button.badge[data-st] .bc { display: none; } .lview .lrow button.badge[data-st] { padding: 0 6px; gap: 0; }
+  .lview .linner .lrow .bsplit { right: 6px; } .lview .lrow.lhead > :nth-child(3) { visibility: hidden; } }
+@container (max-width: 300px) { .lview .lrow { grid-template-columns: 34px minmax(0, 1fr) 34px; } .lview .lrow > .lsc { display: none; } .lview .bsplit.open { width: 216px; } .lview .bsplit .half .kk { display: none; } }

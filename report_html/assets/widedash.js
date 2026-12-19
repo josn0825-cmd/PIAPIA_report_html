@@ -44,6 +44,7 @@
      amode 는 늘 "full" · dstate.node = 고른 묶음(이름 앞 토큰, 트리 경로 아님) = A(카드 · 목록) · B 필터. 리포트를 열 때는 고른 묶음 없이 시작.
      트리(TreeView) · 묶음 전용 도구는 그대로 두되 화면에 나오지 않음. DashStore.UNI = false 면 이전([전체 | 묶음]) */
   DashStore.UNI = true;
+  DashStore.FAM_FIT = true;   // 시트를 옮겼을 때 고른 묶음에 그 시트 ITEM 이 없으면 묶음 선택을 풂(2026-12-19)
   DashStore.prototype.load = function () { try { Object.assign(this.data, JSON.parse(localStorage.getItem(this.key) || "{}")); } catch (e) { } if (DashStore.SUB0) Object.assign(this.data, DashStore.SUB0); if (DashStore.UNI) { this.data.amode = "full"; this.data.node = ""; } this.validate(); };
   DashStore.prototype.validate = function () {
     var d = this.data, def = DashStore.defaults();
@@ -2901,11 +2902,13 @@
     var thumbSch = new DrawScheduler(function (cv) { thumbs.draw(cv); }, { after: scheduler }, TreeThumbs.POLICY);   // 카드(대표 카드 포함) 먼저
     var thumbs = new TreeThumbs({ brief: brief, cache: thumbCache, scheduler: thumbSch });
     var refresher = new Refresher(bus, { brief: brief, order: cardOrder, pace: pace, painter: painter, sidebar: sidebar, store: store, tabBar: tabBar, toolbar: toolbar, views: views });
+    /* 2026-12-19 시트를 옮겼을 때(분석 ↔ Check + ↔ Pass +) 고른 묶음에 그 시트의 ITEM 이 하나도 없으면 묶음 선택을 풂 — 칩만 남은 빈 화면 방지. DashStore.FAM_FIT = false 면 이전 */
+    function famFit(V) { var f = dstate.node; if (!DashStore.FAM_FIT || !DashStore.UNI || !f || !V) return; var m = Fam.mask(f); if (m) for (var k = 0; k < NM; k++) if (m[k] && (!V.filter || V.filter(k))) return; store.set({ node: "" }); }
     function mount(page) {
       if (page && views.get(page)) views.cur = views.get(page);
       var list = page ? [views.get(page)] : views.all();
       theme.sync();
-      data.loadFrame().then(function () { list.forEach(function (V) { if (V) { V.mount(); views.reveal(V); V.A.layout(); V.B.layout(); } }); });
+      data.loadFrame().then(function () { list.forEach(function (V) { if (V) { V.mount(); views.reveal(V); V.A.layout(); V.B.layout(); } }); if (page) famFit(views.get(page)); });
     }
     function rowsOf(k, v) {                                      // ITEM 하나의 행 값(선별 화면 Map · 반응 곡선용)
       var F = data.F, y = new Float64Array(v.length); for (var r = 0; r < v.length; r++) y[r] = v[r] === NULL16 ? NaN : deq(v[r], k);
