@@ -782,3 +782,13 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - **SenPIA 제안 시트 아이콘 (2026-12-19)** — 사이드바에서 반짝이 아이콘 + 이름 옆 칩 아이콘 둘이던 것을 칩 아이콘 하나로(접은 사이드바에서도 칩). 색은 다른 시트 아이콘과 같은 규칙(평소 = 글자색, 지금 보는 시트 = 대표색). sigscreen.css 끝의 블록을 지우면 이전 그대로.
 - **맨 위 SenPIA 로고 (2026-12-19)** — 채운 네모 로고를 SenPIA 제안 시트의 칩 아이콘과 같은 그림으로(테두리 · 다리 = 대표색, 가운데 R · G · B 세 줄). body.html 의 로고 svg 에 다리 한 줄(`.leg`)만 더했고 모양은 app.css 끝의 블록이 바꿈 — 그 블록을 지우면 이전 로고 그대로.
 - **칩 아이콘 가운데 무늬 (2026-12-19)** — R · G · B 세로줄 → 2 × 2 칸(윗줄 R G · 아랫줄 G B, 로고 · 사이드바 · 시트 제목 옆 모두). svg 는 그대로 두고 app.css 끝의 블록이 세 path 의 모양(`d`)만 바꿈 — 블록을 지우면 세로줄 그대로.
+- **시트 "매뉴얼" (2026-12-19)** — 처음 보는 사람을 위한 순서 안내. 사이드바 맨 아래(상세 데이터 아래), sig.js 가 있을 때만 생김.
+  - 내용: 화면 구성 → 요약 → SenPIA 제안 → 자세히 보기 → USER 분석 → 목록(여러 개 한 번에 검토) → Check + · Pass + → Excel 추출 → 단축키. 장마다 예시 화면 + 번호 + 번호별 설명.
+    설명 줄에 마우스를 올리면 그림의 같은 번호와 그 영역이 강조되고, 그림을 누르면 원래 크기로 보임(Esc = 닫기). `이 시트 열기` = 그 시트로 이동. 단축키 표는 대시보드의 단축키 도움말을 그대로 옮겨 옴.
+  - 파일: `assets/manual.js`(화면 + 글) · `assets/manual.css` · `assets/manualdata.js`(예시 그림 WebP 7장 + 번호 위치, 약 0.9MB — 리포트 html 이 그만큼 커짐).
+    `AssetBundle.NAMES` 에 세 이름을 더했고, `HtmlComposer.parts` 가 sig 가 있을 때 sigscreen 의 css · js 뒤에 이어 붙임(조각 구조는 그대로).
+  - 글 고치기 = `manual.js` 의 `CHAPTERS` 만. `{E}` · `{F}` 는 두 조건의 화면 이름으로 바뀜(`RK.terms` — sigscreen.js 가 `TERM_E` · `TERM_F` 를 내보냄).
+    이름을 바꾼 리포트에서는 그림 속 글자(EEE · FFF)가 무엇인지 안내 한 줄이 저절로 붙음.
+  - 예시 그림은 샘플 데이터 화면(밝은 테마)을 찍은 것. 화면이 바뀌어 다시 찍을 때만 `python tools/make_manual.py <리포트.html>` → `python tools/update_assets.py`. 받아 쓰는 쪽은 돌릴 필요 없음.
+  - 덧붙이기만 함: 시트 버튼 하나 · section 하나를 스크립트가 만들고, 여는 것은 셸 계약 `RKS.showPage`. 다른 시트 · 저장 값 · 단축키는 그대로.
+  - 끄기: `HtmlComposer.MANUAL = False`(document.py — html 에 아예 안 넣음) 또는 `manual.js` 의 `ON = false`.

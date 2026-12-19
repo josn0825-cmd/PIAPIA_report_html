@@ -43,6 +43,7 @@ class HtmlComposer:
     """조각을 정해진 순서로 이어 붙임(= 추출 절단의 역)."""
     START = "<script>RK.start();</script>"
     END = "\n</body>\n</html>\n"
+    MANUAL = True                      # False 면 시트 "매뉴얼"을 넣지 않음(sig 가 있어도 이전과 같은 html)
 
     def __init__(self, assets, loader: LoaderStrategy, filler: SlotFiller, decorators: Sequence[DocumentDecorator] = (),
                  pages_renderer=None, sig_renderer=None):
@@ -66,6 +67,9 @@ class HtmlComposer:
             sig_css = a.get("sigscreen.css")
             sig_head = LoaderStrategy.tags([sig.script_src] + [x for x in (getattr(sig, "must_src", None), getattr(sig, "summary_src", None)) if x]) + "\n"   # sig.js 동기 읽기(manifest 처럼, 대시보드보다 먼저)
             sig_js = a.get("sigscreen.js")
+            if self.MANUAL:                                     # 시트 "매뉴얼"(2026-12-19): 그림 · 번호 위치 → 화면 코드 순서. 조각 구조(필드)는 그대로
+                sig_css += a.get("manual.css")
+                sig_js += "\n" + a.get("manualdata.js") + a.get("manual.js")
         p = DocumentParts(head=self.filler.fill(a.get("head.html"), values), css=a.get("app.css"),
                           body=body, loader_head=self.loader.head(plan),
                           shell=a.get("shell.js"), dash=a.get("widedash.js"), tables=a.get("tables.js"),

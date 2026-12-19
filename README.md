@@ -11,6 +11,7 @@ tools/
   check_wiring.py   사내 배선 무손상 검사(기준 = 브랜치 baseline/sanae-2026.12.07)
   sig_screen.py     data 폴더 → data/sig.js (numpy 필요) — 껍데기, 본체 = report_html/sigtool.py (python -m report_html.sigtool 도 같음)
   update_assets.py  assets/* 수정 뒤 ASSETS.json 다시 계산
+  make_manual.py    시트 "매뉴얼"의 예시 그림 · 번호 위치 다시 찍기(개발용 — 화면이 바뀌었을 때만, playwright · Pillow 필요)
 ```
 
 ## 사내에서 받기
