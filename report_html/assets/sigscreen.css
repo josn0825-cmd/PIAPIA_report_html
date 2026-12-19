@@ -1226,3 +1226,20 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 body:has(#sec-sig:not([hidden])) .sg-toast { bottom: 76px; }
 /* F. 카드 안 작은 반응 그림: 카드가 아주 좁으면 표식의 글자(E · F)와 배수 숫자만 남김 */
 @container (max-width: 300px) { .wcard .sg-xyd.mini .hd > b, .wcard .sg-xyd.mini .hd .sg-cb .sg-xs { display: none; } .wcard .sg-xyd.mini .hd { gap: 3px; } }
+
+/* 2026-12-19 유의차 강도 색 — 주황 → 빨강 대신 와인 한 가지 색의 진하기(옅음 → 진함). 화면이 붉게 뜨지 않게 채도를 낮춤.
+   가장 옅은 단계(경계)는 바탕에 묻히지 않게 조금 진하게. 대표색(--brand)을 쓰는 곳: 고른 줄 · 단계 번호 · 다음 단계 단추 · 주요 단추.
+   이 블록과 app.css 의 같은 날짜 블록을 지우면 이전 그대로 */
+:root { --sg-v2: #b07683; --sg-v3: #a3465d; --sg-v4: #741c38; }
+[data-theme="dark"] { --sg-v2: #a86572; --sg-v3: #c4667d; --sg-v4: #eda2b4; }
+.sg-cells i.c2, .sg-cb.c2 { background: color-mix(in srgb, var(--sg-v2) 62%, transparent); }
+[data-theme="dark"] .sg-cells i.c4, [data-theme="dark"] .sg-cb.c4 { color: #1f1e1d; }
+.sg-page .sg-row[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--brand, var(--accent)); }
+.sg-rst.on .num, .sg-nextcard .num { background: var(--brand, var(--accent)); border-color: var(--brand, var(--accent)); color: #fff; }
+.sg-rst.nx.hot, .sg-rst.nx.hot:hover, .sg-sumbar .sg-rst.nx, .sg-sumbar .sg-rst.nx:hover { background: var(--brand, var(--accent)); border-color: var(--brand, var(--accent)); color: #fff; }
+.sg-xl .sg-xl-btn.pri, .sg-nextcard .go, .sg-page .sg-endcard .go { background: var(--brand, var(--accent)); border-color: var(--brand, var(--accent)); color: #fff; }
+/* 같은 날짜 블록(이어서): 요약의 Sweet Tile 제안 위치 — Map 의 제안 칸과 문장 속 칩을 대표색으로 맞춤 · 다음 단계 단추 안 번호 글자색 */
+#sg-sum .sg-swv { border-color: color-mix(in srgb, var(--brand, var(--accent)) 45%, transparent); background: color-mix(in srgb, var(--brand, var(--accent)) 9%, var(--card, transparent)); }
+#sg-sum .sg-swv small, #sg-sum .sg-swv.loc { color: var(--brand, var(--accent)); }
+[data-theme="dark"] #sg-sum .sg-swv small, [data-theme="dark"] #sg-sum .sg-swv.loc { color: color-mix(in srgb, var(--brand, var(--accent)) 55%, #fff); }
+.sg-rst.nx.hot .num, .sg-sumbar .sg-rst.nx .num { color: var(--brand, var(--accent)); }
