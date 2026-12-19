@@ -864,3 +864,9 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 /* 같은 날짜 블록(이어서) — 다크 테마: 밝은 색으로 채운 칸(CHECK · PASS 단추, 순위 · DIFF 표지) 위의 흰 글자가 잘 안 보이던 것 → 어두운 글자 */
 [data-theme="dark"] .badge.check, [data-theme="dark"] .badge.pass, [data-theme="dark"] .bsplit .half.check, [data-theme="dark"] .bsplit .half.cur.check,
 [data-theme="dark"] .bsplit .half.pass, [data-theme="dark"] .bsplit .half.cur.pass, [data-theme="dark"] .dtag, [data-theme="dark"] .wcard .nm .rank { color: #1f1e1d; }
+
+/* 2026-12-19 맨 위 SenPIA 로고 = SenPIA 제안 시트의 칩 아이콘과 같은 그림(테두리 · 변마다 다리 3개 = 대표색, 가운데 R · G · B 세 줄).
+   body.html 에는 다리(.leg) 한 줄만 더했고 나머지는 여기서 모양을 바꿈. 이 블록을 지우면 이전 로고(채운 네모) 그대로 — .leg 는 선 색이 없어 안 보임 */
+.rk-brand-ic rect { x: 5px; y: 5px; width: 10px; height: 10px; rx: 2px; fill: none; stroke: var(--brand); stroke-width: 1.6; }
+.rk-brand-ic .leg { fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; }
+.rk-brand-ic .r { fill: #e53935; } .rk-brand-ic .g { fill: #43a047; } .rk-brand-ic .b { fill: #1e88e5; }
