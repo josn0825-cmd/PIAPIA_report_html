@@ -739,6 +739,9 @@
   /* 센터 예외(2026-12-16): 원판 중심 원(지름 = 원판 지름 × SW_CTR_D) 안의 튀는 슬롯은 제안 ITEM 의 SW_CTR_Q 이상(최소 2개)이 함께 튈 때만 위험.
      센터는 보통 안정 — 특이 사유로 한두 ITEM 이 센터에서 튀어도 ★ 이 엉뚱하게 밀리지 않게. ITEM 은 빼지 않음(그 ITEM 의 엣지 타점은 그대로 위험) */
   var SW_CTR_D = .2, SW_CTR_Q = .25;
+  /* 제안 창 위치(2026-12-19): true = ★ 을 중심으로 타일 크기(가로 · 세로 슬롯 수)만큼 — ★ 은 타일 사이 소수 위치라 창도 타일 경계와 어긋날 수 있음(슬롯 칸에 맞춤).
+     false = 이전처럼 ★ 이 든 타일 칸 그대로 */
+  var SW_WIN_CTR = true;
   function swCtr(L, c) { var ci = L.circ || (L.circ = swCirc(L)), dx = (c % L.W + .5 - ci.cx) / ci.ax, dy = (((c / L.W) | 0) + .5 - ci.cy) / ci.ay; return Math.sqrt(dx * dx + dy * dy) <= SW_CTR_D * ci.ru; }
   function swHotMin(L) { return Math.max(2, Math.ceil(SW_CTR_Q * Math.max(1, L.tot || 0))); }
   RK.sweetState = function () { return { L: SWT, score: swScore, ctr: function (c) { return swCtr(SWT, c); }, CTR: CTR }; };   // 점검용(콘솔 · 자동 시험) — 화면 동작과 무관
@@ -880,10 +883,11 @@
     var g = cv.getContext("2d"), tx = CW / 2 - ci.cx * cw, ty = CH / 2 - ci.cy * ch; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, CW, CH); g.translate(tx, ty); cv._tf = { tx: tx, ty: ty, cw: cw, ch: ch };
     g.beginPath(); g.arc(ci.cx * cw, ci.cy * ch, Dd / 2, 0, 6.2832); g.lineWidth = 1.5; g.strokeStyle = css("--muted") || "#999"; g.globalAlpha = .8; g.stroke(); g.globalAlpha = 1;
     var ref = SWT.T[SWQ.ref], vals = ref ? swVals(ref) : null, done = !!vals && L.ready && !!L.best, B = L.ready && L.best ? L.best : null;   // ★ · 제안 창은 EEE · FFF 입력 전에도 늘 표시(2026-12-16)
+    var BW = B && B.x0 != null ? (SW_WIN_CTR ? { x0: Math.round(B.x - L.px / 2), y0: Math.round(B.y - L.py / 2) } : { x0: B.x0, y0: B.y0 }) : null;   // 제안 창(2026-12-19): ★ 중심 · 타일 크기 · 슬롯 칸에 맞춤
     var cSlot = css("--line") || "#ddd", cRef = css("--sg-gb") || "#5f8fd0", cBest = css("--brand") || css("--accent") || "#d65c2e", fg = css("--fg") || "#222";
     for (var c = 0; c < L.N; c++) { if (!L.has[c]) continue; var t = L.tile[c], x = (c % L.W) * cw, y = ((c / L.W) | 0) * ch;
       g.fillStyle = cSlot; g.globalAlpha = 1; if (L.xy && B && L.xyBad && L.xyBad[t]) { g.fillStyle = css("--muted") || "#999"; g.globalAlpha = .28; }   // 안전 범위 밖 타일
-      if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (B && B.x0 != null && (c % L.W) >= B.x0 && (c % L.W) < B.x0 + L.px && ((c / L.W) | 0) >= B.y0 && ((c / L.W) | 0) < B.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
+      if (ref && t === ref.code) { g.fillStyle = cRef; g.globalAlpha = .45; } if (BW && (c % L.W) >= BW.x0 && (c % L.W) < BW.x0 + L.px && ((c / L.W) | 0) >= BW.y0 && ((c / L.W) | 0) < BW.y0 + L.py) { g.fillStyle = cBest; g.globalAlpha = .7; }   // 제안 위치 = 타일 크기 창
       g.fillRect(x + .5, y + .5, cw - 1, ch - 1); }
     g.globalAlpha = 1;
     if (L.ready && !L.xy) { g.fillStyle = fg; for (c = 0; c < L.N; c++) if (L.has[c] && L.hot[c]) { var rk = !L.xy && swRisky(L, c), hx = (c % L.W + .5) * cw, hy = (((c / L.W) | 0) + .5) * ch, hr = Math.max(1.2, mn * .16); g.beginPath(); g.arc(hx, hy, hr, 0, 6.2832);
@@ -895,7 +899,7 @@
         if (!out && L.tile[nc] === tt) return; if (!out && d[0] + d[1] < 0) return;   // 안쪽 변은 한 번만
         var X = cx * cw, Y = cy * ch; if (d[0] === 1) { g.moveTo(X + cw, Y); g.lineTo(X + cw, Y + ch); } else if (d[0] === -1) { g.moveTo(X, Y); g.lineTo(X, Y + ch); } else if (d[1] === 1) { g.moveTo(X, Y + ch); g.lineTo(X + cw, Y + ch); } else { g.moveTo(X, Y); g.lineTo(X + cw, Y); } }); }
     g.stroke(); g.globalAlpha = 1;
-    if (B && B.x0 != null) { g.strokeStyle = cBest; g.lineWidth = Math.max(2, cs * .2); g.strokeRect(B.x0 * cw + 1, B.y0 * ch + 1, L.px * cw - 2, L.py * ch - 2); }   // 제안 창 테두리
+    if (BW) { g.strokeStyle = cBest; g.lineWidth = Math.max(2, cs * .2); g.strokeRect(BW.x0 * cw + 1, BW.y0 * ch + 1, L.px * cw - 2, L.py * ch - 2); }   // 제안 창 테두리
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 " + Math.max(10, Math.min(20, Math.round(cs * 1.4))) + "px sans-serif";
     var halo = css("--card") || "#fff", rc0 = ref ? (function (t) { return [t[0] * cw, t[1] * ch]; })(swTc(L, ref.bx, ref.by)) : null;   // 기준 = 그 타일 칸의 중심
     if (rc0) { g.lineWidth = 3; g.strokeStyle = halo; g.strokeText("기준", rc0[0], rc0[1]); g.fillStyle = cRef; g.fillText("기준", rc0[0], rc0[1]); }
