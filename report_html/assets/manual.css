@@ -23,14 +23,26 @@
 .mn-body { padding: 14px; }
 
 /* 예시 이미지 + 번호. 그림 폭에 맞춰 번호 위치를 %(= 그림 안 비율)로 둠 */
-.mn-fig { position: relative; display: block; width: 100%; max-width: 1600px; margin: 0 auto; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); cursor: zoom-in; line-height: 0; }
-.mn-fig img { display: block; width: 100%; height: auto; }
+.mn-fig { position: relative; display: block; width: 100%; max-width: 1600px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); cursor: zoom-in; line-height: 0; }
+.mn-view { position: relative; display: block; width: 100%; overflow: hidden; }
+.mn-view img { position: absolute; display: block; max-width: none; height: auto; }
+.mn-fig.short .cap { display: none; }   /* 낮은 그림 = 안내 알약이 번호를 가리므로 뺌(툴팁은 그대로) */
 .mn-fig .cap { position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(27, 27, 26, .72); color: #fff; font-size: 11px; line-height: 1.6; pointer-events: none; }
 .mn-box { position: absolute; border: 2px solid var(--brand, var(--accent)); border-radius: 6px; background: color-mix(in srgb, var(--brand, var(--accent)) 10%, transparent); opacity: 0; transition: opacity .12s; pointer-events: none; }
 .mn-box.on { opacity: 1; }
 .mn-pin { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 2px solid #fff; background: var(--brand, var(--accent)); color: #fff; font: 800 12.5px/1 var(--font-sans); font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); pointer-events: auto; cursor: default; transition: transform .12s; }
 .mn-pin.on { transform: scale(1.3); z-index: 2; }
 
+/* 장면(그림 + 설명) 하나. 기본 = 그림 위 · 설명 아래 두 줄, 좁은 그림(.side) = 그림 왼쪽 · 설명 오른쪽 한 줄 */
+.mn-part + .mn-part { margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--border-strong); }
+.mn-sub { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--fg); }
+.mn-sub::before { content: ""; display: inline-block; width: 4px; height: 13px; margin-right: 8px; border-radius: 2px; background: var(--brand, var(--accent)); vertical-align: -1px; }
+.mn-figw { display: flex; justify-content: center; }
+.mn-part.side { display: grid; grid-template-columns: minmax(0, var(--mn-fw, 50%)) minmax(320px, 1fr); gap: 4px 22px; align-items: start; }   /* --mn-fw = 그림 원래 폭(manual.js 가 넣음) */
+.mn-part.side > .mn-sub { grid-column: 1 / -1; }
+.mn-part.side .mn-figw { justify-content: flex-start; }
+.mn-part.side .mn-steps { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+@media (max-width: 1200px) { .mn-part.side { grid-template-columns: minmax(0, 1fr); } .mn-part.side .mn-steps { margin-top: 12px; } }
 /* 번호별 설명 */
 .mn-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
 .mn-steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: start; padding: 7px 8px; border-radius: 8px; font-size: 13.5px; line-height: 1.6; color: var(--fg); }
@@ -54,5 +66,5 @@
 .mn-zoom { position: fixed; inset: 0; z-index: 9200; display: grid; place-items: center; padding: 24px; background: var(--backdrop); cursor: zoom-out; }
 .mn-zoom[hidden] { display: none; }
 .mn-zoom .in { position: relative; max-width: min(1600px, 100%); max-height: 100%; overflow: auto; border-radius: 10px; background: var(--panel); box-shadow: var(--shadow-lg); line-height: 0; }
-.mn-zoom img { display: block; max-width: none; }
+.mn-zoom .mn-fig { display: block; }
 .mn-zoom .x { position: fixed; top: 14px; right: 18px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(27, 27, 26, .78); color: #fff; font-size: 18px; cursor: pointer; }

@@ -785,10 +785,17 @@ window.SG_SCREEN = { "schema": "sig-1", … };      // JSON 문법(주석 · 끝
 - **시트 "매뉴얼" (2026-12-19)** — 처음 보는 사람을 위한 순서 안내. 사이드바 맨 아래(상세 데이터 아래), sig.js 가 있을 때만 생김.
   - 내용: 화면 구성 → 요약 → SenPIA 제안 → 자세히 보기 → USER 분석 → 목록(여러 개 한 번에 검토) → Check + · Pass + → Excel 추출 → 단축키. 장마다 예시 화면 + 번호 + 번호별 설명.
     설명 줄에 마우스를 올리면 그림의 같은 번호와 그 영역이 강조되고, 그림을 누르면 원래 크기로 보임(Esc = 닫기). `이 시트 열기` = 그 시트로 이동. 단축키 표는 대시보드의 단축키 도움말을 그대로 옮겨 옴.
-  - 파일: `assets/manual.js`(화면 + 글) · `assets/manual.css` · `assets/manualdata.js`(예시 그림 WebP 7장 + 번호 위치, 약 0.9MB — 리포트 html 이 그만큼 커짐).
+  - 파일: `assets/manual.js`(화면 + 글) · `assets/manual.css` · `assets/manualdata.js`(예시 그림 WebP + 번호 위치, 약 1.0MB — 리포트 html 이 그만큼 커짐).
     `AssetBundle.NAMES` 에 세 이름을 더했고, `HtmlComposer.parts` 가 sig 가 있을 때 sigscreen 의 css · js 뒤에 이어 붙임(조각 구조는 그대로).
   - 글 고치기 = `manual.js` 의 `CHAPTERS` 만. `{E}` · `{F}` 는 두 조건의 화면 이름으로 바뀜(`RK.terms` — sigscreen.js 가 `TERM_E` · `TERM_F` 를 내보냄).
     이름을 바꾼 리포트에서는 그림 속 글자(EEE · FFF)가 무엇인지 안내 한 줄이 저절로 붙음.
   - 예시 그림은 샘플 데이터 화면(밝은 테마)을 찍은 것. 화면이 바뀌어 다시 찍을 때만 `python tools/make_manual.py <리포트.html>` → `python tools/update_assets.py`. 받아 쓰는 쪽은 돌릴 필요 없음.
   - 덧붙이기만 함: 시트 버튼 하나 · section 하나를 스크립트가 만들고, 여는 것은 셸 계약 `RKS.showPage`. 다른 시트 · 저장 값 · 단축키는 그대로.
   - 끄기: `HtmlComposer.MANUAL = False`(document.py — html 에 아예 안 넣음) 또는 `manual.js` 의 `ON = false`.
+  - **기능별 설명 보강 (2026-12-19)** — 장 하나를 여러 장면으로 나눔(장 10개 · 장면 19개 · 번호 104개). 요약(숫자 · Sweet Tile / 묶음별 반응 · 민감한 ITEM),
+    SenPIA 제안(목록 읽는 법 / 판정과 반응 그림 / Map 과 검토), USER 분석(전체 화면과 A ↔ B 따라가기 / A 카드 읽는 법),
+    B 패널(Map · 반응 · M - Item · Dist. · 근거 탭과 그림 도구), 목록(칸 / 여러 줄 한 번에 검토).
+    - `CHAPTERS` 구조: 장 = `{ t, toc, lead, go, parts[] }`, 장면 = `{ id, sub, steps[{k, t, d}], tip }`. `id` 는 `manualdata.js` 의 `marks` 이름.
+    - 장면은 그림 한 장의 일부만 보여 줄 수 있음: `marks[id].crop = [x, y, w, h]`(그림 좌표). 여러 장면이 같은 그림을 나눠 써서 그림 수가 덜 늘어남(11장 · 약 1.0MB).
+      폭 900px 미만인 장면은 그림 왼쪽 · 설명 오른쪽으로 놓임(창이 1200px 보다 좁으면 위아래).
+    - 생성기 `tools/make_manual.py`: `mark(장면, 그림, {키: 선택자}, crop=선택자 | [선택자…] | [x, y, w, h], maxh=)`. 화면이 바뀌면 선택자만 고쳐 다시 찍음.
