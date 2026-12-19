@@ -39,7 +39,8 @@ class PackageAssetSource(AssetSource):
 class AssetBundle:
     """틀 묶음 + 무결성(ASSETS.json 의 파일별 sha256 · 슬롯 목록과 실제 토큰 일치)."""
     NAMES = ("head.html", "app.css", "body.html", "shell.js", "widedash.js", "tables.js", "dynpages.css", "dynpages.js",
-             "sigscreen.html", "sigscreen.css", "sigscreen.js")
+             "sigscreen.html", "sigscreen.css", "sigscreen.js",
+             "manual.css", "manualdata.js", "manual.js")       # 시트 "매뉴얼"(2026-12-19) — sig 가 있을 때만 html 에 들어감
     MANIFEST = "ASSETS.json"
     FORMAT = 1
     TOKEN = re.compile(r"\{\{rk:([a-z_]+)\}\}")
