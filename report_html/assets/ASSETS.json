@@ -1,6 +1,6 @@
 {
  "format": 1,
- "app": "2026.12.19+32b4ba2a",
+ "app": "2026.12.19+1d889a19",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
@@ -16,7 +16,7 @@
   "sigscreen.css": "e05762b1ccf7359870beb54944b995790714eabe8e959ac5326b8889ba1c65ce",
   "sigscreen.js": "061a7b86da9f10de973edc494970272a4e7972b670ca1f08ecfb09f80e855beb",
   "manual.css": "bf9019140e3957fdc3770bc61fc7d4ae7c29a499f7c9f23748ff75f86c3cdf6f",
-  "manualdata.js": "5b0bb5afdb51332aadcbae34add74ec76a86d59d8618fe1cafd802f6e252ef00",
+  "manualdata.js": "f3a61d1917a7556e9631c2c82bb6d7546a2d9e66b95c9d1ac459e822639acc06",
   "manual.js": "70290dcf8d019c72779717edb2be1f4748caf9704677f1e0741dd1f06957e8e4"
  },
  "slots": [
