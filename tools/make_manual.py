@@ -57,15 +57,13 @@ class Camera:
         self.wait(1300)
 
     def snap(self, name, crop=None, pad=28):
-        """화면을 찍어 name 으로 둔다. crop = 셀렉터면 그 요소 둘레(pad px)만 잘라 둔다(번호 위치도 그만큼 옮김)."""
+        """화면을 찍어 name 으로 둔다. crop = 셀렉터(목록)면 그 요소들 둘레(pad px)만 잘라 둔다(번호 위치도 그만큼 옮김)."""
         from PIL import Image
         png = getattr(self.pg, "screen" + "sh" + "ot")()      # 화면 찍기(브라우저 API) — 저장소 낱말 점검에 걸리는 낱말이라 이름을 나눠 적음
         im = Image.open(io.BytesIO(png)).convert("RGB")
         self.off[name] = (0, 0)
         if crop:
-            r = self.js(RECT, [crop])
-            if r is None:
-                raise SystemExit(f"[{name}] 자를 요소를 찾지 못함 — {crop}")
+            r = self.rect(crop, name + " 자르기")
             x0, y0 = max(0, r[0] - pad), max(0, r[1] - pad)
             im = im.crop((x0, y0, min(im.width, r[0] + r[2] + pad), min(im.height, r[1] + r[3] + pad)))
             self.off[name] = (x0, y0)
@@ -75,16 +73,32 @@ class Camera:
         self.size[name] = list(im.size)
         return len(buf.getvalue())
 
-    def mark(self, chapter, image, spec):
-        """spec = {열쇠: 셀렉터 또는 셀렉터 목록}. 셀렉터 끝의 @n = n 번째(0부터) 하나만, "A >> B" = A 안에서 B."""
+    def rect(self, sel, what=""):
+        r = self.js(RECT, [sel] if isinstance(sel, str) else list(sel))
+        if r is None:
+            raise SystemExit(f"[{what}] 요소를 찾지 못함 — {sel}")
+        return r
+
+    def mark(self, part, image, spec, crop=None, pad=12, maxh=None):
+        """spec = {열쇠: 셀렉터 또는 셀렉터 목록}. 셀렉터 끝의 @n = n 번째(0부터) 하나만, "A >> B" = A 안에서 B.
+        crop = 이 장면에서 보여 줄 부분(셀렉터 · 셀렉터 목록 · [x, y, w, h]) — 그림은 그대로 두고 화면에서 그 부분만 보여 준다."""
+        ox, oy = self.off.get(image, (0, 0))
+        W, H = self.size[image]
         out = {"img": image}
+        if crop is not None:
+            if isinstance(crop, (list, tuple)) and len(crop) == 4 and all(isinstance(v, (int, float)) for v in crop):
+                c = [int(v) for v in crop]
+            else:
+                r = self.rect(crop, part + " crop")
+                x0, y0 = max(0, r[0] - ox - pad), max(0, r[1] - oy - pad)
+                c = [x0, y0, min(W, r[0] - ox + r[2] + pad) - x0, min(H, r[1] - oy + r[3] + pad) - y0]
+            if maxh:
+                c[3] = min(c[3], maxh)                       # 긴 목록은 위쪽만
+            out["crop"] = c
         for k, sel in spec.items():
-            r = self.js(RECT, [sel] if isinstance(sel, str) else list(sel))
-            if r is None:
-                raise SystemExit(f"[{chapter}] 번호 {k}: 요소를 찾지 못함 — {sel}")
-            ox, oy = self.off.get(image, (0, 0))
+            r = self.rect(sel, f"{part} 번호 {k}")
             out[k] = [r[0] - ox, r[1] - oy, r[2], r[3]]
-        self.marks[chapter] = out
+        self.marks[part] = out
 
 
 def run(report: Path, chrome: str):
@@ -98,8 +112,14 @@ def run(report: Path, chrome: str):
         s.wait(800)
         sizes = {}
 
-        # ── 요약 시트: 화면 구성 + 요약 읽기 (같은 그림을 두 장에서 씀)
+        def tab(name):
+            s.js("(t) => [].find.call(document.querySelectorAll('#sec-analysis .dtabs [role=tab]'), function (b) { return b.textContent.trim() === t; }).click()", name)
+            s.wait(1100)
+
+        # ── 요약 시트(아래 표까지 보이게 세로로 길게): 화면 구성 + 요약 위 · 아래
         s.nav("sec-summary")
+        pg.set_viewport_size({"width": VIEW[0], "height": 1500})
+        s.wait(900)
         sizes["sum"] = s.snap("sum")
         s.mark("layout", "sum", {
             "a": ".rk-navlist > li:not(.rk-hubhide) > .rk-navbtn",
@@ -107,32 +127,59 @@ def run(report: Path, chrome: str):
             "c": "#sec-summary .sg-tbx",
             "d": [".rk-side .rk-btn@0", ".rk-side .rk-btn@1"],
             "e": "#rk-side-toggle",
-        })
-        s.mark("summary", "sum", {
+        }, crop=[0, 0, VIEW[0], 720])
+        s.mark("sum_top", "sum", {
             "a": "#sg-skpi .sg-skt",
             "b": "#sg-skpi .sg-skp",
             "c": "#sg-sum .sg-srow3 > *@0",
-            "d": "#sg-sum .sg-srow3 > *@1",
-            "e": "#sg-sum .sg-sfam",
-            "f": "#sg-ssens",
-            "g": "#sg-rail-sum .sg-rst.nx",
-        })
+            "d": "#sg-sum canvas.sg-swmap",
+            "e": "#sg-sum .sg-swv",
+            "f": "#sg-sum .sg-swin",
+        }, crop=["#sg-skpi", "#sg-sum .sg-srow3"])
+        s.mark("sum_bottom", "sum", {
+            "a": "#sg-sum .sg-sfaml .r.hd",
+            "b": "#sg-sum .sg-sfaml .r:not(.hd)@0 >> button.h",
+            "c": "#sg-sum .sg-sfaml .r:not(.hd)@0 >> button.tp",
+            "d": ["#sg-sum .sg-sfaml .r:not(.hd)@0 >> .sg-meter", "#sg-sum .sg-sfaml .r:not(.hd)@0 >> .x"],
+            "e": "#sg-ssens",
+        }, crop=["#sg-sum .sg-sfam", "#sg-ssens"])
+        pg.set_viewport_size({"width": VIEW[0], "height": VIEW[1]})
+        s.wait(500)
 
-        # ── SenPIA 제안
+        # ── SenPIA 제안: 목록 · 근거(반응 그림) · 근거(Map · 검토)
         s.nav("sec-sig")
         s.js("() => document.querySelectorAll('#sg-list .sg-row')[0].click()")
         s.wait(600)
         sizes["sig"] = s.snap("sig")
-        s.mark("sig", "sig", {
+        s.mark("sig_list", "sig", {
             "a": ".sg-ltabs .sg-tile",
-            "b": [".sg-lhead button@0", ".sg-lhead button@1"],
-            "c": "#sg-list .sg-row@0",
-            "d": [".sg-card .sg-verdict", ".sg-card .sg-dmult"],
-            "e": ".sg-card .sg-xyc",
-            "f": ".sg-card .sg-maps, .sg-card canvas",
-            "g": ".sg-card .sg-judge",
-            "h": "#sg-go",
-        })
+            "b": ".sg-lhead button",
+            "c": ".sg-lcols.sg-lhd",
+            "d": "#sg-list .sg-row@0 >> .sg-fp",
+            "e": "#sg-list .sg-mt@0",
+            "f": "#sg-list .sg-row@0 >> .sg-cells",
+            "g": "#sg-list .sg-row@0 >> .mx",
+            "h": "#sg-list .sg-row@0 >> .st",
+        }, crop=".sg-listpane", maxh=560)
+        s.mark("sig_why", "sig", {
+            "a": "#sg-d-verdict",
+            "b": "#sg-d-mult",
+            "c": "#sg-d-says",
+            "d": "#sg-xyc .g .hd@0",
+            "e": "#sg-xyc .g > *@0 >> .pl",
+            "f": "#sg-xyc .g > *@1",
+            "g": "#sg-xyc .p.x",
+        }, crop=[".sg-card .sg-chead", ".sg-card .sg-dtitle", "#sg-xyc"])
+        s.mark("sig_map", "sig", {
+            "a": "#sg-a1 figure@0",
+            "b": "#sg-a1 figure@1",
+            "c": "#sg-a1 figure@2",
+            "d": "#sg-a1 .sg-scl-v",
+            "e": "#sg-a1 .sg-scl-d",
+            "f": "#sg-judge",
+            "g": "#sg-go",
+            "h": ".sg-card details.sg-num > summary",
+        }, crop=["#sg-a1", ".sg-card .sg-actions", ".sg-card details.sg-num > summary"])
 
         # ── 자세히 보기
         pg.click("#sg-go")
@@ -148,24 +195,92 @@ def run(report: Path, chrome: str):
         pg.keyboard.press("Escape")
         s.wait(400)
 
-        # ── USER 분석(카드)
+        # ── USER 분석(카드 · Map 탭): 전체 흐름 · A 카드 · B 의 Map
         s.nav("sec-analysis")
         s.js("() => document.querySelector('#sec-analysis .aview [data-sub=cards]').click()")
         s.wait(900)
+        tab("Map")
         sizes["an"] = s.snap("an")
         s.mark("analysis", "an", {
-            "a": "#sg-rail-an .sg-rst, #sg-rail-an .sg-seg, #sg-rail-an button",
-            "b": ["#sec-analysis .aview button", "#sec-analysis .odock-a"],
-            "c": ["#a-body .wcard@0 >> .nm .badge", "#a-body .wcard@0 >> .nm .sgj", "#a-body .wcard@0 >> .nm .dl"],
-            "d": "#sec-analysis .dtabs [role=tab]",
-            "e": "#sec-analysis .bh2 .pctl > *",
-            "f": "#sec-analysis .sg-qslot",
+            "a": "#sg-rail-an .sg-rst",
+            "b": "#sec-analysis .sg-rf",
+            "c": "#sec-analysis .sg-qslot",
+            "d": ["#sec-analysis .aview button", "#sec-analysis .odock-a"],
+            "e": "#a-body .wcard@0",
+            "f": "#b-body .wcard@0",
             "g": "#gutter",
         })
+        s.mark("an_card", "an", {
+            "a": "#a-body .wcard@0 >> .nm .rank",
+            "b": "#a-body .wcard@0 >> .nm .badge",
+            "c": "#a-body .wcard@0 >> .nm .ftag",
+            "d": ["#a-body .wcard@0 >> .nm .sgj", "#a-body .wcard@0 >> .nm .dl"],
+            "e": "#a-body .wcard@0 >> .sgv",
+            "f": "#a-body .wcard@0 >> .mcol figure@0",
+            "g": "#a-body .wcard@0 >> .mcol figure.diff",
+            "h": "#a-body .wcard@0 >> .pcol figure@0",
+            "i": "#a-body .wcard@0 >> .pcol figure@1",
+            "j": "#a-body .wcard@0 >> .pcol figure@2",
+            "k": "#a-body .wcard@0 >> .mtr",
+        }, crop="#a-body .wcard@0")
+        s.mark("b_map", "an", {
+            "a": "#sec-analysis .dtabs [role=tab]",
+            "b": "#sec-analysis .odock-b .oseg",
+            "c": "#sec-analysis .bgrid",
+            "d": "#b-body .wcard@0 >> .gpair figure@0",
+            "e": "#b-body .wcard@0 >> .gpair figure@1",
+            "f": "#b-body .wcard@0 >> .gsrng",
+            "g": "#b-body .wcard@0 >> figure.diff",
+            "h": "#b-body .wcard@0 >> .sgdsc",
+        }, crop=["#sec-analysis .bh2", "#b-body .wcard@0"])
 
-        # ── USER 분석(목록 · 여러 개 고르기)
+        # ── B 의 다른 탭: 그 부분만 잘라 둠
+        B_VIEW = ["#sec-analysis .bh2", "#b-body .wcard@0"]
+        tab("EEE · FFF 반응")
+        sizes["b_xy"] = s.snap("b_xy", crop=B_VIEW, pad=10)
+        s.mark("b_xy", "b_xy", {
+            "a": "#b-body .wcard@0 >> .sg-xyd .hd@0",
+            "b": "#b-body .wcard@0 >> .sg-xyd .p@0",
+            "c": "#b-body .wcard@0 >> .sg-xyd .p@1",
+        })
+        tab("M - Item")
+        sizes["b_mi"] = s.snap("b_mi", crop=B_VIEW, pad=10)
+        s.mark("b_mi", "b_mi", {
+            "a": "#sec-analysis .odock-b .ofac",
+            "b": "#b-body .wcard@0 >> .spair figure@0",
+            "c": "#b-body .wcard@0 >> .spair figure.diff",
+        })
+        s.mark("b_tools", "b_mi", {
+            "a": "#sec-analysis .pctl .dmode .nonebtn",
+            "b": ["#sec-analysis .pctl .dmode .sbm@0", "#sec-analysis .pctl .dmode .sba@0"],
+            "c": ["#sec-analysis .pctl .dmode .sbm@1", "#sec-analysis .pctl .dmode .sba@1"],
+            "d": "#sec-analysis .pctl .af",
+            "e": "#sec-analysis .pctl .sb-more",
+            "f": "#sec-analysis .bgrid",
+        }, crop="#sec-analysis .bh2", pad=10)
+        tab("Dist.")
+        sizes["b_dist"] = s.snap("b_dist", crop=["#sec-analysis .bh2", "#b-body .wcard@0", "#b-body .wcard@1"], pad=10)
+        s.mark("b_dist", "b_dist", {
+            "a": "#b-body .wcard@0 >> .chart",
+            "b": "#b-body .wcard@1 >> .chart",
+        })
+        tab("근거")
+        sizes["b_why"] = s.snap("b_why", crop=B_VIEW, pad=10)
+        s.mark("b_why", "b_why", {
+            "a": "#b-body .wcard@0 >> .sgb-says",
+            "b": "#b-body .wcard@0 >> .sgb-m",
+        })
+        tab("Map")
+
+        # ── USER 분석(목록): A 를 넓혀 모든 칸이 보이게 한 뒤 여러 줄을 고름
+        g = s.js("() => { var a = document.getElementById('split').getBoundingClientRect(), r = document.getElementById('gutter').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 300, a.left, a.width]; }")
+        pg.mouse.move(g[0], g[1])
+        pg.mouse.down()
+        pg.mouse.move(g[2] + g[3] * 0.52, g[1], steps=8)
+        pg.mouse.up()
+        s.wait(700)
         s.js("() => document.querySelector('#sec-analysis .aview [data-sub=list]').click()")
-        s.wait(800)
+        s.wait(900)
         pts = s.js("""() => { var a = [].slice.call(document.querySelectorAll('#a-listv .lrow[data-k]'));
           return [1, 4].map(function (i) { var c = a[i].querySelector('.lsc').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; }); }""")
         pg.mouse.click(*pts[0])
@@ -176,15 +291,30 @@ def run(report: Path, chrome: str):
         pg.mouse.move(VIEW[0] - 300, VIEW[1] - 200)
         s.wait(200)
         sizes["list"] = s.snap("list")
+        s.mark("list_cols", "list", {
+            "a": "#a-listv .lrow[data-k]@0 >> .ln",
+            "b": "#a-listv .lrow[data-k]@0 >> .lnm",
+            "c": "#a-listv .lrow[data-k]@0 >> .badge",
+            "d": "#a-listv .lrow[data-k]@0 >> .lsc",
+            "e": "#a-listv .lrow[data-k]@0 >> .lmn",
+            "f": "#a-listv .lrow[data-k]@0 >> canvas",
+            "g": "#b-body",
+        })
         s.mark("list", "list", {
             "a": "#sec-analysis .aview [data-sub=list]",
             "b": "#a-listv .lrow[data-k]@0 >> .lfp",
             "c": "#a-listv .lrow.msel",
             "d": "#sec-analysis .lbar",
-        })
+        }, crop=["#sec-analysis .pane-head.ah2", "#a-listv"])
         pg.keyboard.press("Escape")
         s.wait(300)
         s.js("() => document.querySelector('#sec-analysis .aview [data-sub=cards]').click()")
+        s.wait(500)
+        g = s.js("() => { var a = document.getElementById('split').getBoundingClientRect(), r = document.getElementById('gutter').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 300, a.left, a.width]; }")
+        pg.mouse.move(g[0], g[1])
+        pg.mouse.down()
+        pg.mouse.move(g[2] + g[3] * 0.4, g[1], steps=8)
+        pg.mouse.up()
         s.wait(500)
 
         # ── Check +
@@ -226,7 +356,7 @@ def main(argv=None) -> int:
     a.out.write_text(text, encoding="utf-8", newline="\n")
     for k, v in sizes.items():
         print(f"  {k}: {v / 1024:.0f} KB")
-    print(f"썼음: {a.out} ({len(text) / 1024:.0f} KB) · 그림 {len(s.img)}장 · 장 {len(s.marks)}개")
+    print(f"썼음: {a.out} ({len(text) / 1024:.0f} KB) · 그림 {len(s.img)}장 · 장면 {len(s.marks)}개")
     return 0
 
 

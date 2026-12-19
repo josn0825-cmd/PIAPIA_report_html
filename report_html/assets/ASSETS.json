@@ -1,6 +1,6 @@
 {
  "format": 1,
- "app": "2026.12.19+836422cf",
+ "app": "2026.12.19+32b4ba2a",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
@@ -15,9 +15,9 @@
   "sigscreen.html": "cb6e38d15685750be853a8035ec5a2e67c11a9f818854504c3659a8a0451ff89",
   "sigscreen.css": "e05762b1ccf7359870beb54944b995790714eabe8e959ac5326b8889ba1c65ce",
   "sigscreen.js": "061a7b86da9f10de973edc494970272a4e7972b670ca1f08ecfb09f80e855beb",
-  "manual.css": "2b161737827600206e3c95d730e99b340214c6768696514e689d6337c863a2d1",
-  "manualdata.js": "6ef0feb246257da8eaa9f1c396d0ede26465c0c81a9a10de997f6af5c6c311e0",
-  "manual.js": "a5b5c7ff7c96d8b73b1f059103eda152a9f7f1b23f859a6f7a2363dbfe7a0117"
+  "manual.css": "bf9019140e3957fdc3770bc61fc7d4ae7c29a499f7c9f23748ff75f86c3cdf6f",
+  "manualdata.js": "5b0bb5afdb51332aadcbae34add74ec76a86d59d8618fe1cafd802f6e252ef00",
+  "manual.js": "70290dcf8d019c72779717edb2be1f4748caf9704677f1e0741dd1f06957e8e4"
  },
  "slots": [
   "created",
