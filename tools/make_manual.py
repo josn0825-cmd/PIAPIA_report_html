@@ -7,6 +7,9 @@
 - 설명 글은 여기 없다(assets/manual.js 의 CHAPTERS). 여기서는 "어느 화면의 어느 요소에 어떤 열쇠(a, b, c …)를 붙일지"만 정한다.
 - 리포트를 받아 쓰는 쪽은 돌릴 필요 없음 — 결과 파일이 저장소에 들어 있다. playwright · Pillow 가 있어야 돈다.
 - 돌린 뒤: python tools/update_assets.py
+- --terms 파일(선택): 그림에만 보일 화면 글자 바꾸기. JSON [[찾을 글, 바꿀 글], …] 을 차례로 적용한다.
+  리포트 화면 · 코드 · 매뉴얼 설명 글은 그대로이고, 찍는 동안의 화면 글자(HTML 글자 · placeholder · canvas 글자)만 바꾼다.
+  파일은 저장소 밖에 두고 경로만 넘긴다.
 """
 from __future__ import annotations
 
@@ -22,6 +25,20 @@ OUT = ROOT / "report_html" / "assets" / "manualdata.js"
 VIEW = (1600, 1000)                      # 사이드바가 펼쳐진 채로 찍히는 폭
 QUALITY = 78                             # WebP 품질
 READY = "RK.sweetState && RK.sweetState().L && RK.sweetState().L.ready"
+
+# 화면 글자 바꾸기(--terms). 같은 글자 마디를 두 번 바꾸지 않도록 바꾼 결과를 기억해 둔다(바꾼 글 안에 찾을 글이 다시 들어 있어도 안전).
+SUB = """(T) => {
+  function sub(v) { for (var i = 0; i < T.length; i++) v = v.split(T[i][0]).join(T[i][1]); return v; }
+  var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
+  while ((n = w.nextNode())) { if (n.__mnDone === n.nodeValue) continue; var v = sub(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; n.__mnDone = v; }
+  [].forEach.call(document.querySelectorAll("[placeholder]"), function (e) { var p = e.getAttribute("placeholder"); if (e.__mnDone === p) return; var v = sub(p); e.setAttribute("placeholder", v); e.__mnDone = v; });
+}"""
+# canvas 글자: 페이지가 뜨기 전에 그리기 함수를 감싼다(글자 폭 재기도 같이 — 배치가 바뀐 글자에 맞게)
+CANVAS = """(T) => {
+  function sub(v) { v = String(v); for (var i = 0; i < T.length; i++) v = v.split(T[i][0]).join(T[i][1]); return v; }
+  var P = CanvasRenderingContext2D.prototype;
+  ["fillText", "strokeText", "measureText"].forEach(function (k) { var f = P[k]; P[k] = function (t) { var a = [].slice.call(arguments); a[0] = sub(t); return f.apply(this, a); }; });
+}"""
 
 # 요소 하나의 화면 위치. sel 이 여러 개면 모두 감싸는 네모.
 RECT = """(sels) => {
@@ -43,8 +60,17 @@ RECT = """(sels) => {
 
 
 class Camera:
-    def __init__(self, page):
-        self.pg, self.img, self.size, self.marks, self.off = page, {}, {}, {}, {}
+    def __init__(self, page, terms=None):
+        self.pg, self.img, self.size, self.marks, self.off, self.terms = page, {}, {}, {}, {}, terms or []
+
+    def sub(self, text):
+        for a, b in self.terms:
+            text = text.replace(a, b)
+        return text
+
+    def relabel(self):
+        if self.terms:
+            self.js(SUB, self.terms)
 
     def js(self, s, a=None):
         return self.pg.evaluate(s, a) if a is not None else self.pg.evaluate(s)
@@ -59,6 +85,7 @@ class Camera:
     def snap(self, name, crop=None, pad=28):
         """화면을 찍어 name 으로 둔다. crop = 셀렉터(목록)면 그 요소들 둘레(pad px)만 잘라 둔다(번호 위치도 그만큼 옮김)."""
         from PIL import Image
+        self.relabel()
         png = getattr(self.pg, "screen" + "sh" + "ot")()      # 화면 찍기(브라우저 API) — 저장소 낱말 점검에 걸리는 낱말이라 이름을 나눠 적음
         im = Image.open(io.BytesIO(png)).convert("RGB")
         self.off[name] = (0, 0)
@@ -82,6 +109,7 @@ class Camera:
     def mark(self, part, image, spec, crop=None, pad=12, maxh=None):
         """spec = {열쇠: 셀렉터 또는 셀렉터 목록}. 셀렉터 끝의 @n = n 번째(0부터) 하나만, "A >> B" = A 안에서 B.
         crop = 이 장면에서 보여 줄 부분(셀렉터 · 셀렉터 목록 · [x, y, w, h]) — 그림은 그대로 두고 화면에서 그 부분만 보여 준다."""
+        self.relabel()                                       # 찍은 뒤 다시 그려진 부분이 있어도 같은 글자 폭으로 잰다
         ox, oy = self.off.get(image, (0, 0))
         W, H = self.size[image]
         out = {"img": image}
@@ -101,19 +129,21 @@ class Camera:
         self.marks[part] = out
 
 
-def run(report: Path, chrome: str):
+def run(report: Path, chrome: str, terms=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=chrome, args=["--allow-file-access-from-files"])
         pg = b.new_page(viewport={"width": VIEW[0], "height": VIEW[1]})
+        if terms:
+            pg.add_init_script("(" + CANVAS + ")(" + json.dumps(terms, ensure_ascii=False) + ")")
         pg.goto(report.resolve().as_uri())
         pg.wait_for_function(READY, timeout=60000)
-        s = Camera(pg)
+        s = Camera(pg, terms)
         s.wait(800)
         sizes = {}
 
         def tab(name):
-            s.js("(t) => [].find.call(document.querySelectorAll('#sec-analysis .dtabs [role=tab]'), function (b) { return b.textContent.trim() === t; }).click()", name)
+            s.js("(t) => [].find.call(document.querySelectorAll('#sec-analysis .dtabs [role=tab]'), function (b) { var x = b.textContent.trim(); return x === t[0] || x === t[1]; }).click()", [name, s.sub(name)])
             s.wait(1100)
 
         # ── 요약 시트(아래 표까지 보이게 세로로 길게): 화면 구성 + 요약 위 · 아래
@@ -348,8 +378,10 @@ def main(argv=None) -> int:
     ap.add_argument("report", type=Path)
     ap.add_argument("-o", "--out", type=Path, default=OUT)
     ap.add_argument("--chrome", default="/usr/bin/google-chrome")
+    ap.add_argument("--terms", type=Path, help="그림에만 보일 화면 글자 바꾸기 — JSON [[찾을 글, 바꿀 글], …]")
     a = ap.parse_args(argv)
-    s, sizes = run(a.report, a.chrome)
+    terms = [tuple(t) for t in json.loads(a.terms.read_text(encoding="utf-8"))] if a.terms else None
+    s, sizes = run(a.report, a.chrome, terms)
     data = {"v": 1, "view": list(VIEW), "img": s.img, "size": s.size, "marks": s.marks}
     text = ("/* manualdata.js — 매뉴얼 시트의 예시 이미지(WebP) · 번호 위치. tools/make_manual.py 가 만든 파일(손으로 고치지 않음) */\n"
             "window.RKM_DATA = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
