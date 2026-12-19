@@ -1194,3 +1194,35 @@ dialog.sg-xl::backdrop { background: rgba(20, 18, 16, .35); }
 
 /* 2026-12-18 A 머리(두 줄)가 목록 보기에서 눌려 둘째 줄이 목록 머리와 겹치던 것 — 머리는 줄어들지 않게 */
 .pane-head.ah2 { flex-shrink: 0; }
+
+/* 2026-12-19 좁은 창 · 좁은 영역에서 겹침 · 잘림 · 넘침 정리. 이 블록을 지우면 이전 그대로
+   A. 반응 그림 머리(.sg-xyd .hd): 폭이 모자라면 설명 → 막대 → 이름 순으로 줄고, 배수 숫자는 남김(옆 칸으로 넘쳐 겹치지 않게) */
+.sg-xyd .hd { overflow: hidden; }
+.sg-xyd .hd > * { flex: none; }
+.sg-xyd .hd > b { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.sg-xyd .hd > .mw { flex: 0 100 72px; min-width: 0; overflow: hidden; }
+.sg-xyd .hd > .sh { flex: 0 10000 auto; }
+/* B. SenPIA 제안 화면: 창이 1000px 보다 좁으면 오른쪽 근거 칸이 화면 밖으로 밀리던 것 — 두 칸이 창 폭 안에서 나눠 가짐 */
+@media (max-width: 1000px) { .sg-page .sg-split { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.25fr); } }
+/* C. 제안 목록: 목록 칸이 좁으면 ITEM 이름이 사라지던 것 — 520px 아래 = 크기 칸을 배수 숫자만, 430px 아래 = 두 줄(윗줄 이름 전체 · 아랫줄 반응 · 크기 · 검토) */
+.sg-page .sg-listpane { container-type: inline-size; }
+.sg-page .sg-lcols.sg-lhd > span { white-space: nowrap; overflow: hidden; }
+@container (max-width: 520px) {
+  .sg-page .sg-listpane .sg-lcols, .sg-page .sg-listpane .sg-row { grid-template-columns: 12px minmax(0, 1fr) 92px 46px 78px; }
+  .sg-page .sg-listpane .sg-row .mx > .sg-meter { display: none; }
+  .sg-page .sg-listpane .sg-lcols.sg-lhd small { display: none; }
+}
+@container (max-width: 430px) {
+  .sg-page .sg-listpane .sg-lcols.sg-lhd, .sg-page .sg-flat.sg-listpane .sg-lcols.sg-lhd { display: none; }
+  .sg-page .sg-listpane .sg-row { grid-template-columns: 12px auto auto minmax(0, 1fr); grid-template-areas: "dot nm nm nm" "dot cells mx st"; row-gap: 3px; column-gap: 10px; }
+  .sg-page .sg-listpane .sg-row > .sg-dot { grid-area: dot; } .sg-page .sg-listpane .sg-row > .nm { grid-area: nm; }
+  .sg-page .sg-listpane .sg-row > .sg-cells { grid-area: cells; justify-self: start; } .sg-page .sg-listpane .sg-row > .mx { grid-area: mx; }
+  .sg-page .sg-listpane .sg-row > .st { grid-area: st; justify-self: end; }
+}
+/* D. 요약 Sweet Tile: 창 761 ~ 1000px 에서 Map 이 폭을 다 써 입력 칸이 카드 밖으로 밀리던 것 — Map 을 줄여 입력 칸 자리를 냄 */
+@media (min-width: 761px) and (max-width: 1000px) { #sg-sum .sg-swmw { width: clamp(150px, 22vw, 280px); } }
+/* E. 검토 알림: 자세히 보기 창 위에 뜨게 · 제안 화면에서는 오른쪽 아래 [자세히 보기] 단추를 가리지 않게 한 줄 위로 */
+.sg-toast { z-index: 9100; }
+body:has(#sec-sig:not([hidden])) .sg-toast { bottom: 76px; }
+/* F. 카드 안 작은 반응 그림: 카드가 아주 좁으면 표식의 글자(E · F)와 배수 숫자만 남김 */
+@container (max-width: 300px) { .wcard .sg-xyd.mini .hd > b, .wcard .sg-xyd.mini .hd .sg-cb .sg-xs { display: none; } .wcard .sg-xyd.mini .hd { gap: 3px; } }
