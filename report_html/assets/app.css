@@ -871,8 +871,8 @@ html.rk-noblockfold .pg-blk > summary::before, html.rk-noblockfold .pg-blk[open]
 .rk-brand-ic .leg { fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; }
 .rk-brand-ic .r { fill: #e53935; } .rk-brand-ic .g { fill: #43a047; } .rk-brand-ic .b { fill: #1e88e5; }
 
-/* 2026-12-19 칩 아이콘 가운데: R · G · B 세로줄 → 3 × 3 으로 섞은 칸(로고 · 사이드바 · 시트 제목 옆, 같은 그림).
+/* 2026-12-19 칩 아이콘 가운데: R · G · B 세로줄 → 2 × 2 칸(윗줄 R G · 아랫줄 G B — 로고 · 사이드바 · 시트 제목 옆, 같은 그림).
    svg 는 그대로 두고 세 path 의 모양(d)만 여기서 바꿈 — 이 블록을 지우면 세로줄 그대로. d 속성을 CSS 로 못 바꾸는 브라우저에서도 세로줄로 보임 */
-.sgchip .r, .rk-brand-ic .r { d: path("M5.80 5.80h2.80v2.80h-2.80zM11.40 8.60h2.80v2.80h-2.80zM8.60 11.40h2.80v2.80h-2.80z"); }
-.sgchip .g, .rk-brand-ic .g { d: path("M8.60 5.80h2.80v2.80h-2.80zM5.80 8.60h2.80v2.80h-2.80zM11.40 11.40h2.80v2.80h-2.80z"); }
-.sgchip .b, .rk-brand-ic .b { d: path("M11.40 5.80h2.80v2.80h-2.80zM8.60 8.60h2.80v2.80h-2.80zM5.80 11.40h2.80v2.80h-2.80z"); }
+.sgchip .r, .rk-brand-ic .r { d: path("M5.80 5.80h4.20v4.20h-4.20z"); }
+.sgchip .g, .rk-brand-ic .g { d: path("M10.00 5.80h4.20v4.20h-4.20zM5.80 10.00h4.20v4.20h-4.20z"); }
+.sgchip .b, .rk-brand-ic .b { d: path("M10.00 10.00h4.20v4.20h-4.20z"); }

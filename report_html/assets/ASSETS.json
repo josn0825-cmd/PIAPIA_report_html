@@ -1,11 +1,11 @@
 {
  "format": 1,
- "app": "2026.12.19+6ef11a5f",
+ "app": "2026.12.19+f8fc3f17",
  "source": "assets 직접 수정(개발 html 미동기)",
  "source_sha256": null,
  "files": {
   "head.html": "34b09c2851d60114b899895b16444b083b03eee12e2ff4d39dc389e99d9b47ac",
-  "app.css": "b151d1ce50590d3602b7f1c22b41796a91de224e7a65066501213f8f549d45f9",
+  "app.css": "5af408ec62cda3dcd30d34f893fee40f6b31696923d32631a5247a974c7c60f8",
   "body.html": "b6e791fc8936e8504bb77cadffd9ee8f6518ef2551065431bbd60dcaafa23cfc",
   "shell.js": "36a7bc28108bf04f3de6a92851bc3a701c299b99a038f138b55bd46ff69758fc",
   "widedash.js": "7f236138d7db777b9e219d8bbe36e4d6289b361922f80156c969858e1d833b53",
