@@ -77,6 +77,35 @@ def why_stale(data_dir: Path, tool: Path = TOOL) -> Optional[str]:
     return None
 
 
+def needs_run(data_dir, argv=None, tool: Path = TOOL) -> Optional[str]:
+    """선별 도구를 돌려야 하는 이유(없으면 None) — 리포트를 만들기 전에 선별 도구를 직접 돌리는 스크립트용(2026-12-21).
+    why_stale 은 "있는 sig.js 가 옛것인가"만 본다(sig.js 가 없으면 None). 이 함수는 그 위에
+    ① sig.js 가 아직 없음 · ② 넘긴 선택(argv — 결과를 바꾸는 선택만 비교)이 sig.js 를 만들 때와 다름 도 알려 준다.
+
+        why = sigrefresh.needs_run(DATA, ARGV)
+        if why:
+            sigtool.main([str(DATA)] + ARGV)      # 이유가 있을 때만 계산. 그 뒤 build_html 은 다시 돌리지 않음
+    """
+    data_dir = Path(data_dir).resolve()
+    p = data_dir / "sig.js"
+    if not p.is_file():
+        return "sig.js 가 없음"
+    why = why_stale(data_dir, tool)
+    if why or argv is None:
+        return why
+    want = [str(x) for x in argv]
+    try:
+        from .sigtool import keep_argv
+        want = keep_argv(want, None)
+    except Exception:  # noqa: BLE001 — 도구를 못 불러와도(numpy 없음 등) 넘긴 그대로 비교
+        pass
+    have = (read_sig(p) or {}).get("argv")
+    have = [str(x) for x in have] if isinstance(have, list) else []
+    if want != have:
+        return f"선택이 다름({' '.join(have) or '없음'} → {' '.join(want) or '없음'})"
+    return None
+
+
 def refresh(data_dir, tool: Path = TOOL, timeout: float = 1800) -> List[str]:
     """필요하면 다시 만들고 경고 / 알림 문장들을 돌려줌(예외를 내지 않음)."""
     data_dir = Path(data_dir).resolve()

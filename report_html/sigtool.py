@@ -165,8 +165,12 @@ def halves(G, need):
     sh = lambda dy, dx: P[:, 1 + dy:1 + dy + Hh, 1 + dx:1 + dx + Ww]
     out = []
     for cells in (((-1, -1), (-1, 0), (-1, 1)), ((1, -1), (1, 0), (1, 1)), ((-1, -1), (0, -1), (1, -1)), ((-1, 1), (0, 1), (1, 1))):
-        st = np.stack([sh(dy, dx) for dy, dx in cells]); c = (~np.isnan(st)).sum(0)
-        m = np.nanmedian(st, 0); out.append(np.where(c >= need, m, np.nan))
+        a, b, d = (sh(dy, dx) for dy, dx in cells); c = (~np.isnan(a)).astype(np.int8) + ~np.isnan(b) + ~np.isnan(d)
+        # 3칸의 중앙값을 직접 계산(2026-12-21 — np.nanmedian 은 칸마다 느린 경로 + 경고를 거쳐 ITEM 이 많으면 대부분의 시간을 씀. 값은 같음):
+        # 3칸 다 있으면 가운데 값, 2칸이면 두 값의 평균, 1칸이면 그 값, 없으면 NaN (fmin · fmax = NaN 을 건너뛰는 최소 · 최대)
+        lo, hi = np.fmin(np.fmin(a, b), d), np.fmax(np.fmax(a, b), d)
+        mid = np.maximum(np.minimum(a, b), np.minimum(np.maximum(a, b), d))
+        m = np.where(c == 3, mid, np.where(c == 2, (lo + hi) / 2, lo)); out.append(np.where(c >= need, m, np.nan))
     return np.stack(out)
 
 
@@ -365,8 +369,9 @@ def analyze(V, gs, ia, ib, sx, sy, TL):
         # ---- 타일 안에서 혼자 튄 슬롯(연속값 ITEM): 차이의 타일 중앙값에서 K_EXT·σ 넘게 벗어났는데 3×3 반쪽 이웃이 모두 끊김
         of = TL.of[ia]; D0, _ = TL.stat(D, ia); rs = D - np.where(of >= 0, D0[:, np.maximum(of, 0)], np.nan)
         sr = np.maximum(1.4826 * np.nanmedian(np.abs(rs), 1), RES_K * res)
-        W = int(max(sx.max(), sy.max())) + 1; G = np.full((NM, W, W), np.nan); G[:, sy[ia], sx[ia]] = rs
-        wp = np.where(few[:, None], 1.0, slot_weight(G, zero, K_EXT * sr)[:, sy[ia], sx[ia]]); del G
+        gy_, gx_ = sy[ia] - sy[ia].min(), sx[ia] - sx[ia].min()                   # 슬롯이 있는 범위만 격자로(2026-12-21 — 좌표가 0 에서 멀어도 빈 칸을 만들지 않음. 결과는 같음)
+        G = np.full((NM, int(gy_.max()) + 1, int(gx_.max()) + 1), np.nan); G[:, gy_, gx_] = rs
+        wp = np.where(few[:, None], 1.0, slot_weight(G, zero, K_EXT * sr)[:, gy_, gx_]); del G
         R["iso"] = ((wp < .5) & ~np.isnan(D)).sum(1)
         # ---- 타일 값 · 반응 모형
         Dt, nD = TL.stat(D, ia, wp, few); Bt, nBt = TL.stat(B, np.arange(gs, gs + B.shape[1]), None, few)
@@ -707,7 +712,7 @@ def main(argv=None):
                   + " · html 은 다시 만들 필요 없음 · 브라우저에 저장된 판정이 우선")
         else:
             print("기본 CHECK: 이 도구가 manifest.js status0 에 쓴 것을 지움")
-    out["argv"] = keep_argv(sys.argv[1:], a.data)               # 다시 만들 때(리포트 빌드의 자동 갱신) 같은 선택으로
+    out["argv"] = keep_argv(list(argv) if argv is not None else sys.argv[1:], a.data)               # 다시 만들 때(리포트 빌드의 자동 갱신) 같은 선택으로
     p = write_js(Path(a.data) / "sig.js", "SG_SCREEN", out)
     print(f"→ {p} ({p.stat().st_size / 1024:.0f} KB, sig-1) · 리포트를 다시 만들면 'SenPIA 제안' 시트가 들어감")
     if T:
