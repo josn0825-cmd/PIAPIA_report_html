@@ -1320,13 +1320,26 @@
   /* ---------- 시트 채우기 ---------- */
   function xlHead(B, s, title, sub) { s.put(0, 0, title, B.S.title); s.ht[0] = 26; s.put(1, 0, sub, B.S.sub); return 3; }
   function xlSec(B, s, r, t) { s.band(r, B.S.sec); s.put(r, 0, t, B.S.sec); return r + 1; }
-  function xlTable(B, s, r, c0, heads, rows, styles) {          // 표 → 다음 행. styles[j] = 열 j 서식(없으면 td)
+  /* 열 너비 자동 맞춤(2026-12-21): 표를 넣을 때 머리글 · 값의 글자 길이로 열 너비를 넓힘(줄이지는 않음). 글자 폭 어림 = 한글 등 15 · 영문 대문자 · 숫자 8.6 · 그 밖 7.2 px,
+     여백 16(머리글은 필터 단추 자리 22 더). 상한 XL_AUTO_MAX(긴 글 칸) — 머리글에 ITEM 이 든 칸은 XL_AUTO_ITEM 까지(이름이 잘리지 않게). XL_AUTO = false 면 이전(고정 너비) */
+  var XL_AUTO = true, XL_AUTO_MAX = 440, XL_AUTO_ITEM = 900;
+  function xlTextW(v) { if (v == null || v === "") return 0; var t = typeof v === "number" ? String(Math.round(v * 100) / 100) : String(v), w = 0;
+    for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); w += c > 0x2e7f ? 15 : (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95 ? 8.6 : 7.2; } return w; }
+  function xlAuto(s, c0, heads, rows) {
+    heads.forEach(function (h, j) { var w = xlTextW(h) + 38, cap = /ITEM/.test(h) ? XL_AUTO_ITEM : XL_AUTO_MAX;
+      for (var n = 0; n < rows.length; n++) { var x = xlTextW(rows[n][j]) + 16; if (x > w) w = x; }
+      while (s.cols.length <= c0 + j) s.cols.push(91);
+      s.cols[c0 + j] = Math.max(s.cols[c0 + j], Math.min(cap, Math.ceil(w))); });
+  }
+  function xlTable(B, s, r, c0, heads, rows, styles, fixed) {   // 표 → 다음 행. styles[j] = 열 j 서식(없으면 td) · fixed = 열 너비를 건드리지 않음
+    if (XL_AUTO && !fixed) xlAuto(s, c0, heads, rows);
     heads.forEach(function (h, j) { s.put(r, c0 + j, h, B.S.th); });
     rows.forEach(function (row, n) { row.forEach(function (v, j) { s.put(r + 1 + n, c0 + j, v, styles && styles[j] || B.S.td); }); });
     return r + 1 + rows.length;
   }
   function xlMeta() { var D = window.SG_SUMMARY || {}, id = (($('meta[name="rk-report-id"]') || {}).content || ""), g = M && M.groups ? GA + " vs " + GB : "";
     return { id: id, line: [document.title !== id ? document.title : "", g].filter(Boolean).join(" · ") }; }
+  var XL_SUM_MORE = true;                                      // 요약 시트에 묶음별 반응 · 가장 민감한 ITEM 표를 넣을지(2026-12-21)
   function xlSummary(B, prog) {
     var s = B.sheet("요약", [91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91, 91]), D = window.SG_SUMMARY && window.SG_SUMMARY.schema === "summary-1" ? window.SG_SUMMARY : {}, cache = {}, mt = xlMeta(), now = new Date();
     var r = xlHead(B, s, "SenPIA 리포트 · " + mt.line, "리포트 " + mt.id + " · 추출 " + now.toLocaleString("ko-KR") + " · 포함 시트: " + XL_PICK.map(function (g) { return g.lab; }).join(" · "));
@@ -1353,6 +1366,28 @@
           Q.forEach(function (p, n) { var x = n * 6 * 91; if (p) { var f2 = xlFit(p, 6 * 91 - 12, 420); h = Math.max(h, s.pic(r, x, p, f2[0], f2[1], maps[n].title || "Map")); } else s.put(r, n * 6, xlNoPic(maps[n].src), B.S.note); });
           r += Math.max(1, h); maps.forEach(function (m, n) { if (m.caption) s.put(r, n * 6, m.caption, B.S.note); }); r += 2; });
       });
+    }).then(function () {
+      /* 묶음별 반응 · 조건에 가장 민감한 ITEM(2026-12-21): 화면 요약 시트의 두 칸을 표로 — 화면에 그려진 줄을 그대로 읽음(가려진 줄 포함). XL_SUM_MORE = false 면 넣지 않음(이전) */
+      if (!XL_SUM_MORE) return;
+      var fam = $("#sg-sum .sg-sfam"), sens = $("#sg-ssens"), r1 = r, r2 = r;
+      var fr = fam ? $$(".sg-sfaml .r", fam).filter(function (x) { return !x.classList.contains("hd"); }) : [], sr = sens && !sens.hidden ? $$(".sg-ssl .r", sens) : [];
+      if (!fr.length && !sr.length) return;
+      if (fr.length) {
+        var hd = $$(".sg-sfaml .r.hd .cs i", fam).map(function (x) { return x.textContent.trim(); });
+        var rows = fr.map(function (tr, n) { var k = FAMTOP[n] ? FAMTOP[n].k : -1, x = parseFloat((($(".tp .x", tr) || {}).textContent || "").replace("×", ""));
+          return [($(".f", tr) || {}).textContent || ""].concat($$(".cs > *", tr).map(function (c) { var v = c.textContent.trim(); return /^\d+$/.test(v) ? +v : ""; }))
+            .concat([k >= 0 ? KEYS[k] : ($(".tp .tx b", tr) || {}).textContent || "", ($(".tp .tx em", tr) || {}).textContent || "", x === x ? x : ""]); });
+        s.put(r, 0, "■ 묶음별 반응 — 칸 숫자 = 유의차 ITEM 수", B.S.sec); for (var c1 = 1; c1 < 4 + hd.length; c1++) s.put(r, c1, null, B.S.sec);
+        r1 = xlTable(B, s, r + 1, 0, ["묶음"].concat(hd).concat(["가장 큰 ITEM", "반응", "배수(최소)"]), rows, [B.S.td].concat(hd.map(function () { return B.S.td; })).concat([B.S.td, B.S.td, B.num("0.0")]));
+        s.cols[0] = Math.max(s.cols[0], 130); s.cols[1 + hd.length] = Math.max(s.cols[1 + hd.length], 180); s.cols[2 + hd.length] = Math.max(s.cols[2 + hd.length], 220);
+      }
+      if (sr.length) {
+        var rows2 = sr.map(function (li) { var m = /^(.*?) 한 .* = 기준의 (\d+)%/.exec((($(".v", li) || {}).textContent || "").trim()); return [($(".sg-sname", li) || {}).textContent || "", m ? m[1] : "", m ? +m[2] : ""]; });
+        s.put(r, 8, "■ " + (($(".sg-sh b", sens) || $("h3, b", sens) || {}).textContent || "조건에 가장 민감한 ITEM"), B.S.sec); s.put(r, 9, null, B.S.sec); s.put(r, 10, null, B.S.sec);
+        r2 = xlTable(B, s, r + 1, 8, ["ITEM", "조건", "한 칸 벗어날 때(기준의 %)"], rows2, [B.S.td, B.S.td, B.S.td]);
+        s.cols[8] = Math.max(s.cols[8], 190); s.cols[10] = Math.max(s.cols[10], 170);
+      }
+      r = Math.max(r1, r2) + 2;
     }).then(function () {
       var tb = $("#sg-sum .sg-sitem table"); if (!tb) return;
       r = xlSec(B, s, r, "■ 대표 유의차 ITEM");
@@ -1382,7 +1417,7 @@
       if (x.kind === "table") { var b = x.b, cols = b.columns || [], rows = Array.isArray(b.rows) ? b.rows : [];
         if (!rows.length) { s.put(r, 0, "표 데이터가 이 블록 안에 없어 넣지 않음", B.S.note); r += 2; return; }
         r = xlTable(B, s, r, 0, cols.map(function (c) { return c.label || c.key; }), rows.map(function (row) { return cols.map(function (c, j) { var v = Array.isArray(row) ? row[j] : row[c.key]; return v == null ? "" : v; }); }),
-          cols.map(function (c) { return c.type === "num" ? B.num(c.format) : B.S.td; })) + 1; return; }
+          cols.map(function (c) { return c.type === "num" ? B.num(c.format) : B.S.td; }), true) + 1; return; }   // 그림을 열 폭에 맞춰 놓는 시트라 열 너비는 그대로
       var cw = Math.floor(W / x.cols), rowH = 0;
       return x.figs.reduce(function (p2, f, n) { return p2.then(function () { return xlSrcPic(B, f.src, cache); }).then(function (p) { done++; prog("Map " + done + "/" + nImg);
         var c = n % x.cols; if (c === 0 && n) { r += rowH + 2; rowH = 0; }
@@ -1394,26 +1429,55 @@
   }
   var XL_S_REC = 1.25;                                        // 제안 시트 그림 배율(2026-12-18: 1.5 → 1.25 — 시트에 놓이는 폭의 약 1.8배, 파일 크기 · 인코딩 약 30% 줄임)
   function xlRecSheet(B, ks, prog) {                            // SenPIA 제안: 왼쪽 목록 표 · 오른쪽 ITEM 별 분석 그림(시트 오른쪽 패널) + 근거 글
-    var s = B.sheet("SenPIA 제안", [130, 34, 150, 28, 80, 64, 280, 70, 16, 91, 91, 91, 91, 91, 91, 91]), X0 = s.x(9), W = 7 * 91 - 8;
+    var FL = XL_FLAT, C0 = FL ? 8 : 9;                           // C0 = 오른쪽 그림이 시작하는 칸(목록 표 바로 옆 빈 칸 다음)
+    var s = B.sheet("SenPIA 제안", (FL ? [] : [130]).concat([34, 150, 28, 80, 64, 280, 70, 16, 91, 91, 91, 91, 91, 91, 91])), X0 = s.x(C0), W = 7 * 91 - 8;
     var r = xlHead(B, s, "SenPIA 제안 · " + ks.length + "개", "왼쪽 = 목록 표(필터) · 오른쪽 = ITEM 별 분석 그림 — 표의 ITEM 을 누르면 그 그림으로 이동 · 그림마다 위 칸에 ITEM 이름(텍스트)");
     var fam = {}; ks.forEach(function (i) { (fam[FAMI[i]] = fam[FAMI[i]] || []).push(i); });
     var bySize = function (a, b) { return J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); }, ord = [];
-    Object.keys(fam).map(Number).sort(function (a, b) { return FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0; }).forEach(function (f) { fam[f].sort(bySize).forEach(function (i) { ord.push(i); }); });
-    var t0 = r, rows = ord.map(function (i, n) { return [FAMTOT[FAMI[i]] > 1 ? FAMN[FAMI[i]] : "(단독)", n + 1, KEYS[i], MUST && MUST[i] ? "T" : "", VI[J.vd[i]].lab, J.vd[i] ? +(+J.best[i]).toFixed(2) : "", whyText(i, J) || "", stOf(i).toUpperCase()]; });
-    var tEnd = xlTable(B, s, r, 0, ["묶음", "#", "ITEM", "T", "판정", "배수(최소)", "근거", "검토"], rows, [B.S.td, B.S.td, B.S.link, B.S.td, B.S.td, B.num("0.00"), B.S.td, B.S.td]);
-    s.filter = "A" + (t0 + 1) + ":H" + tEnd;
+    if (FL) ord = ks.slice().sort(bySize);                      // 묶음 구분 없이 유의차 큰 순
+    else Object.keys(fam).map(Number).sort(function (a, b) { return FAMN[a] < FAMN[b] ? -1 : FAMN[a] > FAMN[b] ? 1 : 0; }).forEach(function (f) { fam[f].sort(bySize).forEach(function (i) { ord.push(i); }); });
+    var t0 = r, rows = ord.map(function (i, n) { return (FL ? [] : [FAMTOT[FAMI[i]] > 1 ? FAMN[FAMI[i]] : "(단독)"]).concat([n + 1, KEYS[i], MUST && MUST[i] ? "T" : "", VI[J.vd[i]].lab, J.vd[i] ? +(+J.best[i]).toFixed(2) : "", whyText(i, J) || "", stOf(i).toUpperCase()]); });
+    var tEnd = xlTable(B, s, r, 0, (FL ? [] : ["묶음"]).concat(["#", "ITEM", "T", "판정", "배수(최소)", "근거", "검토"]), rows, (FL ? [] : [B.S.td]).concat([B.S.td, B.S.link, B.S.td, B.S.td, B.num("0.00"), B.S.td, B.S.td]));
+    s.filter = "A" + (t0 + 1) + ":" + (FL ? "G" : "H") + tEnd;
+    X0 = s.x(C0);                                                // 표가 열 너비를 넓혔을 수 있으니 그림 시작 위치를 다시
     var rr = r, prev = st.sel;
     return xlGo("sec-sig").then(function () { return ord.reduce(function (pr, i, n) { return pr.then(function () {
       prog("SenPIA 제안 " + (n + 1) + "/" + ord.length); select(i, false);
       return xlWait(function () { var b = $("#sg-a1"); return !b || b.hidden || (A1 && A1.i === i) || b.classList.contains("err"); }, 8000).then(function () { return xlFrames(1); })
         .then(function () { return xlDomCanvas($("#sg-card"), XL_S_REC); }).then(function (cv) { return xlCanvasPicSoon(B, cv, "image/jpeg", .9); }).then(function (p) {
-          for (var c = 9; c < s.cols.length; c++) s.put(rr, c, null, B.S.sec);   // 머리 띠 = 오른쪽 칸만(왼쪽 표는 그대로)
-          s.put(rr, 9, "▶ #" + (n + 1) + " " + KEYS[i] + " · " + VI[J.vd[i]].lab, B.S.sec); s.link(t0 + 1 + n, 2, xlSheetRef(s.name) + "!" + xlRef(rr, 9));
-          var h = 0; if (p) { var f = xlFit(p, W, 0); h = s.pic(rr + 1, X0, p, f[0], f[1], KEYS[i] + " 분석"); } else s.put(rr + 1, 9, "그림을 만들지 못함", B.S.note);
-          var said = says(i, J).map(function (q) { return q.tip || q.text; }).join(" / "); s.put(rr + 1 + h, 9, said, B.S.note);
+          for (var c = C0; c < s.cols.length; c++) s.put(rr, c, null, B.S.sec);   // 머리 띠 = 오른쪽 칸만(왼쪽 표는 그대로)
+          s.put(rr, C0, "▶ #" + (n + 1) + " " + KEYS[i] + " · " + VI[J.vd[i]].lab, B.S.sec); s.link(t0 + 1 + n, C0 - 7, xlSheetRef(s.name) + "!" + xlRef(rr, C0));
+          var h = 0; if (p) { var f = xlFit(p, W, 0); h = s.pic(rr + 1, X0, p, f[0], f[1], KEYS[i] + " 분석"); } else s.put(rr + 1, C0, "그림을 만들지 못함", B.S.note);
+          var said = says(i, J).map(function (q) { return q.tip || q.text; }).join(" / "); s.put(rr + 1 + h, C0, said, B.S.note);
           rr += h + 3; }); }); }, Promise.resolve()); }).then(function () { if (prev !== st.sel) select(prev, false); });
   }
-  function xlGroupSheet(B, name, ks, prog, cut) {                    // T 분석 · Check + · Pass +: 묶음 목록(텍스트 + DIFF 막대) · ITEM 서머리 카드(3열, 묶음 순서)
+  /* 목록을 묶음 구분 없이(2026-12-21): Excel 의 목록 표를 ITEM 이름 한 줄씩으로 — 제안 시트는 [묶음] 칸을 빼고, 그룹 시트는 묶음 목록 대신 ITEM 목록.
+     순서 = 유의차 큰 순(같으면 이름순), 카드도 같은 순서. 화면의 목록은 그대로. XL_FLAT = false 면 이전(묶음별) 그대로 */
+  var XL_FLAT = true;
+  function xlFlatSheet(B, name, ks, prog, cut) {                     // T 분석 · Check + · Pass +: ITEM 목록 표 · ITEM 서머리 카드(3열, 목록 순서)
+    var s = B.sheet(name + (cut ? " (겹침 제외)" : ""), [44, 250, 28, 80, 70, 300, 70, 91, 91, 91, 91, 91, 91, 91]), X = RK.dash.xl;
+    var ord = ks.slice().sort(function (a, b) { return J.best[b] - J.best[a] || J.est[b] - J.est[a] || (KEYS[a] < KEYS[b] ? -1 : 1); });
+    var r = xlHead(B, s, name + " · " + ks.length + "개" + (cut ? " (앞 시트에 이미 있는 " + cut + "개 제외)" : ""), "위 = ITEM 목록(유의차 큰 순 · 필터) · 아래 = ITEM 서머리 카드(목록 순서) — 카드마다 위 칸에 ITEM 이름(텍스트) · 목록의 ITEM 을 누르면 그 카드로 이동");
+    prog(name + " · 값 받는 중");
+    return X.load(ks).then(function () {
+      r = xlSec(B, s, r, "■ ITEM 목록");
+      var t0 = r, rows = ord.map(function (i, n) { return [n + 1, KEYS[i], MUST && MUST[i] ? "T" : "", VI[J.vd[i]] ? VI[J.vd[i]].lab : "", J.vd[i] ? +(+J.best[i]).toFixed(2) : "", whyText(i, J) || "", stOf(i).toUpperCase()]; });
+      r = xlTable(B, s, r, 0, ["#", "ITEM", "T", "판정", "배수(최소)", "근거", "검토"], rows, [B.S.td, B.S.link, B.S.td, B.S.td, B.num("0.00"), B.S.td, B.S.td]);
+      s.filter = "A" + (t0 + 1) + ":G" + r;
+      r += 1; r = xlSec(B, s, r, "■ ITEM 서머리 카드 (" + ord.length + "개)");
+      var CW = 460, rowH = 0, W = 448, endX = 0;
+      return ord.reduce(function (pr, k, n) { return pr.then(function () {
+        prog(name + " 카드 " + (n + 1) + "/" + ord.length);
+        var c = n % 3; if (c === 0 && n) { r += rowH + 2; rowH = 0; }
+        var col = c ? s.colAt(endX + 16) : 0, x = s.x(col), st0 = stOf(k); endX = x + W;   // 앞 카드 끝 다음 열(열 너비가 제각각이어도 겹치지 않게)
+        s.put(r, col, KEYS[k] + " · " + st0.toUpperCase() + (J.vd[k] ? " · " + VI[J.vd[k]].lab : ""), B.S.name); s.link(t0 + 1 + n, 1, xlSheetRef(s.name) + "!" + xlRef(r, col));
+        var cv = X.card(k, CW, 1.5);
+        return xlCanvasPicSoon(B, cv, "image/jpeg", .88).then(function (p) { if (p) { var f = xlFit(p, W, 0); rowH = Math.max(rowH, s.pic(r + 1, x, p, f[0], f[1], KEYS[k])); } else { s.put(r + 1, col, "카드를 만들지 못함", B.S.note); rowH = Math.max(rowH, 1); } });
+      }); }, Promise.resolve());
+    });
+  }
+  function xlGroupSheet(B, name, ks, prog, cut) {
+    if (XL_FLAT) return xlFlatSheet(B, name, ks, prog, cut);                    // T 분석 · Check + · Pass +: 묶음 목록(텍스트 + DIFF 막대) · ITEM 서머리 카드(3열, 묶음 순서)
     var s = B.sheet(name + (cut ? " (겹침 제외)" : ""), [260, 54, 54, 60, 54, 80, 140, 170, 91, 91, 91, 91, 91, 91]), X = RK.dash.xl, T = X.tree(ks, name), ord = T.order;
     var r = xlHead(B, s, name + " · " + ks.length + "개" + (cut ? " (앞 시트에 이미 있는 " + cut + "개 제외)" : ""), "위 = 묶음 목록(분석 시트 A 패널 [묶음] · 텍스트 + DIFF 막대) · 아래 = ITEM 서머리 카드(묶음 순서) — 카드마다 위 칸에 ITEM 이름(텍스트) · 대표 ITEM 을 누르면 그 카드로 이동");
     prog(name + " · 값 받는 중");
