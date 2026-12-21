@@ -193,6 +193,30 @@ def slot_weight(G, cen, thr):
     return np.where(ext, w, 1.0)
 
 
+def slot_weight_rows(rs, x, y, thr):
+    """slot_weight 와 같은 값을 격자 지도 없이 구한다(2026-12-21). rs = (NM, n) 슬롯 값(중앙 0 기준), x · y = 슬롯 좌표(n).
+    이웃 값은 "좌표 → 행 번호" 표 한 장으로 찾아 모은다 — 메모리 · 시간이 좌표 범위(빈 칸 포함)가 아니라 슬롯 수에 비례.
+    같은 좌표의 행이 여럿이면 격자 방식과 같이 마지막 행의 값을 그 칸의 값으로 본다."""
+    gy, gx = y - y.min() + 1, x - x.min() + 1; n = len(gx)
+    L = np.full((int(gy.max()) + 2, int(gx.max()) + 2), -1, dtype=np.int64); L[gy, gx] = np.arange(n)
+    rep = L[gy, gx]; dev = rs[:, rep]; ext = np.abs(dev) > thr[:, None]
+    pad = np.concatenate([rs, np.full((rs.shape[0], 1), np.nan)], 1)          # 마지막 열 = 없는 이웃(NaN) — 표의 -1 이 여기를 가리킴
+    nbv = {}
+    def nb(dy, dx):
+        if (dy, dx) not in nbv:
+            nbv[(dy, dx)] = pad[:, L[gy + dy, gx + dx]]
+        return nbv[(dy, dx)]
+    out = []
+    with np.errstate(all="ignore"):
+        for cells in (((-1, -1), (-1, 0), (-1, 1)), ((1, -1), (1, 0), (1, 1)), ((-1, -1), (0, -1), (1, -1)), ((-1, 1), (0, 1), (1, 1))):
+            a, b, d = (nb(dy, dx) for dy, dx in cells); c = (~np.isnan(a)).astype(np.int8) + ~np.isnan(b) + ~np.isnan(d)
+            lo, hi = np.fmin(np.fmin(a, b), d), np.fmax(np.fmax(a, b), d)
+            mid = np.maximum(np.minimum(a, b), np.minimum(np.maximum(a, b), d))
+            m = np.where(c == 3, mid, np.where(c == 2, (lo + hi) / 2, lo)); out.append(np.where(c >= 2, m, np.nan))
+        w = support(dev, np.stack(out))
+    return np.where(ext, w, 1.0)
+
+
 def moran(Z, ok):
     """격자 지도(NM, H, W)의 Moran's I(상하좌우 이웃). 값이 없거나 상수면 0."""
     z = np.where(ok, Z - (np.where(ok, Z, 0).sum((1, 2)) / np.maximum(ok.sum((1, 2)), 1))[:, None, None], 0.0)
@@ -275,6 +299,7 @@ class Tiles:
         return out, nn
 
 
+BATCH = 256     # 한 번에 계산하는 ITEM 수(묶음이 이보다 크면 나눠서)
 CF_KEYS = ("h1", "h2", "v1", "v2", "x")     # sig.js xy.cf: Sweet Tile 반응 계수(σ 단위) — g(h, v) = h1·h + h2·h² + v1·v + v2·v² + x·h·v
 
 
@@ -369,9 +394,7 @@ def analyze(V, gs, ia, ib, sx, sy, TL):
         # ---- 타일 안에서 혼자 튄 슬롯(연속값 ITEM): 차이의 타일 중앙값에서 K_EXT·σ 넘게 벗어났는데 3×3 반쪽 이웃이 모두 끊김
         of = TL.of[ia]; D0, _ = TL.stat(D, ia); rs = D - np.where(of >= 0, D0[:, np.maximum(of, 0)], np.nan)
         sr = np.maximum(1.4826 * np.nanmedian(np.abs(rs), 1), RES_K * res)
-        gy_, gx_ = sy[ia] - sy[ia].min(), sx[ia] - sx[ia].min()                   # 슬롯이 있는 범위만 격자로(2026-12-21 — 좌표가 0 에서 멀어도 빈 칸을 만들지 않음. 결과는 같음)
-        G = np.full((NM, int(gy_.max()) + 1, int(gx_.max()) + 1), np.nan); G[:, gy_, gx_] = rs
-        wp = np.where(few[:, None], 1.0, slot_weight(G, zero, K_EXT * sr)[:, gy_, gx_]); del G
+        wp = np.where(few[:, None], 1.0, slot_weight_rows(rs, sx[ia], sy[ia], K_EXT * sr))
         R["iso"] = ((wp < .5) & ~np.isnan(D)).sum(1)
         # ---- 타일 값 · 반응 모형
         Dt, nD = TL.stat(D, ia, wp, few); Bt, nBt = TL.stat(B, np.arange(gs, gs + B.shape[1]), None, few)
@@ -669,7 +692,8 @@ def main(argv=None):
             V[:, dropB] = np.nan
         if keep is not None:
             V[:, ~keep] = np.nan
-        r = analyze(V, gs, ia, ib, sx, sy, TL); r["k"] = np.array(ks); parts.append(r)
+        for i0 in range(0, len(ks), BATCH):                     # 묶음이 커도 한 번에 BATCH 개씩만(2026-12-21 — 메모리가 ITEM 수에 비례해 커지지 않게. ITEM 마다 따로 계산하므로 결과는 같음)
+            r = analyze(V[i0:i0 + BATCH], gs, ia, ib, sx, sy, TL); r["k"] = np.array(ks[i0:i0 + BATCH]); parts.append(r)
         print(f"\r  {cid} ({sum(len(p['k']) for p in parts)}/{len(M['metrics'])})", end="", flush=True)
     order = np.argsort(np.concatenate([p["k"] for p in parts]))
     R = {k: np.concatenate([p[k] for p in parts])[order] for k in parts[0]}
